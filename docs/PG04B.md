@@ -23,6 +23,16 @@ Trycove derives the app guide from the authorized session's versioned definition
 
 The launcher distinguishes preparation, connection, confirmed access, and failure; it detects blocked popups, closed receivers, expired tickets, and missing or failed acknowledgements with bounded recovery. Resume reuses the authorized session and allocation. Existing transaction reconciliation remains responsible for avoiding duplicate submissions.
 
+## Disabled Pay trace and staging correction
+
+The owner walkthrough Pocket was checked in the existing prepared-access session. The app was on `pudge-browser`; it had one live protected fund cell, 256 CKB protected balance, 73 CKB occupied reserve and 183 CKB spendable, above the 61 CKB minimum. The policy and delegate were active, and the visible transaction history/recovery controls showed no unresolved operation. Pay was disabled while `fundRead.status` was `verifying`: each browser refresh cleared the verified marker and repeated the full canonical policy and fund scan. This was a verification latency gate, not missing funds, read-only mode, an unsupported network or a pending transaction.
+
+The measured first full scan against this Pocket took 5,974 ms and 20 RPC calls (an earlier trace was 16,277 ms and 40 calls). With the correction, an unchanged public snapshot revalidated across the actor view in 396 ms and 3 RPC calls. The recheck confirms the indexed checkpoint against the node and canonical block hash; when the index advances it also checks both policy and fund scripts for activity and rechecks the opening and closing canonical checkpoints. Journaled operations, changed activity, RPC failure or a canonical mismatch always fall back to the full verification. Only open Pocket public state with an empty operation journal is cached; no payment or transaction safety check is skipped.
+
+Pay now exposes the specific reason it is disabled and a retry where refresh can recover it. Read-only/preparation-only mode, network mismatch, stale canonical state, unresolved operations, fund verification failures, missing funds and insufficient spendable funds each have separate guidance. Disabled primary actions have a neutral, high-contrast state. The companion now uses Trycove's warm ink and paper colors and sits beside the application on desktop or above it in normal mobile document flow, reserving content space. A marked active handoff shows a connection gate instead of the ordinary QuotaCell landing screen; a bounded timeout returns the tester to the same Trycove session. Companion return and blocker controls navigate the current app tab to the validated Trycove session URL, without opening another tab.
+
+These corrections use the existing prepared session and Pocket. No identity was allocated, no payment was retried, and no task outcome or feedback was changed. Manual companion acceptance is still the owner's next action.
+
 ## Verification
 
 The focused Trycove suite passed: 4 files, 8 tests covering registration activation preference, six lifecycle states, compatible publication, allocation expiry, retry behavior, and inventory preservation. `pnpm exec tsc --noEmit` and `pnpm build` passed.

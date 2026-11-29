@@ -42,7 +42,10 @@ export function PlaygroundLaunch({packId,sessionId,launchUrl,label}:{packId:stri
  },[launchUrl]);
  async function open(){
   setError('');ready.current=false;ticket.current=null;guide.current=null;launchId.current=crypto.randomUUID();
-  const popup=window.open(launchUrl,'_blank');
+  const targetUrl=new URL(launchUrl);
+  targetUrl.searchParams.set('trycove_handoff','1');
+  targetUrl.searchParams.set('trycove_return',window.location.pathname);
+  const popup=window.open(targetUrl.href,'_blank');
   if(!popup){setPhase('failed');setError('The application window was blocked. Allow pop-ups for Trycove, then retry.');return;}
   target.current=popup;waitingForActivation.current=true;setPhase('preparing');
   timer.current=setTimeout(()=>fail('The application did not confirm access in time. Return here and resume access to retry.'),20000);

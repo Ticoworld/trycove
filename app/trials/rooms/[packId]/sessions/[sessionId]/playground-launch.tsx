@@ -45,11 +45,13 @@ export function PlaygroundLaunch({packId,sessionId,launchUrl,label}:{packId:stri
   const targetUrl=new URL(launchUrl);
   targetUrl.searchParams.set('trycove_handoff','1');
   targetUrl.searchParams.set('trycove_return',window.location.pathname);
-  const popup=window.open(targetUrl.href,'_blank');
+  const reuse=target.current&&!target.current.closed?target.current:null;
+  const popup=reuse??window.open(targetUrl.href,'trycove-prepared-access');
   if(!popup){setPhase('failed');setError('The application window was blocked. Allow pop-ups for Trycove, then retry.');return;}
   target.current=popup;waitingForActivation.current=true;setPhase('preparing');
   timer.current=setTimeout(()=>fail('The application did not confirm access in time. Return here and resume access to retry.'),20000);
   closedCheck.current=setInterval(()=>{if(popup.closed)fail('The application window closed before access was confirmed. Reopen it with Resume access.');},500);
+  if(reuse)try{reuse.location.assign(targetUrl.href);}catch{fail('The existing application window could not be reused. Retry access from this trial session.');return;}
   const form=new FormData();form.set('packId',packId);form.set('sessionId',sessionId);
   try {
    const result=await beginPlayground(form);

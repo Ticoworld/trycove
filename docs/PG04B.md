@@ -25,13 +25,15 @@ The launcher distinguishes preparation, connection, confirmed access, and failur
 
 ## Verification
 
-The focused Trycove suite passed: 3 files, 4 tests covering registration activation preference, six lifecycle states, compatible publication, allocation expiry, and retry behavior. `pnpm exec tsc --noEmit` and `pnpm build` passed.
+The focused Trycove suite passed: 4 files, 8 tests covering registration activation preference, six lifecycle states, compatible publication, allocation expiry, retry behavior, and inventory preservation. `pnpm exec tsc --noEmit` and `pnpm build` passed.
 
 The QuotaCell receiver and guide suites passed: 11 Node tests covering private inventory binding, preview rejection, readiness verification, authenticated redemption, idempotent existing inventory, exact return destinations, and bounded guide data. `npm run build --prefix frontend` passed TypeScript and Vite production compilation. Vite reported the existing large application chunk and dynamic import warnings.
 
 Both checkouts passed `git diff --check`. No new schema migration was needed. No inventory import, production catalog edit, production deployment, transaction, or feedback submission was performed during this implementation.
 
 ## Current hosted link and operating steps
+
+The existing isolated Trycove Netlify project is linked to `Ticoworld/trycove`, with production branch `codex/pg03b-hosted` and automatic publishing enabled. Its published deployment remains commit `67ed063afa89687c150fa352f80934bb013370da`; Deploy Previews are configured for pull requests against that branch. PG04B has no hosted deploy yet. The QuotaCell receiver project `trycove-quotacell-playground` remains on the published PG04A dedicated receiver deployment `6b0a75d2a9c9652b00c31d00`; builds are stopped and the dashboard disables its deploy trigger. Its runbook records that builds were stopped because Netlify Blobs are shared across deploy contexts. I left those project settings intact. No PR was opened, no Netlify deployment was started, and the main Trycove and QuotaCell production sites remain unchanged.
 
 The public isolated PG04A payment session is [QuotaCell delegated payment](https://trycove-pg03b-isolated.netlify.app/trials/rooms/quotacell-delegated-payment/sessions/Zd0f9gGuqo5kQpYsL5LWyobL). The separate handoff-only PG03B room remains [QuotaCell Playground](https://trycove-pg03b-isolated.netlify.app/trials/rooms/pg03b-quotacell-playground); it is not the payment session. Neither URL is a PG04B deployment. The production Trial Room URL is unchanged.
 

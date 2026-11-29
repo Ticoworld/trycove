@@ -9,7 +9,7 @@ export type Draft = z.input<typeof DraftSchema>;
 type Choice = {id: string; name: string};
 type Source = {id: number; productId: string; claim: string};
 
-const blankTask = (id: string): Draft['tasks'][number] => ({id, title: '', instructions: '', observe: []});
+const blankTask = (id: string): Draft['tasks'][number] => ({id, title: '', instructions: '', observe: [], guide: []});
 const lines = (value: string) => value.split('\n');
 const nonempty = (items: string[]) => items.map(item => item.trim()).filter(Boolean);
 
@@ -34,7 +34,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
   const matchingSources = sources.filter(source => source.productId === draft.productId);
   const payload = {...draft, prerequisites: nonempty(draft.prerequisites), safety: nonempty(draft.safety),
     request: sourced ? {kind: 'externally-sourced', evidenceId: sourceId} : {kind: 'builder-declared', text: declared},
-    tasks: draft.tasks.map(task => ({...task, observe: nonempty(task.observe)})),
+    tasks: draft.tasks.map(task => ({...task, observe: nonempty(task.observe), guide: nonempty(task.guide ?? [])})),
   };
 
   async function importDraft(file: File | undefined) {
@@ -130,6 +130,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
     </section>
     <section data-step="2" hidden={step !== 2}>
     <h3>Ordered tasks</h3>
+    {draft.preparedResource && <p className="muted">The integrated app guide uses these versioned instructions. For one end-to-end journey, keep a single task and add short companion steps below. Guide progress does not record task outcomes; testers submit outcomes and feedback in Trycove.</p>}
     {draft.tasks.map((task, index) => <fieldset className="stack" key={task.id}>
       <legend>Task {index + 1}</legend>
       {([['title', 'Title'], ['instructions', 'Instructions'], ['observe', 'Observation points (one per line)']] as const).map(([field, label]) =>
@@ -142,6 +143,13 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
               }));
             }}/>
         </label>)}
+      {draft.preparedResource && <label>Companion steps (one instruction per line, optional)
+        <textarea rows={4} value={(task.guide ?? []).join('\n')} placeholder="Use one short instruction per line" onChange={event => {
+          const guide = lines(event.target.value);
+          update('tasks', draft.tasks.map(item => item.id !== task.id ? item : {...item, guide}));
+        }}/>
+        <small>Companion steps are manually advanced in the integrated app. Up to 12 steps across the room.</small>
+      </label>}
       <div className="bar">
         <button type="button" className="button secondary" disabled={index === 0} onClick={() => move(index, -1)}>Move up</button>
         <button type="button" className="button secondary" disabled={index === draft.tasks.length - 1} onClick={() => move(index, 1)}>Move down</button>

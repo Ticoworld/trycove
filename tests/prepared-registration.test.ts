@@ -16,7 +16,7 @@ describe('prepared resource registration',()=>{
    const files=(await readdir('migrations')).filter(f=>/^\d{4}_.*\.sql$/.test(f)).sort();
    for(const file of files)await client.exec(await readFile(`migrations/${file}`,'utf8'));
    const database=drizzle(client,{schema}) as unknown as typeof db;
-   const user=randomUUID(),id1=randomUUID(),id2=randomUUID();
+   const user=randomUUID(),id1=randomUUID(),id2=randomUUID(),id3=randomUUID();
    await database.insert(schema.projects).values([{id:'p',name:'P',description:'',sourceUrl:'https://example.com',revision:'r',observedAt:new Date()},{id:'other',name:'Other',description:'',sourceUrl:'https://example.com',revision:'r',observedAt:new Date()}]);
    await database.insert(schema.appUsers).values({id:user});
    await database.insert(schema.projectMemberships).values({userId:user,projectId:'p',role:'owner'});
@@ -30,13 +30,18 @@ describe('prepared resource registration',()=>{
    await registerPreparedResources(input,database,async(_app,id)=>id===id1);
    const rows=await database.select().from(schema.preparedResources);
    expect(rows).toHaveLength(2);
-   expect(rows.find(r=>r.id===id1)?.providerReady).toBe(true);
+   expect(rows.find(r=>r.id===id1)?.providerReady).toBe(false);
    expect(rows.find(r=>r.id===id2)?.providerReady).toBe(false);
+   expect(rows.find(r=>r.id===id1)?.enabled).toBe(false);
+   expect(rows.find(r=>r.id===id2)?.enabled).toBe(false);
    await database.update(schema.preparedResources).set({enabled:false}).where((await import('drizzle-orm')).eq(schema.preparedResources.id,id1));
    await registerPreparedResources({...input,enableVerified:true},database,async(_app,id)=>id===id1);
+   await registerPreparedResources(input,database,async()=>false);
+   await registerPreparedResources({...input,enableVerified:true,resources:[{...input.resources[0],id:id3,label:'Three'}]},database,async()=>true);
    const refreshed=await database.select().from(schema.preparedResources);
    expect(refreshed.find(r=>r.id===id1)?.enabled).toBe(true);
    expect(refreshed.find(r=>r.id===id2)?.enabled).toBe(false);
+   expect(refreshed.find(r=>r.id===id3)).toMatchObject({enabled:true,providerReady:true});
    await expect(registerPreparedResources({...input,resources:[{...input.resources[0],label:'Changed'}]},database,async()=>true)).rejects.toThrow();
   }finally{if(old===undefined)delete process.env.TRYCOVE_PLAYGROUND_APPLICATIONS;else process.env.TRYCOVE_PLAYGROUND_APPLICATIONS=old;await client.close();}
  },60000);

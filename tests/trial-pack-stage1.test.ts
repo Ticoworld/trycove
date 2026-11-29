@@ -37,6 +37,13 @@ describe('Stage 1 Trial Packs', () => {
     expect(DraftSchema.safeParse({...draft, request: {kind: 'externally-sourced', evidenceId: 1}}).success).toBe(true);
   });
 
+  it('supports a single outcome task with a bounded manual companion sequence', () => {
+    const integrated = {...draft, preparedResource: {description: 'Prepared test account', allocationMinutes: 45},
+      tasks: [{...task('payment-journey', 'Try the payment journey'), guide: ['Open the prepared account.', 'Review the payment details.', 'Check the resulting balance.']}]};
+    expect(DraftSchema.safeParse(integrated).success).toBe(true);
+    expect(DraftSchema.safeParse({...integrated, tasks: [{...integrated.tasks[0], guide: Array.from({length: 13}, (_, i) => `Step ${i + 1}`)}]}).success).toBe(false);
+  });
+
   it('renders the active pack titles in order across products and task counts', () => {
     const second = {...legacy, product: {id: 'other', name: 'Other product'},
       tasks: [task('settings', 'Check settings'), task('search', 'Use search'), task('overview', 'Read overview')]};

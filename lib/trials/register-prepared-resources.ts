@@ -1,13 +1,13 @@
 import {and,eq} from 'drizzle-orm';
 import {z} from 'zod';
 import {db} from '../db';
-import {lockProjectPermission} from '../authorization';
+import {checkProjectPermission,lockProjectPermission} from '../authorization';
 import {preparedResources,trialPacks} from '../schema';
 import {readPackVersion} from './trial-packs';
 import {confirmPlaygroundResource,playgroundApplication} from './playground-apps';
 
 const resourceSchema=z.object({id:z.string().uuid(),label:z.string().trim().min(1).max(100),kind:z.enum(['environment','identity','access']),launchUrl:z.string().url().max(2048)}).strict();
-export async function registerPreparedResources(input:{userId:string;projectId:string;packId:string;applicationId?:string;enableVerified?:boolean;resources:unknown[]},database=db,verify=confirmPlaygroundResource) {
+export async function registerPreparedResources(input:{userId:string;projectId:string;packId:string;packVersion?:number;applicationId?:string;enableVerified?:boolean;resources:unknown[]},database=db,verify=confirmPlaygroundResource) {
  const resources=z.array(resourceSchema).min(1).max(100).parse(input.resources);
  if(new Set(resources.map(r=>r.id)).size!==resources.length)throw new Error('Resource IDs must be unique.');
  for(const resource of resources){
@@ -16,27 +16,38 @@ export async function registerPreparedResources(input:{userId:string;projectId:s
   if((url.protocol!=='https:'&&!local)||url.username||url.password||url.search||url.hash||/(?:0x)?[0-9a-f]{64}/i.test(decodeURIComponent(resource.launchUrl)+' '+resource.label))throw new Error('Use an HTTPS address without credentials, keys, query parameters or fragments.');
   resource.launchUrl=url.href;
  }
- return database.transaction(async tx=>{
-  await lockProjectPermission(tx,input.userId,input.projectId,'edit');
-  const [pack]=await tx.select().from(trialPacks).where(eq(trialPacks.id,input.packId)).for('update');
-  if(!pack||pack.state==='closed')throw new Error('Trial unavailable.');
-  const definition=await readPackVersion(input.packId,pack.latestVersion,tx);
+ await checkProjectPermission(database,input.userId,input.projectId,'edit');
+ const [initialPack]=await database.select().from(trialPacks).where(eq(trialPacks.id,input.packId));
+ if(!initialPack||initialPack.state==='closed')throw new Error('Trial unavailable.');
+ const version=input.packVersion ?? initialPack.latestVersion;
+ if(!Number.isSafeInteger(version)||version<1||(version!==initialPack.latestVersion&&version!==initialPack.publishedVersion))throw new Error('Choose the current published room or its latest draft, then retry.');
+ const definition=await readPackVersion(input.packId,version,database);
   if(definition.product.id!==input.projectId||!definition.preparedResource)throw new Error('Configure a prepared resource for this trial first.');
   const applicationId=definition.preparedResource.applicationId;
   if(input.applicationId!==undefined && input.applicationId!==applicationId)throw new Error('Application does not match this room.');
   const app=applicationId ? playgroundApplication(applicationId) : null;
   if(applicationId && (!app || new URL(definition.application.url).origin!==app.origin || resources.some(r=>new URL(r.launchUrl).origin!==app.origin)))throw new Error('Application origin does not match the configured receiver.');
-  let readyCount=0;
-  for(const resource of resources){
-   const ready=applicationId ? await verify(applicationId,resource.id) : false;
-   if(!applicationId || ready)readyCount++;
+ const readiness:(boolean|null)[]=resources.map(()=>null);let cursor=0;
+ if(applicationId&&input.enableVerified)await Promise.all(Array.from({length:Math.min(4,resources.length)},async()=>{
+  while(cursor<resources.length){const index=cursor++;readiness[index]=await verify(applicationId,resources[index].id);}
+ }));
+ const readyCount=readiness.filter(ready=>ready===true).length;
+ return database.transaction(async tx=>{
+  await lockProjectPermission(tx,input.userId,input.projectId,'edit');
+  const [pack]=await tx.select().from(trialPacks).where(eq(trialPacks.id,input.packId)).for('update');
+  if(!pack||pack.state==='closed')throw new Error('Trial unavailable.');
+  if(version!==pack.latestVersion&&version!==pack.publishedVersion)throw new Error('Choose the current published room or its latest draft, then retry.');
+  const currentDefinition=await readPackVersion(input.packId,version,tx);
+  if(currentDefinition.product.id!==input.projectId||!currentDefinition.preparedResource||currentDefinition.preparedResource.applicationId!==applicationId)throw new Error('The room version changed. Reload and retry registration.');
+  for(const [index,resource] of resources.entries()){
    const [existing]=await tx.select().from(preparedResources).where(eq(preparedResources.id,resource.id)).for('update');
+   const ready=readiness[index]??existing?.providerReady??false;
    if(existing){
     let migratable=false;
     try {const old=new URL(existing.launchUrl),next=new URL(resource.launchUrl);migratable=!!applicationId && old.origin===next.origin && old.pathname===next.pathname && !old.hash && [...old.searchParams.keys()].length===1 && /^0x[0-9a-f]{64}$/i.test(old.searchParams.get('pocket')??'');}catch { /* Invalid URLs cannot migrate. */ }
-    if(existing.packId!==input.packId||existing.packVersion!==pack.latestVersion||existing.kind!==resource.kind||existing.label!==resource.label||(existing.launchUrl!==resource.launchUrl&&!migratable))throw new Error('Resource ID already has different metadata.');
+    if(existing.packId!==input.packId||existing.packVersion!==version||existing.kind!==resource.kind||existing.label!==resource.label||(existing.launchUrl!==resource.launchUrl&&!migratable))throw new Error('Resource ID already has different metadata.');
     await tx.update(preparedResources).set({providerReady:ready,launchUrl:resource.launchUrl,...(input.enableVerified && ready && existing.kind==='identity' && !existing.assignedSessionId && !existing.retired?{enabled:true}:{})}).where(eq(preparedResources.id,resource.id));
-   } else await tx.insert(preparedResources).values({...resource,packId:input.packId,packVersion:pack.latestVersion,enabled:applicationId?ready:true,providerReady:ready});
+   } else await tx.insert(preparedResources).values({...resource,packId:input.packId,packVersion:version,enabled:Boolean(input.enableVerified && resource.kind==='identity' && (!applicationId || ready)),providerReady:ready});
   }
   return {count:resources.length,ready:readyCount};
  });

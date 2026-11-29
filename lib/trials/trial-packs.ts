@@ -1,6 +1,6 @@
-import {and, eq, sql} from 'drizzle-orm';
+import {and, eq, isNull, sql} from 'drizzle-orm';
 import {db} from '../db';
-import {evidence, opportunities, projects, trialPacks, trialPackVersions} from '../schema';
+import {evidence, opportunities, preparedResources, projects, trialPacks, trialPackVersions} from '../schema';
 import {DefinitionSchema, DraftSchema} from './room-definitions';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -76,9 +76,20 @@ export async function setTrialPackState(id: string, version: number, state: 'pub
       const definition = await readPackVersion(id,room.latestVersion,tx);
       await authorize(tx,definition.product.id);
     }
+  const [before] = await tx.select().from(trialPacks).where(eq(trialPacks.id,id)).for('update');
   const [pack] = await tx.update(trialPacks).set(state === 'published' ? {state, publishedVersion: version} : {state})
     .where(and(eq(trialPacks.id, id), eq(trialPacks.latestVersion, version),
       state === 'paused' ? eq(trialPacks.state, 'published') : sql`${trialPacks.state} <> 'closed'`)).returning();
   if (!pack) throw new Error('The room changed or this transition is unavailable. Reload and review it.');
+  if (state === 'published' && before?.publishedVersion && before.publishedVersion !== version) {
+    const previous = await readPackVersion(id,before.publishedVersion,tx);
+    const next = await readPackVersion(id,version,tx);
+    const compatible = previous.preparedResource && next.preparedResource &&
+      JSON.stringify(previous.preparedResource) === JSON.stringify(next.preparedResource) &&
+      JSON.stringify(previous.application) === JSON.stringify(next.application);
+    if (compatible) await tx.update(preparedResources).set({packVersion:version}).where(and(
+      eq(preparedResources.packId,id),eq(preparedResources.packVersion,before.publishedVersion),
+      eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId)));
+  }
   });
 }

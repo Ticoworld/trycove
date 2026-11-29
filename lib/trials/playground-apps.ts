@@ -22,7 +22,7 @@ export async function confirmPlaygroundResource(id:string, resourceId:string) {
   const app=playgroundApplication(id);
   if(!app)return false;
   try {
-    const response=await fetch(`${app.origin}/__playground/readiness`,{method:'POST',redirect:'error',headers:{'content-type':'application/json',authorization:`Bearer ${app.secret}`},body:JSON.stringify({applicationId:id,resourceId}),signal:AbortSignal.timeout(5000),cache:'no-store'});
+    const response=await fetch(`${app.origin}/__playground/readiness`,{method:'POST',redirect:'error',headers:{'content-type':'application/json',authorization:`Bearer ${app.secret}`},body:JSON.stringify({applicationId:id,resourceId}),signal:AbortSignal.timeout(10000),cache:'no-store'});
     if(!response.ok)return false;
     const result=await response.json();
     return result?.ready===true && result.applicationId===id && result.resourceId===resourceId;

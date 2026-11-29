@@ -2,23 +2,65 @@
 import {useEffect,useRef,useState} from 'react';
 import {beginPlayground} from './actions';
 
+type LaunchPhase='idle'|'preparing'|'connecting'|'confirmed'|'failed';
+type LaunchResult=NonNullable<Awaited<ReturnType<typeof beginPlayground>>>;
+
 export function PlaygroundLaunch({packId,sessionId,launchUrl,label}:{packId:string;sessionId:string;launchUrl:string;label:string}) {
+ const [phase,setPhase]=useState<LaunchPhase>('idle');
  const [error,setError]=useState('');
- const [launched,setLaunched]=useState(false);
- const [preparing,setPreparing]=useState(false);
  const target=useRef<Window|null>(null);
  const ticket=useRef<{token:string;origin:string;expiresAt:string}|null>(null);
+ const guide=useRef<Pick<LaunchResult,'guide'|'returnPath'>|null>(null);
  const ready=useRef(false);
- function deliver(){if(target.current && ticket.current && ready.current && Date.parse(ticket.current.expiresAt)>Date.now()) {target.current.postMessage({type:'trycove-playground-handoff',token:ticket.current.token},ticket.current.origin);ticket.current=null;}}
- useEffect(()=>{const onMessage=(event:MessageEvent)=>{if(event.source===target.current && event.origin===new URL(launchUrl).origin && event.data?.type==='trycove-playground-ready' && event.data?.version===1){ready.current=true;deliver();}};window.addEventListener('message',onMessage);return()=>window.removeEventListener('message',onMessage)},[launchUrl]);
- async function open(){
-  setError('');ready.current=false;setPreparing(true);
-  const popup=window.open(launchUrl,'_blank');
-  if(!popup){setPreparing(false);setError('Allow pop-ups to open this Playground.');return;}
-  target.current=popup;
-  const form=new FormData();form.set('packId',packId);form.set('sessionId',sessionId);
-  try {const result=await beginPlayground(form);if(!result || result.launchUrl!==launchUrl || result.origin!==new URL(launchUrl).origin){popup.close();setError('The Playground handoff is unavailable.');return;}ticket.current=result;deliver();setLaunched(true);}
-  catch {popup.close();setError('Could not start the Playground.');} finally {setPreparing(false);}
+ const waitingForActivation=useRef(false);
+ const launchId=useRef('');
+ const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const closedCheck=useRef<ReturnType<typeof setInterval>|null>(null);
+ function clearWaiting(){if(timer.current)clearTimeout(timer.current);if(closedCheck.current)clearInterval(closedCheck.current);timer.current=null;closedCheck.current=null;waitingForActivation.current=false;}
+ function fail(message:string){clearWaiting();ticket.current=null;setPhase('failed');setError(message);}
+ function deliver(){
+  if(!target.current||!ticket.current||!ready.current)return;
+  if(Date.parse(ticket.current.expiresAt)<=Date.now()){fail('The access ticket expired before the application connected. Retry to prepare access again.');return;}
+  target.current.postMessage({type:'trycove-playground-handoff',token:ticket.current.token,launchId:launchId.current},ticket.current.origin);
+  ticket.current=null;
+  setPhase('connecting');
  }
- return <><button type="button" className="studio-launch" onClick={open} disabled={preparing}>{preparing?'Preparing access…':launched?'Resume access':label}</button>{launched&&<p>Return to this Trycove tab to record your feedback. If the application closes or refreshes, use Resume access.</p>}{error&&<p role="alert">{error}</p>}</>;
+ useEffect(()=>{
+  const expectedOrigin=new URL(launchUrl).origin;
+  const onMessage=(event:MessageEvent)=>{
+   if(event.source!==target.current||event.origin!==expectedOrigin)return;
+   if(event.data?.type==='trycove-playground-ready'&&event.data?.version===1&&waitingForActivation.current){ready.current=true;deliver();return;}
+   if(event.data?.launchId!==launchId.current||!waitingForActivation.current)return;
+   if(event.data?.type==='trycove-playground-activated'){
+    clearWaiting();setPhase('confirmed');setError('');
+    const current=guide.current;
+    if(current&&target.current&&!target.current.closed)target.current.postMessage({type:'trycove-trial-guide',version:1,launchId:launchId.current,guide:{...current.guide,returnUrl:current.returnPath}},expectedOrigin);
+   }else if(event.data?.type==='trycove-playground-failed')fail('The application received the ticket but could not activate access. Retry or resume the same trial session.');
+  };
+  window.addEventListener('message',onMessage);
+  return()=>{window.removeEventListener('message',onMessage);clearWaiting();};
+ },[launchUrl]);
+ async function open(){
+  setError('');ready.current=false;ticket.current=null;guide.current=null;launchId.current=crypto.randomUUID();
+  const popup=window.open(launchUrl,'_blank');
+  if(!popup){setPhase('failed');setError('The application window was blocked. Allow pop-ups for Trycove, then retry.');return;}
+  target.current=popup;waitingForActivation.current=true;setPhase('preparing');
+  timer.current=setTimeout(()=>fail('The application did not confirm access in time. Return here and resume access to retry.'),20000);
+  closedCheck.current=setInterval(()=>{if(popup.closed)fail('The application window closed before access was confirmed. Reopen it with Resume access.');},500);
+  const form=new FormData();form.set('packId',packId);form.set('sessionId',sessionId);
+  try {
+   const result=await beginPlayground(form);
+   if(!waitingForActivation.current)return;
+   if(!result||result.launchUrl!==launchUrl||result.origin!==new URL(launchUrl).origin){fail('Trycove could not prepare application access. Retry this trial session.');return;}
+   if(Date.parse(result.expiresAt)<=Date.now()){fail('The access ticket expired before the application connected. Retry to prepare access again.');return;}
+   ticket.current=result;guide.current={guide:result.guide,returnPath:result.returnPath};deliver();
+  }catch{if(waitingForActivation.current)fail('Trycove could not prepare application access. Check the connection and retry.');}
+ }
+ const buttonLabel=phase==='preparing'?'Preparing access…':phase==='connecting'?'Connecting to application…':phase==='confirmed'?'Resume access':phase==='failed'&&error.includes('blocked')?'Retry connection':label;
+ return <><button type="button" className="studio-launch" onClick={open} disabled={phase==='preparing'||phase==='connecting'}>{buttonLabel}</button>
+  {phase==='confirmed'&&<p role="status">Access confirmed. Follow the guide in the application. Return here to record task outcomes and feedback. If access is lost, use Resume access.</p>}
+  {phase==='failed'&&<p role="alert">{error} <button type="button" className="studio-launch" onClick={open}>Retry or resume access</button></p>}
+  {phase==='preparing'&&<p role="status">Preparing your authorized trial access…</p>}
+  {phase==='connecting'&&<p role="status">Waiting for the application to confirm access. You can return here and retry if it does not connect.</p>}
+ </>;
 }

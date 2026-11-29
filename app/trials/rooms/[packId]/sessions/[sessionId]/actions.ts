@@ -22,7 +22,12 @@ export async function beginPlayground(form:FormData) {
   const ticket=await issuePlaygroundHandoff(loaded.session.id,loaded.session.packId,token,application.origin,undefined,applicationId);
   if(!ticket) return null;
   const origin=application.origin;
-  return {token:ticket.token,launchUrl:ticket.launchUrl,origin,expiresAt:ticket.expiresAt.toISOString()};
+  let instructionNumber=0;
+  const guide={steps:loaded.definition.tasks.flatMap(task=>(task.guide?.length?task.guide:[task.instructions]).map(instructions=>({
+    id:`instruction-${++instructionNumber}`,title:task.title,instructions,observe:task.observe,
+  })))};
+  const returnPath=`/trials/rooms/${encodeURIComponent(loaded.session.packId)}/sessions/${encodeURIComponent(loaded.session.id)}`;
+  return {token:ticket.token,launchUrl:ticket.launchUrl,origin,expiresAt:ticket.expiresAt.toISOString(),guide,returnPath};
 }
 
 export async function claimResource(_state:string,form:FormData):Promise<string> {

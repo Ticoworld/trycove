@@ -46,6 +46,7 @@ describe('prepared trial resources',()=>{
    expect((await store.loadSession(winner.sessionId,winner.accessToken))?.latestReceipt?.receipt).not.toContain('example.com/private');
    await client.exec("UPDATE prepared_resources SET expires_at=now()-interval '1 second' WHERE id='r1'");
    expect((await getPreparedResource(winner.sessionId,'resource-room',winner.accessToken,database))?.assigned).toBeNull();
+   expect((await getPreparedResource(winner.sessionId,'resource-room',winner.accessToken,database))?.expired).toBe(true);
    expect(await claimPreparedResource(loser.sessionId,'resource-room',loser.accessToken,database)).toBeNull();
    await client.exec("UPDATE prepared_resources SET enabled=true, assigned_session_id=NULL, expires_at=NULL WHERE id='r1'");
    expect((await claimPreparedResource(loser.sessionId,'resource-room',loser.accessToken,database))?.id).toBe('r1');
@@ -103,6 +104,20 @@ describe('prepared trial resources',()=>{
    expect(identity[0]).toMatchObject({retired:true,enabled:false});
    await store.finishSession({sessionId:loser.sessionId,accessToken:loser.accessToken});
    expect(await claimPreparedResource(loser.sessionId,'resource-room',loser.accessToken,database)).toBeNull();
+   const carryDefinition={id:'carry-room',productId:'p',description:'Carry room',prerequisites:[],request:{kind:'builder-declared' as const,text:'Try'},application:{name:'App',url:'https://example.com/app',network:'test',version:'1'},tasks:[{id:'one',title:'Try',instructions:'Try',observe:['Observe']}],safety:['Test'],preparedResource:{description:'Access',allocationMinutes:30}};
+   await saveTrialDraft(carryDefinition,database);await setTrialPackState('carry-room',1,'published',database);
+   const carrySession=await store.createSession('carry-room',true);
+   await database.insert(schema.preparedResources).values([
+    {id:'carry-unused',packId:'carry-room',packVersion:1,label:'Unused',kind:'identity',launchUrl:'https://example.com/carry-unused'},
+    {id:'carry-active',packId:'carry-room',packVersion:1,label:'Active',kind:'environment',launchUrl:'https://example.com/carry-active',assignedSessionId:carrySession.sessionId,expiresAt:new Date(Date.now()+60000)},
+    {id:'carry-retired',packId:'carry-room',packVersion:1,label:'Retired',kind:'identity',launchUrl:'https://example.com/carry-retired',retired:true,enabled:false},
+   ]);
+   await saveTrialDraft({...carryDefinition,tasks:[{...carryDefinition.tasks[0],instructions:'Updated room instructions'}]},database);
+   await setTrialPackState('carry-room',2,'published',database);
+   const carried=await database.select().from(schema.preparedResources).where((await import('drizzle-orm')).eq(schema.preparedResources.packId,'carry-room'));
+   expect(carried.find(resource=>resource.id==='carry-unused')?.packVersion).toBe(2);
+   expect(carried.find(resource=>resource.id==='carry-active')?.packVersion).toBe(1);
+   expect(carried.find(resource=>resource.id==='carry-retired')?.packVersion).toBe(1);
   } finally {await client.close();}
  },60000);
 });

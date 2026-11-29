@@ -1,4 +1,4 @@
-import {and,eq,gt,isNull,lte} from 'drizzle-orm';
+import {and,eq,gt,isNull} from 'drizzle-orm';
 import {db} from '../db';
 import {guidedTrialSessions,preparedResources,trialPackVersions} from '../schema';
 import {createHash} from 'node:crypto';
@@ -18,13 +18,10 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
   if(!Number.isSafeInteger(version)||version<1)return null;
   await tx.select().from(trialPackVersions).where(and(eq(trialPackVersions.packId,packId),eq(trialPackVersions.version,version))).for('update');
   const now=new Date();
-  // Retired identities remain attached to their session after expiry so a
-  // retry can never silently provision a second identity.
-  const [previousIdentity]=await tx.select().from(preparedResources).where(and(eq(preparedResources.assignedSessionId,sessionId),eq(preparedResources.kind,'identity'))).for('update');
-  if(previousIdentity) return previousIdentity.expiresAt && previousIdentity.expiresAt>now ? previousIdentity : null;
-  await tx.update(preparedResources).set({assignedSessionId:null,expiresAt:null,enabled:false}).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.kind,'environment'),lte(preparedResources.expiresAt,now)));
-  const [existing]=await tx.select().from(preparedResources).where(and(eq(preparedResources.assignedSessionId,sessionId),gt(preparedResources.expiresAt,now)));
-  if(existing)return existing;
+  // Keep expired allocations attached until a builder confirms external reset.
+  // A retry must never silently assign a second identity or environment.
+  const [existing]=await tx.select().from(preparedResources).where(eq(preparedResources.assignedSessionId,sessionId)).for('update');
+  if(existing)return existing.expiresAt && existing.expiresAt>now ? existing : null;
   const [available]=await tx.select().from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),parsed.data.preparedResource.applicationId ? eq(preparedResources.providerReady,true) : undefined)).limit(1).for('update');
   if(!available)return null;
   const applicationId=parsed.data.preparedResource.applicationId;
@@ -48,8 +45,8 @@ export async function getPreparedResource(sessionId:string, packId:string, token
  let integrated=true;
  try { const parsed=DefinitionSchema.safeParse(JSON.parse(session.definitionSnapshot)); integrated=!parsed.success || !!parsed.data.preparedResource?.applicationId; } catch { /* Fail closed. */ }
  const now=new Date();
- const [assigned]=await database.select().from(preparedResources).where(and(eq(preparedResources.assignedSessionId,sessionId),eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),gt(preparedResources.expiresAt,now)));
- const [retiredIdentity]=await database.select({id:preparedResources.id}).from(preparedResources).where(and(eq(preparedResources.assignedSessionId,sessionId),eq(preparedResources.kind,'identity'),eq(preparedResources.retired,true)));
+ const [assigned]=await database.select().from(preparedResources).where(and(eq(preparedResources.assignedSessionId,sessionId),eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version)));
+ const [expiredAssignment]=assigned?.expiresAt && assigned.expiresAt<=now ? [assigned] : [];
  const available=await database.select({id:preparedResources.id}).from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),integrated ? eq(preparedResources.providerReady,true) : undefined)).limit(1);
- return {assigned:assigned??null,available:available.length>0 && !retiredIdentity,expired:!!retiredIdentity && !assigned};
+ return {assigned:assigned && assigned.expiresAt && assigned.expiresAt>now ? assigned : null,available:available.length>0,expired:!!expiredAssignment};
 }

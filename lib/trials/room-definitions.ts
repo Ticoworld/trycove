@@ -11,6 +11,7 @@ export const trialSlug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);
 const launch = z.object({name: text, url: https});
 const task = z.object({
   id: trialSlug, title: text, instructions: text, observe: z.array(text).min(1).max(12),
+  guide: z.array(text).max(12).optional(),
   launch: launch.optional(),
 });
 const fields = z.object({
@@ -29,6 +30,11 @@ const fields = z.object({
   tasks: z.array(task).min(1).max(12).refine(tasks => new Set(tasks.map(item => item.id)).size === tasks.length, 'Task IDs must be unique.'),
   safety: z.array(text).min(1).max(12),
 });
+const guideLimit = (definition: {preparedResource?: unknown; tasks: {guide?: unknown[]}[]}, context: z.RefinementCtx) => {
+  if (definition.preparedResource && definition.tasks.reduce((count, item) => count + Math.max(1, item.guide?.length ?? 0), 0) > 12)
+    context.addIssue({code: z.ZodIssueCode.custom, path: ['tasks'], message: 'An integrated guide can contain at most 12 instructions.'});
+};
+
 export const DraftSchema = fields.extend({
   id: trialSlug,
   productId: text,
@@ -38,7 +44,7 @@ export const DraftSchema = fields.extend({
     z.object({kind: z.literal('builder-declared'), text}),
     z.object({kind: z.literal('externally-sourced'), evidenceId: z.number().int().positive()}),
   ]),
-});
+}).superRefine(guideLimit);
 export const DefinitionSchema = fields.extend({
   id: trialSlug,
   version: text,
@@ -53,6 +59,6 @@ export const DefinitionSchema = fields.extend({
     revision: z.string().nullable().optional(),
     verification: z.string().optional(),
   }).optional(),
-});
+}).superRefine(guideLimit);
 export type GuidedTrialDefinition = z.infer<typeof DefinitionSchema>;
 export type GuidedTrialStatus = 'completed' | 'failed' | 'stuck' | 'skipped';

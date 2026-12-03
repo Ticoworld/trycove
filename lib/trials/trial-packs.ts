@@ -1,7 +1,7 @@
 import {and, eq, isNull, sql} from 'drizzle-orm';
 import {db} from '../db';
 import {evidence, opportunities, preparedResources, projects, trialPacks, trialPackVersions} from '../schema';
-import {DefinitionSchema, DraftSchema} from './room-definitions';
+import {DefinitionSchema, DraftSchema, ORGANIZER_REQUEST_VERIFICATION, PRODUCT_WORKSPACE_REQUEST_VERIFICATION} from './room-definitions';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Reader = typeof db | Transaction;
@@ -30,8 +30,11 @@ export async function listPublishedTrials() {
   return rows.map(row => DefinitionSchema.parse(JSON.parse(row.definition)));
 }
 
-export async function saveTrialDraft(input: unknown, database = db, authorize?: (tx: Transaction, productId: string) => Promise<void>) {
+export async function saveTrialDraft(input: unknown, database = db,
+  authorize?: (tx: Transaction, productId: string) => Promise<void>,
+  options: {mode?: 'create' | 'edit'; requestContext?: 'product-workspace' | 'organizer'} = {}) {
   const draft = DraftSchema.parse(input);
+  const mode = options.mode ?? 'create';
   return database.transaction(async tx => {
     await authorize?.(tx, draft.productId);
     const [product] = await tx.select().from(projects).where(eq(projects.id, draft.productId));
@@ -49,15 +52,22 @@ export async function saveTrialDraft(input: unknown, database = db, authorize?: 
         revision: source.evidence.revision, verification: source.evidence.verification};
       problemMap = {slug: 'unclassified', opportunityId: source.opportunity.id, sourceUrl: source.evidence.sourceUrl};
     } else {
-      provenance = request;
+      provenance = {...request, verification: options.requestContext === 'organizer'
+        ? ORGANIZER_REQUEST_VERIFICATION
+        : PRODUCT_WORKSPACE_REQUEST_VERIFICATION};
     }
-    const [pack] = await tx.insert(trialPacks).values({id: draft.id, state: 'draft', latestVersion: 1})
-      .onConflictDoUpdate({target: trialPacks.id, set: {latestVersion: sql`${trialPacks.latestVersion} + 1`}})
-      .returning();
-    if (pack.state === 'closed') throw new Error('This Trial Pack is closed.');
-    if (pack.latestVersion > 1) {
+    const [existing] = await tx.select().from(trialPacks).where(eq(trialPacks.id, draft.id)).for('update');
+    if (existing && mode === 'create') throw new Error('A trial already uses this link name. Change the link name and try again.');
+    if (!existing && mode === 'edit') throw new Error('This trial is no longer available. Return to trial management and reopen it.');
+    if (existing?.state === 'closed') throw new Error('This trial is closed and can no longer be edited.');
+
+    const [pack] = existing
+      ? await tx.update(trialPacks).set({latestVersion: sql`${trialPacks.latestVersion} + 1`})
+        .where(eq(trialPacks.id, draft.id)).returning()
+      : await tx.insert(trialPacks).values({id: draft.id, state: 'draft', latestVersion: 1}).returning();
+    if (existing) {
       const previous = await readPackVersion(pack.id, pack.latestVersion - 1, tx);
-      if (previous.product.id !== productId) throw new Error('A room retains its original product.');
+      if (previous.product.id !== productId) throw new Error('A trial keeps its original product.');
     }
     const definition = DefinitionSchema.parse({...fields, product: {id: product.id, name: product.name},
       version: String(pack.latestVersion), request: provenance, problemMap});

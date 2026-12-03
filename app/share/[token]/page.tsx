@@ -35,7 +35,7 @@ export default async function SharedHandoffPage({params}:{params:Promise<{token:
   <WorkspaceDialog label="Report details">{feedback?<>
    <section><h2>Application</h2><p>{str(project.application)} · {str(c.environment)}</p>{applicationUrl&&<a href={applicationUrl} rel="noreferrer">Visit application</a>}</section>
    <section><h2>Original testing request</h2><p>{str(request.text)}</p>{sourceUrl&&<p><a href={sourceUrl} rel="noreferrer">Open source request</a> · {str(request.verification)} {requestRevision?`· revision ${requestRevision}`:''}</p>}</section>
-   {blockers.length>0&&<section><h2>Prerequisites and blockers</h2><ul>{blockers.map((b,i)=><li key={i}>{b.task}: {b.outcome}{b.note?` — ${b.note}`:''}</li>)}</ul><p>{prerequisites}</p></section>}
+   {blockers.length>0&&<section><h2>What testers need and blockers</h2><ul>{blockers.map((b,i)=><li key={i}>{b.task}: {b.outcome}{b.note?` — ${b.note}`:''}</li>)}</ul><p>{prerequisites}</p></section>}
    <section><h2>When and version limits</h2><p>Started {str(c.startedAt)} · completed {str(c.completedAt)}. {str(c.versionLimitations)}</p></section>
   </>:<>
    <section><h2>Evidence and open questions</h2><ul>{evidence.map((e,i)=><li key={i}>{e.claim} {e.url&&<a href={e.url} rel="noreferrer">View source</a>} {e.revision?`Revision ${e.revision}`:''} · {e.verification}</li>)}</ul><p>Source revisions: consumer {str(revisions.consumer)} · provider {str(revisions.provider)}</p><ul>{unknowns.map((x,i)=><li key={i}>{x}</li>)}</ul><p>Prerequisites: {prerequisites}</p></section>

@@ -5,12 +5,12 @@ export async function BuilderDeclarations({projectId, testingOnly = false}: {pro
   const items = await declarations(projectId,testingOnly);
   if (!items.length) return null;
   return <section className="section">
-    <h2>{testingOnly ? 'Builder-declared testing needs' : 'Builder declarations'}</h2>
-    <p>Authenticated project members supplied these declarations. Runtime compatibility remains unknown.</p>
+    <h2>{testingOnly ? 'Product team testing requests' : 'Product needs and capabilities'}</h2>
+    <p>Shared through an authorized product workspace. These statements are not runtime compatibility findings.</p>
     <div className="grid">{items.map(item => <article key={item.id} className="card">
-      <h3>{item.kind.replaceAll('-', ' ')}</h3>
+      <h3>{item.kind==='testing-need'?'Testing request':item.kind==='product-need'?'Product need':'Capability'}</h3>
       {!projectId && <Link href={'/projects/' + encodeURIComponent(item.projectId)}>{item.product}</Link>}
-      <p>{item.content}</p>{item.prerequisites && <p>{item.prerequisites}</p>}
+      <p>{item.content}</p>{item.prerequisites && <p><strong>Helpful context:</strong> {item.prerequisites}</p>}
     </article>)}</div>
   </section>;
 }

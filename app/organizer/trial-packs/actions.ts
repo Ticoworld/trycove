@@ -10,32 +10,50 @@ import {saveTrialDraft, setTrialPackState} from '../../../lib/trials/trial-packs
 
 const page = '/organizer/trial-packs';
 
-export async function saveDraft(_previous: string, form: FormData) {
-  const organizer = await hasOrganizerSession();
-  const user = organizer ? null : await requireUser();
-  let id: string;
-  let projectId: string;
+export type DraftActionState = {kind:'idle'|'error'|'success';message:string;href?:string};
+const draftMessages = new Set([
+  'A trial already uses this link name. Change the link name and try again.',
+  'This trial is no longer available. Return to trial management and reopen it.',
+  'This trial is closed and can no longer be edited.',
+  'Choose evidence from a testing request for this product.',
+  'A trial keeps its original product.',
+]);
+
+export async function saveDraft(_previous: DraftActionState, form: FormData): Promise<DraftActionState> {
   try {
     const raw = z.string().max(150_000).parse(form.get('definition'));
-    const draft = DraftSchema.parse(JSON.parse(raw));
-    projectId = draft.productId;
-    id = (await saveTrialDraft(draft, db, user ? async (tx, productId) => {
+    let draft = DraftSchema.parse(JSON.parse(raw));
+    const builderContext = form.get('workflow') === 'builder';
+    const organizer = !builderContext && await hasOrganizerSession();
+    const user = organizer ? null : await requireUser();
+    const mode = z.enum(['create','edit']).parse(form.get('mode'));
+    if (builderContext && form.get('project') !== draft.productId) {
+      return {kind:'error',message:'This trial is outside the selected product workspace. Return to that workspace and try again.'};
+    }
+    if (builderContext && draft.request.kind === 'builder-declared') {
+      draft = {...draft, request:{kind:'builder-declared',text:draft.request.text}};
+    }
+    const saved = await saveTrialDraft(draft, db, user ? async (tx, productId) => {
       await lockProjectPermission(tx,user.id,productId,'edit');
-    } : undefined)).id;
+    } : undefined, {mode,requestContext:builderContext?'product-workspace':'organizer'});
+    const project = builderContext || user ? '&project=' + encodeURIComponent(draft.productId) + (builderContext?'&workflow=builder':'') : '';
+    return {kind:'success',message:'Draft saved. Opening your review…',href:`${page}?room=${saved.id}${project}&notice=saved`};
   } catch (error) {
-    const message = error instanceof z.ZodError
-      ? error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')
-      : 'Check the selected product, testing request and room state.';
-    return message.slice(0, 500);
+    if (error instanceof z.ZodError) {
+      return {kind:'error',message:'Some trial details are missing or invalid. Check the required fields in each step, then try again.'};
+    }
+    return {kind:'error',message:error instanceof Error && draftMessages.has(error.message)
+      ? error.message
+      : 'Trycove could not save this draft. Your entries are still here; check your connection and try again.'};
   }
-  redirect(`${page}?room=${id}${user ? "&project=" + encodeURIComponent(projectId) : ""}&notice=saved`);
 }
 
 export async function changeState(form: FormData) {
-  const organizer = await hasOrganizerSession();
+  const builderContext = form.get('workflow') === 'builder';
+  const organizer = !builderContext && await hasOrganizerSession();
   const user = organizer ? null : await requireUser();
-  const project = user ? z.string().min(1).max(200).parse(form.get('project')) : '';
-  const scope = user ? '&project=' + encodeURIComponent(project) : '';
+  const project = (builderContext || user) ? z.string().min(1).max(200).parse(form.get('project')) : '';
+  const scope = project ? '&project=' + encodeURIComponent(project) + (builderContext?'&workflow=builder':'') : '';
   const id = trialSlug.parse(form.get('id'));
   try {
     await setTrialPackState(id, z.coerce.number().int().positive().parse(form.get('version')),

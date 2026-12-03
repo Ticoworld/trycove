@@ -112,7 +112,7 @@ describe('prepared trial resources',()=>{
     {id:'carry-active',packId:'carry-room',packVersion:1,label:'Active',kind:'environment',launchUrl:'https://example.com/carry-active',assignedSessionId:carrySession.sessionId,expiresAt:new Date(Date.now()+60000)},
     {id:'carry-retired',packId:'carry-room',packVersion:1,label:'Retired',kind:'identity',launchUrl:'https://example.com/carry-retired',retired:true,enabled:false},
    ]);
-   await saveTrialDraft({...carryDefinition,tasks:[{...carryDefinition.tasks[0],instructions:'Updated room instructions'}]},database);
+   await saveTrialDraft({...carryDefinition,tasks:[{...carryDefinition.tasks[0],instructions:'Updated room instructions'}]},database,undefined,{mode:'edit'});
    await setTrialPackState('carry-room',2,'published',database);
    const carried=await database.select().from(schema.preparedResources).where((await import('drizzle-orm')).eq(schema.preparedResources.packId,'carry-room'));
    expect(carried.find(resource=>resource.id==='carry-unused')?.packVersion).toBe(2);

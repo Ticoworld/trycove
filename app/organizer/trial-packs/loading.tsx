@@ -1,2 +1,1 @@
-import {LoadingScene} from '../../loading-scene';
-export default function Loading(){return <LoadingScene label="Opening the trial editor"/>}
+export default function Loading(){return <section className="section route-loading" role="status" aria-live="polite"><p className="eyebrow">Trial workspace</p><h1>Opening your trials…</h1><p>Loading saved drafts and publication status.</p><span className="route-loading-bar" aria-hidden="true"/></section>}

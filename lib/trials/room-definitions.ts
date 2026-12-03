@@ -1,5 +1,15 @@
 import {z} from 'zod';
 
+export const PRODUCT_WORKSPACE_REQUEST_VERIFICATION =
+  'Entered through an authorized product workspace. Independent confirmation has not been recorded.';
+export const ORGANIZER_REQUEST_VERIFICATION =
+  'Entered by a Trycove organizer. Builder participation has not been confirmed.';
+export function requestOriginLabel(request:{kind:'builder-declared'|'externally-sourced';verification?:string}) {
+  if(request.kind==='externally-sourced') return 'Publicly sourced request. Product team participation has not been confirmed.';
+  if(request.verification===ORGANIZER_REQUEST_VERIFICATION) return 'Request entered by a Trycove organizer. Product team participation has not been confirmed.';
+  return 'Request entered through the product workspace. Independent confirmation has not been recorded.';
+}
+
 const text = z.string().trim().min(1).max(2000);
 const https = z.string().url().max(2048).refine(value => {
   try {

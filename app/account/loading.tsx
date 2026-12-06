@@ -1,1 +1,1 @@
-export default function Loading(){return <section className="section route-loading" role="status" aria-live="polite"><p className="eyebrow">For product teams</p><h1>Opening My products…</h1><p>Loading your products and access requests.</p><span className="route-loading-bar" aria-hidden="true"/></section>}
+export default function Loading(){return <section className="section route-loading" role="status" aria-live="polite"><h1>Opening My products…</h1><p>Loading your products and access requests.</p><span className="route-loading-bar" aria-hidden="true"/></section>}

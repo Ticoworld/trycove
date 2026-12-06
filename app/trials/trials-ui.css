@@ -9,3 +9,28 @@ body:has(>main .studio){background:#f8f4e9}.trials-surface .studio{background:#f
 
 .prepared-resource{margin:24px 0 0;padding:20px 24px;background:#f8e5a8;border:1.5px solid #29263b;border-radius:12px 28px 14px 24px;scroll-margin:24px}.prepared-resource h2{font-size:1.35rem;margin:0 0 8px}.prepared-resource p{margin:6px 0}.prepared-resource .button{display:inline-flex;margin-top:10px;background:#29263b;color:#fffaf0;border-radius:18px 28px 17px 25px;min-height:44px;align-items:center}.trials-surface .studio-shell{max-width:960px}@media(max-width:700px){.prepared-resource{padding:18px;margin-top:18px}.trials-surface .studio-shell{min-height:0}}
 .trials-surface .prepared-resource .button:hover:not(:disabled){background:#493d56;color:#fffaf0}.trials-surface .prepared-resource .button{transition:background-color .16s ease,transform .16s ease}.trials-surface .prepared-resource .button:active:not(:disabled){transform:scale(.97)}@media(prefers-reduced-motion:reduce){.trials-surface .prepared-resource .button{transition:none}.trials-surface .prepared-resource .button:active{transform:none}}
+.trial-catalog-kicker{display:block;margin-bottom:12px;font-size:.76rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#554a53}.trial-catalog-intro h1{max-width:800px}.trial-catalog-intro p{max-width:660px}
+body:has(.trial-catalog)>main.shell,body:has(.results-page)>main.shell,body:has(.trial-catalog)>header nav.shell,body:has(.results-page)>header nav.shell,body:has(.trial-catalog)>footer.site-footer,body:has(.results-page)>footer.site-footer{max-width:1368px}
+.trials-surface .studio-entry{box-sizing:border-box;background:#f8f4e9;color:#29263b;padding:20px clamp(16px,4vw,55px) 48px;font-family:var(--trial-ui),sans-serif}
+.trials-surface .studio-entry .studio-top{max-width:1260px;margin:auto;color:#514b53}.trials-surface .studio-entry .studio-top a{color:#29263b}
+.trials-surface .studio-entry>.invitation{max-width:1260px;min-height:0;margin:28px auto 0;grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr);background:#fffaf0;color:#29263b;border:2px solid #29263b;border-radius:14px 54px 16px 42px;box-shadow:6px 7px 0 #29263b}
+.trials-surface .studio-entry .invitation-copy{padding:clamp(22px,3.3vw,42px)}.trials-surface .studio-entry .invitation-copy h1{margin:18px 0 12px;font-size:clamp(2.45rem,4.5vw,4.1rem);line-height:1.02;color:#29263b}.trials-surface .studio-entry .invitation-copy>p{max-width:700px;color:#514b53;font-size:1rem;line-height:1.55}.trials-surface .studio-entry .invitation-copy h2{margin:17px 0 6px;color:#29263b}.trials-surface .studio-entry .invitation-copy ul{margin:6px 0 12px}.trials-surface .studio-entry .invitation-copy li{margin:5px 0;line-height:1.4}.trials-surface .studio-entry .invitation-path{padding:clamp(24px,3.5vw,44px);background:#f8cb61;border-left:2px solid #29263b}.trials-surface .studio-entry .invitation-path h2{margin-top:0}.trials-surface .studio-entry .studio-launch,.trials-surface .studio-entry .studio-primary{margin:12px 0 0;background:#29263b;color:#fffaf0;border:2px solid #29263b;border-radius:18px 30px 17px 28px}
+.trials-surface .studio-entry .invitation-copy{padding:clamp(20px,2.1vw,30px)}.trials-surface .studio-entry .invitation-copy h1{margin:12px 0 9px;font-size:clamp(2.4rem,4vw,3.55rem)}.trials-surface .studio-entry .invitation-copy>p{font-size:.94rem;line-height:1.42}.trials-surface .studio-entry .invitation-copy h2{margin:12px 0 4px}.trials-surface .studio-entry .invitation-copy li{margin:3px 0;line-height:1.3}
+body:has(.passport)>main.shell,body:has(.passport)>header nav.shell,body:has(.passport)>footer.site-footer{max-width:1368px}
+@media(max-width:700px){.trials-surface .studio-entry{padding:12px 12px 30px}.trials-surface .studio-entry>.invitation{margin-top:20px;grid-template-columns:1fr}.trials-surface .studio-entry .invitation-copy{padding:20px 18px 18px}.trials-surface .studio-entry .invitation-copy h1{margin:12px 0 9px;font-size:clamp(2.2rem,10vw,3.2rem)}.trials-surface .studio-entry .invitation-path{padding:23px 20px;border-left:0;border-top:2px solid #29263b}}
+
+/* Compact ticket actions retain a strong shape without reading as pills. */
+.trial-ticket{grid-template-columns:minmax(0,1fr) 156px}
+.trial-ticket-stub{padding:18px}
+.trial-organic{min-height:42px;padding:9px 14px;border:2px solid #29263b;border-radius:4px 10px 5px 8px;box-shadow:2px 2px 0 rgba(41,38,59,.22);transition:transform .16s ease,border-radius .16s ease,box-shadow .16s ease}
+.trial-organic:hover{transform:translateY(-2px);border-radius:10px 4px 9px 4px;box-shadow:3px 3px 0 rgba(41,38,59,.24)}
+.trial-organic:focus-visible{outline:3px solid #e56554;outline-offset:3px}
+@media(max-width:700px){.trial-ticket{grid-template-columns:1fr}.trial-ticket-stub{padding:14px 20px}.trial-organic{min-width:124px}}
+
+/* Keep a short task list compact beside the longer trial explanation. */
+.trials-surface .studio-entry>.invitation{align-items:start}
+.trials-surface .studio-entry .invitation-path{align-self:start;min-height:0;margin:16px;padding:22px;border:1.5px solid #29263b;border-radius:8px 28px 10px 22px;box-shadow:3px 4px 0 #29263b}
+.trials-surface .studio-entry .studio-launch,.trials-surface .studio-entry .studio-primary,.trials-surface .handoff-panel .button{border-radius:8px 18px 8px 14px}
+.trials-surface .studio-entry .studio-launch:hover,.trials-surface .studio-entry .studio-primary:hover,.trials-surface .handoff-panel .button:hover{border-radius:14px 8px 13px 7px}
+.results-page .results-tabs{border-radius:6px 16px 8px 13px}
+.results-page .results-tabs a{border-radius:4px 10px 5px 8px}

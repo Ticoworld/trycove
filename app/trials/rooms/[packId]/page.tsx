@@ -8,8 +8,15 @@ import {TrialMark} from '../../trial-visual';
 import {db} from '../../../../lib/db';
 import {projects,opportunities} from '../../../../lib/schema';
 import {eq} from 'drizzle-orm';
+import {publicPageMetadata} from '../../../metadata';
 
 export const dynamic='force-dynamic';
+
+export async function generateMetadata({params}:{params:Promise<{packId:string}>}){
+  const room=await readTrialPack((await params).packId);
+  if(!room||room.pack.state!=='published')return publicPageMetadata('Guided application trial','Review the details and requirements for a published guided application trial.');
+  return publicPageMetadata(`Try ${room.definition.product.name}`,room.definition.description||`Explore the published guided trial for ${room.definition.product.name} on Trycove.`);
+}
 
 export default async function GuidedTrialPage({params}:{params:Promise<{packId:string}>}) {
   const room=await readTrialPack((await params).packId);

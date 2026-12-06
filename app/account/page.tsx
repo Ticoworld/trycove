@@ -1,6 +1,12 @@
 import {WorkspaceDialog} from '../workspace-dialog';
 import {trialLogos} from '../trials/trial-media';
 import {TrialMark} from '../trials/trial-visual';
+import {publicPageMetadata} from '../metadata';
+
+export const metadata=publicPageMetadata(
+ 'For builders',
+ 'Manage access to your product, publish guided trials, and respond to feedback testers choose to share.',
+);
 import Link from 'next/link';
 import {eq,or} from 'drizzle-orm';
 import {authenticatedUser,ensureProfile,isOrganizer} from '../../lib/authorization';
@@ -26,8 +32,8 @@ function claimStatus(status:string,expired:boolean) {
 
 export default async function Account({searchParams}:{searchParams:Promise<{error?:string;project?:string;claim?:string;notice?:string}>}) {
   const [query,user]=await Promise.all([searchParams,authenticatedUser()]);
-  if(!user)return <section className="section account-entry"><div className="account-entry-copy"><h1>Build with your community.</h1>
-    <p>Sign in to manage product access, publish trials, and respond to feedback testers choose to share.</p>
+if(!user)return <section className="section account-entry"><div className="account-entry-copy"><h1>Prepare a guided trial for your app.</h1>
+    <p>Sign in to manage product access, publish guided tasks, and review feedback testers choose to share.</p>
     <svg className="account-art" viewBox="0 0 280 100" aria-hidden="true"><path d="M10 72 C55 10 90 100 142 50 S230 20 270 42" fill="none" stroke="#29263b" strokeWidth="3" strokeDasharray="5 7"/><circle cx="10" cy="72" r="9" fill="#f8cb61" stroke="#29263b" strokeWidth="3"/><circle cx="142" cy="50" r="9" fill="#fb907d" stroke="#29263b" strokeWidth="3"/><circle cx="270" cy="42" r="9" fill="#a6d4c5" stroke="#29263b" strokeWidth="3"/></svg></div>
     <div className="card stack account-entry-card"><h2>Sign in to Trycove</h2>
       {query.error&&<p role="alert">{query.error==='signin'?'Sign-in did not finish. Please try again.':'We could not sign you out. Please try again.'}</p>}

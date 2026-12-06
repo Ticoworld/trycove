@@ -18,11 +18,20 @@ import {EvidenceDialog} from './evidence-dialog';
 import './passport.css';
 import {publicOpportunityIds, canViewOpportunity} from '../../../lib/opportunity-visibility';
 import {Fraunces,Geist} from 'next/font/google';
+import {publicPageMetadata} from '../../metadata';
 const display=Fraunces({subsets:['latin'],style:['normal','italic'],variable:'--passport-display',display:'swap'});
 const ui=Geist({subsets:['latin'],variable:'--passport-ui',display:'swap'});
 
 export const dynamic='force-dynamic';
 const date=(value:Date|string|null|undefined)=>value?new Date(value).toISOString().slice(0,10):'unknown';
+
+export async function generateMetadata({params}:{params:Promise<{id:string}>}){
+ const {id}=await params;
+ const [project]=await db.select({name:projects.name,description:projects.description}).from(projects)
+  .where(and(eq(projects.id,id),qualifiedCatalogCondition())).limit(1);
+ if(!project)return publicPageMetadata('CKB product passport','Review public product details and the source records available on Trycove.');
+ return publicPageMetadata(`${project.name} product passport`,project.description||`Review public details and source records for ${project.name} on Trycove.`);
+}
 
 export default async function Page({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{region?:string;view?:string}>}){
  const {id}=await params;

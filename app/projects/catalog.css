@@ -114,3 +114,4 @@
 @media (prefers-reduced-motion: reduce) {
   .catalog-filter-trigger, .product-catalog .product-row { transition: none; }
 }
+.catalog-empty-results{max-width:620px;margin:26px 0;padding:24px;background:#fffaf0;border:1.5px solid #29263b;border-radius:12px 32px 14px 28px}.catalog-empty-results h2{font:1.65rem var(--final-display),Georgia,serif;color:#29263b;margin:0 0 8px}.catalog-empty-results p{margin:0 0 8px;line-height:1.5;color:#5e5859}.catalog-empty-results .button{margin-top:10px}

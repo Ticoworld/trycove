@@ -5,7 +5,7 @@ import {notFound} from 'next/navigation';
 import {readPublicHandoff} from '../../../lib/handoffs';
 export const dynamic='force-dynamic';
 export const revalidate=0;
-export const metadata={robots:{index:false,follow:false},referrer:'no-referrer'};
+export const metadata={title:'Shared Trycove report',description:'A shared report on Trycove.',robots:{index:false,follow:false},referrer:'no-referrer'};
 type Obj=Record<string,unknown>;
 const obj=(v:unknown):Obj=>v&&typeof v==='object'&&!Array.isArray(v)?v as Obj:{};
 const str=(v:unknown)=>typeof v==='string'?v:'';

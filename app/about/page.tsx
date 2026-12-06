@@ -1,5 +1,11 @@
 import Link from 'next/link';
 import '../final-ui.css';
+import {publicPageMetadata} from '../metadata';
+
+export const metadata=publicPageMetadata(
+ 'About Trycove',
+ 'Explore public CKB product information, documented needs, possible connections and guided application tests.',
+);
 
 const chapters = [
   {href:'/projects', title:'Discover', text:'Find useful CKB products.', number:'01', color:'#F8CB61'},
@@ -15,4 +21,4 @@ function AtlasScene(){return <svg className="about-scene" viewBox="0 0 440 250" 
   <g transform="translate(298 89) rotate(-5 52 52)"><path d="M8 23h90v70H8z" fill="#fffaf0" stroke="#29263b" strokeWidth="3"/><path d="M8 23l45 33 45-33" fill="#a6d4c5" stroke="#29263b" strokeWidth="3" strokeLinejoin="round"/><path d="M25 80l18-14M81 80L63 66" fill="none" stroke="#29263b" strokeWidth="3"/></g>
   <path d="M132 31l5-13M143 35l11-8M274 18l4-13M286 25l11-7" stroke="#29263b" strokeWidth="3" strokeLinecap="round"/>
  </svg>}
-export default function Page(){return <div className="final-page about-page"><section className="about-intro"><div className="about-intro-copy"><h1>Good things happen when builders connect.</h1><p>Trycove helps people find CKB products, explore opportunities to collaborate and learn from real testing.</p></div><AtlasScene/></section><div className="about-steps">{chapters.map(chapter=><Link href={chapter.href} key={chapter.href} style={{'--chapter-color':chapter.color} as React.CSSProperties}><span className="about-step-number">{chapter.number}</span><strong>{chapter.title}</strong><span>{chapter.text}</span></Link>)}</div></div>}
+export default function Page(){return <div className="final-page about-page"><section className="about-intro"><div className="about-intro-copy"><h1>Explore CKB apps and try them out</h1><p>Explore public product information and possible project connections, then use guided tasks to try an application. You choose whether to share your notes.</p></div><AtlasScene/></section><div className="about-steps">{chapters.map(chapter=><Link href={chapter.href} key={chapter.href} style={{'--chapter-color':chapter.color} as React.CSSProperties}><span className="about-step-number">{chapter.number}</span><strong>{chapter.title}</strong><span>{chapter.text}</span></Link>)}</div></div>}

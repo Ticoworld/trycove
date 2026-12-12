@@ -36,3 +36,11 @@ body .account-entry .account-entry-card{box-shadow:none;border:1.5px solid #2926
 /* Problem Map opener matches the other pages; the map itself carries the colour. */
 body .map-shell .map-intro{background:transparent;border:0;border-radius:0;box-shadow:none;padding:12px 0 20px}
 body .map-shell .map-intro h1{font-size:clamp(2.4rem,5vw,3.8rem)}
+
+/* Organizer home and connections: same opener as everywhere else. */
+body .organizer-entry.evidence-paper{background:transparent;border:0;border-radius:0;box-shadow:none;padding-left:0;padding-right:0}
+body .organizer-connections .organizer-connections-hero{background:transparent;border:0;border-radius:0;box-shadow:none;padding:12px 0 20px;border-bottom:1.5px solid #29263b}
+body .organizer-connections .organizer-connections-hero h1,body .organizer-connections .organizer-connections-hero h2{font-family:var(--final-display),serif;font-weight:500;letter-spacing:-.03em}
+.organizer-actions{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 14px}
+.organizer-return a{text-decoration:underline;text-underline-offset:3px;font-size:.92rem}
+body .organizer-entry .organizer-copy form{margin-top:18px}

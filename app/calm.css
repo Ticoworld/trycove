@@ -25,3 +25,14 @@ main header{background:transparent;border-bottom:0}
 /* Feedback hand-off: a quiet section, not a second card. */
 .handoff-panel{background:transparent;border:0;border-top:1.5px solid #29263b;border-radius:0;box-shadow:none;padding-top:28px}
 .handoff-note-option small{color:#6b6470}
+
+/* Connection page and sign-in: flat, no tape or offset shadows. */
+body .connection-intro{background:transparent;border:0;border-radius:0;box-shadow:none;padding:12px 0 28px;border-bottom:1.5px solid #29263b}
+.connection-intro::before,.connection-intro::after{display:none}
+body .account-entry .account-entry-card{box-shadow:none;border:1.5px solid #29263b;border-radius:14px;background:#fffaf0}
+.account-entry-card::before,.account-entry-card::after{display:none}
+.account-entry-card h2{font-size:1.6rem}
+
+/* Problem Map opener matches the other pages; the map itself carries the colour. */
+body .map-shell .map-intro{background:transparent;border:0;border-radius:0;box-shadow:none;padding:12px 0 20px}
+body .map-shell .map-intro h1{font-size:clamp(2.4rem,5vw,3.8rem)}

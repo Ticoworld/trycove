@@ -32,6 +32,6 @@ No migration files were written. I ran `npx tsx scripts/migrate.ts` (existing mi
 
 ## Not verified / still open
 - Builder-scoped (`workflow=builder`) and signed-in-user organizer paths were typechecked, not exercised in a browser.
-- Not yet redesigned: Problem Map internals, `/opportunities/[id]` workspace and handoff, `/account` and `/builder/[id]` onboarding, organizer connections, the pop-out companion, and error/not-found pages from main (left as they are).
+- Openers on Problem Map, connection detail and the sign-in card were flattened in `app/calm.css`; their internals (map explorer, connection tabs/handoff, builder workspace after sign-in, organizer connections, pop-out companion) were not restructured. Main's error/not-found pages were reviewed and left as they are.
 - No keyboard-only or screen-reader pass beyond labels, focus outlines and `prefers-reduced-motion` on the new styles.
 - CrowdCell is not in the local data and was not touched.

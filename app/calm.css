@@ -44,3 +44,5 @@ body .organizer-connections .organizer-connections-hero h1,body .organizer-conne
 .organizer-actions{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 14px}
 .organizer-return a{text-decoration:underline;text-underline-offset:3px;font-size:.92rem}
 body .organizer-entry .organizer-copy form{margin-top:18px}
+body .tw header.tw-head>*{margin-left:0}body .tw header.tw-head{padding-left:0;padding-right:0}
+body .tw header.tw-head{align-items:stretch}body .tw header.tw-head>div{width:100%;margin:0;padding:0}

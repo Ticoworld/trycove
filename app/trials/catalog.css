@@ -1,0 +1,18 @@
+/* Trial catalog: a plain, scannable list. The product logo is the only decoration. */
+.trial-catalog.tc{--ink:#29263b;padding:clamp(20px,4vw,48px) 0 90px;color:var(--ink)}
+.tc-head h1{font-family:var(--trial-display),serif;font-size:clamp(2.4rem,5vw,3.6rem);letter-spacing:-.04em;margin:0;line-height:1.05}
+.tc-head p{margin:12px 0 0;max-width:52ch;font-size:1.1rem;line-height:1.5;color:#4f4955}
+.tc-list{list-style:none;margin:36px 0 0;padding:0;border-top:1.5px solid var(--ink)}
+.tc-row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:22px;align-items:center;padding:24px 8px;border-bottom:1px solid #d9ccb6;text-decoration:none;color:inherit;transition:background .15s}
+.tc-row:hover,.tc-row:focus-visible{background:#fffaf0}
+.tc-row:focus-visible{outline:3px solid #e56554;outline-offset:-3px}
+.tc-row .trial-mark{width:64px;height:64px}.tc-row .trial-mark img{width:54px;height:54px}.tc-row .trial-mark svg{width:50px;height:50px}
+.tc-text{display:grid;gap:4px;min-width:0}.tc-text strong{font:600 1.7rem/1.1 var(--trial-display),serif;letter-spacing:-.03em}
+.tc-text span{line-height:1.45;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tc-text small{color:#5f5860;font-size:.85rem;font-weight:600;margin-top:2px}
+.tc-go{font-weight:700;white-space:nowrap}.tc-go i{font-style:normal;display:inline-block;transition:transform .15s}.tc-row:hover .tc-go i{transform:translateX(4px)}
+.tc-empty{display:grid;justify-items:start;gap:10px;max-width:480px;margin-top:40px}.tc-empty svg{width:150px}.tc-empty h2{font-family:var(--trial-display),serif;font-size:1.9rem;margin:6px 0 0}.tc-empty p{margin:0;line-height:1.5;color:#4f4955}
+.tc-button{display:inline-flex;align-items:center;min-height:46px;margin-top:8px;padding:10px 20px;background:var(--ink);color:#fffaf0!important;border-radius:10px;font-weight:700;text-decoration:none}
+.tc-foot{margin-top:40px;font-size:.9rem;color:#5f5860}.tc-foot a{text-decoration:underline;text-underline-offset:3px;color:var(--ink)}
+@media(max-width:640px){.tc-row{grid-template-columns:48px minmax(0,1fr);gap:14px}.tc-row .trial-mark{width:48px;height:48px}.tc-row .trial-mark img{width:40px;height:40px}.tc-go{grid-column:2}.tc-text strong{font-size:1.4rem}}
+@media(prefers-reduced-motion:reduce){.tc-go i{transition:none}}

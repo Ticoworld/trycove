@@ -1,0 +1,27 @@
+/* One paper for the whole product. Content headers must not inherit the site header's bar. */
+body{background:#f8f4e9}
+body>header{background:#f8f4e9}
+main header{background:transparent;border-bottom:0}
+
+/* Page openers: a title, a sentence, a rule. Colour is for illustration, not for banners. */
+.final-page.product-catalog .hero,.connections .connections-heading,.final-page .about-intro{background:transparent;border:0;border-radius:0;box-shadow:none;overflow:visible}
+.final-page.product-catalog .hero{padding:8px 0 0;margin-top:20px}
+.final-page.product-catalog .hero h1{font-size:clamp(2.4rem,5vw,3.8rem);letter-spacing:-.04em;margin:0 0 10px}
+.final-page.product-catalog .hero .bar{display:none}
+.final-page.product-catalog .hero p{max-width:56ch;color:#4f4955}
+.final-page.product-catalog form.search button{box-shadow:none;border-radius:10px}
+.connections .connections-heading{padding:20px 0 24px;border-bottom:1.5px solid #29263b}
+.connections .connections-heading h1{font-size:clamp(2.4rem,5vw,3.8rem)}
+.connections .connections-heading p{color:#4f4955}
+.final-page .about-intro{min-height:0;padding:20px 0 8px}
+.final-page .about-intro svg{opacity:1}
+.connections .connections-heading svg{display:none}
+
+/* Product page: the district colour stays as a soft shape; the cream card goes. */
+.passport .passport-hero{background:transparent;border-radius:0;border-bottom:1.5px solid #29263b;padding:clamp(20px,3vw,36px) 0 clamp(26px,3.5vw,40px)}
+.passport .passport-hero::before{opacity:.5}
+.passport .passport-source,.passport .passport-availability{font-size:.88rem;color:#5f5860}
+
+/* Feedback hand-off: a quiet section, not a second card. */
+.handoff-panel{background:transparent;border:0;border-top:1.5px solid #29263b;border-radius:0;box-shadow:none;padding-top:28px}
+.handoff-note-option small{color:#6b6470}

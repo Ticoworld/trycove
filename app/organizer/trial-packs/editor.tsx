@@ -1,10 +1,12 @@
 'use client';
 
 import {useActionState, useEffect, useRef, useState} from 'react';
+import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import type {z} from 'zod';
 import {DraftSchema} from '../../../lib/trials/room-definitions';
 import {saveDraft, type DraftActionState} from './actions';
+import {TrialPreview} from './trial-preview';
 
 export type Draft = z.input<typeof DraftSchema>;
 type Choice = {id: string; name: string; website?: string | null};
@@ -12,10 +14,19 @@ type Source = {id: number; productId: string; claim: string};
 const blankTask = (id: string): Draft['tasks'][number] => ({id, title: '', instructions: '', observe: [], guide: []});
 const lines = (value: string) => value.split('\n');
 const nonempty = (items: string[]) => items.map(item => item.trim()).filter(Boolean);
-const initialResult: DraftActionState = {kind:'idle',message:''};
+const initialResult: DraftActionState = {kind: 'idle', message: ''};
+
+const sections = [
+  ['basics', 'The trial'],
+  ['destination', 'Where testers go'],
+  ['prep', 'Before they start'],
+  ['steps', 'The steps'],
+  ['safety', 'Staying safe'],
+  ['access', 'Managed access'],
+] as const;
 
 function roomSlug(name: string) {
-  const stem = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const stem = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 61).replace(/-+$/g, '') || 'trial';
   return `${stem}-trial-${crypto.randomUUID().slice(0, 8)}`;
 }
@@ -28,47 +39,57 @@ function httpsWebsite(value?: string | null) {
   } catch { return ''; }
 }
 
-export function TrialPackEditor({initial, products, sources, editing, scopedProduct, builderContext, managementHref}: {
+export function TrialPackEditor({initial, products, sources, editing, scopedProduct, builderContext, managementHref, closeHref}: {
   initial: Draft; products: Choice[]; sources: Source[]; editing: boolean; scopedProduct?: string;
-  builderContext: boolean; managementHref: string;
+  builderContext: boolean; managementHref: string; closeHref: string;
 }) {
   const [draft, setDraft] = useState(initial);
-  const [step, setStep] = useState(0);
   const [importMessage, setImportMessage] = useState('');
   const [importing, setImporting] = useState(false);
   const [identifierEdited, setIdentifierEdited] = useState(editing || !!initial.id);
   const [declared, setDeclared] = useState(initial.request.kind === 'builder-declared' ? initial.request.text : '');
   const [sourceId, setSourceId] = useState(initial.request.kind === 'externally-sourced' ? initial.request.evidenceId : 0);
   const [sourced, setSourced] = useState(initial.request.kind === 'externally-sourced');
+  const [active, setActive] = useState<string>('basics');
+  const [dirty, setDirty] = useState(false);
   const [result, submit, pending] = useActionState(async (previous: DraftActionState, form: FormData) => {
     try {
       return await saveDraft(previous, form);
     } catch {
-      return {kind:'error',message:'Trycove could not reach the server. Your entries are still here; check your connection and try again.'} as DraftActionState;
+      return {kind: 'error', message: 'Trycove could not reach the server. Your entries are still here; check your connection and try again.'} as DraftActionState;
     }
   }, initialResult);
   const router = useRouter();
-  const formRef = useRef<HTMLFormElement>(null);
-  const accessDetails = useRef<HTMLDetailsElement>(null);
-  const sections = ['Set up the trial', 'Add testing steps', 'Review and publish'];
   const matchingSources = sources.filter(source => source.productId === draft.productId);
   const product = products.find(item => item.id === draft.productId);
   const payload = {...draft,
     prerequisites: nonempty(draft.prerequisites), safety: nonempty(draft.safety),
-    request: sourced ? {kind:'externally-sourced' as const,evidenceId:sourceId} : {kind:'builder-declared' as const,text:declared},
-    tasks: draft.tasks.map(task => ({...task,observe:nonempty(task.observe),guide:nonempty(task.guide ?? [])})),
+    request: sourced ? {kind: 'externally-sourced' as const, evidenceId: sourceId} : {kind: 'builder-declared' as const, text: declared},
+    tasks: draft.tasks.map(task => ({...task, observe: nonempty(task.observe), guide: nonempty(task.guide ?? [])})),
   };
 
   useEffect(() => {
-    if (result.kind === 'success' && result.href) router.push(result.href);
+    if (result.kind === 'success' && result.href) { setDirty(false); router.push(result.href); }
   }, [result, router]);
 
-  function next() {
-    const section = formRef.current?.querySelector<HTMLElement>(`[data-step="${step}"]`);
-    const fields = section?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
-    for (const field of Array.from(fields ?? [])) if (!field.reportValidity()) return;
-    setStep(current => Math.min(current + 1, 2));
-  }
+  // Warn only when real edits would be lost.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  // Keep the section index in step with scrolling.
+  useEffect(() => {
+    const nodes = sections.map(([id]) => document.getElementById('tw-' + id)).filter(Boolean) as HTMLElement[];
+    const observer = new IntersectionObserver(entries => {
+      const visible = entries.filter(entry => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (visible) setActive(visible.target.id.replace('tw-', ''));
+    }, {rootMargin: '-20% 0px -65% 0px'});
+    nodes.forEach(node => observer.observe(node));
+    return () => observer.disconnect();
+  }, []);
 
   async function importDraft(file: File | undefined) {
     if (!file) return;
@@ -85,9 +106,8 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
       setSourced(parsed.data.request.kind === 'externally-sourced');
       setDeclared(parsed.data.request.kind === 'builder-declared' ? parsed.data.request.text : '');
       setSourceId(parsed.data.request.kind === 'externally-sourced' ? parsed.data.request.evidenceId : 0);
-      if (parsed.data.preparedResource) accessDetails.current?.setAttribute('open', '');
-      setStep(0);
-      setImportMessage('Draft loaded. Review each step before saving. If its link name is already in use, change it before you save.');
+      setDirty(true);
+      setImportMessage('Draft loaded. Read it through before saving. If its link name is already taken, change it first.');
     } catch (cause) {
       setImportMessage(cause instanceof Error ? cause.message : 'Could not read this draft. Choose another file and try again.');
     } finally {
@@ -112,213 +132,215 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
   }
 
   function update<K extends keyof Draft>(field: K, value: Draft[K]) {
-    setDraft(current => ({...current,[field]:value}));
+    setDirty(true);
+    setDraft(current => ({...current, [field]: value}));
   }
-
+  const updateTask = (id: string, patch: Partial<Draft['tasks'][number]>) =>
+    update('tasks', draft.tasks.map(item => item.id === id ? {...item, ...patch} : item));
   function move(index: number, offset: number) {
     const tasks = [...draft.tasks];
-    [tasks[index],tasks[index + offset]] = [tasks[index + offset],tasks[index]];
-    update('tasks',tasks);
+    [tasks[index], tasks[index + offset]] = [tasks[index + offset], tasks[index]];
+    update('tasks', tasks);
   }
-
   function addTask() {
     let number = 1;
     while (draft.tasks.some(task => task.id === `task-${number}`)) number++;
-    update('tasks',[...draft.tasks,blankTask(`task-${number}`)]);
+    const id = `task-${number}`;
+    update('tasks', [...draft.tasks, blankTask(id)]);
+    requestAnimationFrame(() => document.getElementById('title-' + id)?.focus());
   }
 
-  return <form ref={formRef} action={submit} className="card stack pack-editor trial-editor"
-    onSubmit={event=>{if(step<2){event.preventDefault();event.stopPropagation()}}}
-    onInvalid={event => { const section = (event.target as HTMLElement).closest<HTMLElement>('[data-step]'); if (section) setStep(Number(section.dataset.step)); }}>
-    {editing && <header className="trial-editor-heading"><h2>Edit this trial</h2></header>}
+  const requestNote = sourced ? 'Public source request. Product team participation has not been confirmed.'
+    : builderContext ? 'Entered through the product workspace.' : 'Entered by a Trycove organizer. The product team has not confirmed this request.';
+  const requestText = sourced ? matchingSources.find(item => item.id === sourceId)?.claim ?? '' : declared;
+
+  return <form action={submit} className="tw-editor">
     <input type="hidden" name="definition" value={JSON.stringify(payload)}/>
     <input type="hidden" name="mode" value={editing ? 'edit' : 'create'}/>
     <input type="hidden" name="workflow" value={builderContext ? 'builder' : 'organizer'}/>
     {builderContext && <input type="hidden" name="project" value={scopedProduct ?? draft.productId}/>}
-    <nav className="editor-steps" aria-label="Trial creation steps">
-      {sections.map((label,index)=><button type="button" key={label} aria-current={step===index?'step':undefined}
-        aria-label={`Step ${index+1}: ${label}`} disabled={pending || index > step}
-        onClick={()=>setStep(index)}><span>{index+1}</span><span>{label}</span></button>)}
+
+    <nav className="tw-index" aria-label="Sections of this trial">
+      <ol>{sections.map(([id, label]) =>
+        <li key={id}><a href={'#tw-' + id} aria-current={active === id ? 'location' : undefined}>{label}</a></li>)}</ol>
+      {!editing && <label className="tw-import">Start from a saved draft file
+        <input type="file" accept="application/json,.json" disabled={importing || pending}
+          onChange={event => {void importDraft(event.target.files?.[0]); event.target.value = '';}}/>
+        {importMessage && <small role="status">{importMessage}</small>}
+      </label>}
     </nav>
-    <p className="sr-only" aria-live="polite">Step {step+1} of {sections.length}: {sections[step]}</p>
-    {result.kind === 'error' && <p className="trial-form-error" role="alert">{result.message}</p>}
 
-    <section className="trial-step" data-step="0" hidden={step !== 0}>
-      <h3>Trial details</h3>
-      {scopedProduct ? <div className="trial-context"><span>Product</span><strong>{product?.name ?? 'Selected product'}</strong><small>This trial will stay in this product workspace.</small></div> :
-        <label>Product
-          <select required value={draft.productId} onChange={event => selectProduct(event.target.value)}>
-            <option value="">Choose a product</option>
-            {products.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>}
-      <label>What should testers try?
-        <textarea required maxLength={2000} rows={3} value={draft.description} placeholder="Describe the product and the part of it you want people to explore."
-          onChange={event=>update('description',event.target.value)}/>
-      </label>
-      <div className="trial-link-field">
-        <label htmlFor="trial-room-id">Trial link name</label>
-        <input id="trial-room-id" required readOnly={editing} pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={80}
-          value={draft.id} onChange={event=>{setIdentifierEdited(true);update('id',event.target.value)}}/>
-        <small>{editing ? 'This link is fixed because testers may already have it.' : 'We suggested a safe link name. You can edit it; names already in use are protected.'}</small>
-      </div>
-      <fieldset className="trial-request-fieldset">
-        <legend>Testing request</legend>
-        {builderContext ? <>
-          {sourced ? <p className="trial-context">This imported draft keeps its public source and evidence. The source request is not presented as a builder-confirmed request.</p> :
-            <p className="trial-context">Because you opened this from the product workspace, this request is recorded as a product team request.</p>}
-        </> : <>
-          <label>Where did this request come from?
-            <select value={sourced?'external':'organizer'} onChange={event=>{
-              const nextSourced = event.target.value === 'external';
-              setSourced(nextSourced);
-              if (!nextSourced && !declared) setDeclared('');
-            }}>
-              <option value="organizer">Entered by a Trycove organizer</option>
-              <option value="external">Published in a public source</option>
+    <div className="tw-fields">
+      {result.kind === 'error' && <p className="tw-error" role="alert">{result.message}</p>}
+
+      <section id="tw-basics" className="tw-section">
+        <header><h2>The trial</h2></header>
+        {scopedProduct ? <div className="tw-fixed"><span>Product</span><strong>{product?.name ?? 'Selected product'}</strong></div> :
+          <label className="tw-field">Product
+            <select required value={draft.productId} onChange={event => selectProduct(event.target.value)}>
+              <option value="">Choose a product</option>
+              {products.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
-          </label>
-          <small className="trial-helper">Organizer-entered requests are not shown as builder-confirmed. Choose a public source to preserve its original claim and evidence.</small>
-        </>}
-        {sourced ? <label>Public testing request
-          <select required value={sourceId || ''} onChange={event=>setSourceId(Number(event.target.value))}>
-            <option value="">{matchingSources.length ? 'Choose a saved request for this product' : 'No saved requests are available for this product'}</option>
-            {matchingSources.map(source=><option key={source.id} value={source.id}>{source.claim}</option>)}
-          </select>
-        </label> : <label>{builderContext ? 'What would you like testers to help you learn?' : 'What should testers help learn?' }
-          <textarea required maxLength={2000} rows={3} value={declared} placeholder="For example: Can people find the transaction details they need?"
-            onChange={event=>setDeclared(event.target.value)}/>
-        </label>}
-      </fieldset>
-      <fieldset className="trial-app-fields">
-        <legend>Where testers will go</legend>
-        <p>Use an existing public app, guest view, or demo. Trycove does not need a custom integration.</p>
-        {product && draft.application.name === product.name ? <details className="trial-app-name-override">
-          <summary>Use a different app name</summary>
-          <label>Application name
-            <input required maxLength={200} value={draft.application.name} onChange={event=>update('application',{...draft.application,name:event.target.value})}/>
-          </label>
-        </details> : <label>Application name
-          <input required maxLength={200} value={draft.application.name} onChange={event=>update('application',{...draft.application,name:event.target.value})}/>
-        </label>}
-        <label>Application URL
-          <input required type="url" maxLength={2048} placeholder="https://example.com" value={draft.application.url}
-            onChange={event=>update('application',{...draft.application,url:event.target.value})}/>
-          <small>A public HTTPS link is required. Guest access and demo pages work well.</small>
+          </label>}
+        <label className="tw-field">What are testers trying?
+          <span className="tw-hint">The first sentence becomes the title.</span>
+          <textarea required maxLength={2000} rows={3} value={draft.description}
+            placeholder="Send and receive a test payment between two wallets"
+            onChange={event => update('description', event.target.value)}/>
+          <span className={'tw-count' + (draft.description.length > 1800 ? ' warn' : '')}>{draft.description.length}/2000</span>
         </label>
-        <div className="trial-two-fields">
-          <label>Network
-            <input required maxLength={200} placeholder="e.g. CKB Testnet or no wallet required" value={draft.application.network}
-              onChange={event=>update('application',{...draft.application,network:event.target.value})}/>
+
+        <fieldset className="tw-fieldset">
+          <legend>Why are we testing this?</legend>
+          {builderContext ? (sourced
+            ? <p className="tw-note">Imported draft. Its public source is kept.</p>
+            : <p className="tw-note">Recorded as a product team request.</p>)
+            : <div className="tw-choice" role="radiogroup" aria-label="Where did this request come from?">
+              <label><input type="radio" name="origin" checked={!sourced} onChange={() => setSourced(false)}/><span><strong>An organizer’s request</strong><small>Not shown as builder-confirmed.</small></span></label>
+              <label><input type="radio" name="origin" checked={sourced} onChange={() => setSourced(true)}/><span><strong>A public source</strong><small>Keeps the original claim and link.</small></span></label>
+            </div>}
+          {sourced ? <label className="tw-field">Public testing request
+            <select required value={sourceId || ''} onChange={event => setSourceId(Number(event.target.value))}>
+              <option value="">{matchingSources.length ? 'Choose a saved request for this product' : 'No saved requests exist for this product'}</option>
+              {matchingSources.map(source => <option key={source.id} value={source.id}>{source.claim}</option>)}
+            </select>
+          </label> : <label className="tw-field">{builderContext ? 'What would you like testers to help you learn?' : 'What should testers help learn?'}
+            <textarea required maxLength={2000} rows={2} value={declared} placeholder="Can people find the transaction details they need?"
+              onChange={event => {setDeclared(event.target.value); setDirty(true);}}/>
+          </label>}
+        </fieldset>
+
+        <div className="tw-field tw-linkname">
+          <label htmlFor="trial-room-id">Link name</label>
+          <input id="trial-room-id" required readOnly={editing} pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={80}
+            value={draft.id} onChange={event => {setIdentifierEdited(true); update('id', event.target.value);}}/>
+          <span className="tw-hint">{editing ? 'Fixed once published.' : 'Suggested. Editable.'}</span>
+        </div>
+      </section>
+
+      <section id="tw-destination" className="tw-section">
+        <header><h2>Where testers go</h2></header>
+        <div className="tw-row">
+          <label className="tw-field">App name
+            <input required maxLength={200} value={draft.application.name} onChange={event => update('application', {...draft.application, name: event.target.value})}/>
           </label>
-          <label>Version or limitation
-            <input required maxLength={200} placeholder="e.g. public demo, v1.2, or unknown" value={draft.application.version}
-              onChange={event=>update('application',{...draft.application,version:event.target.value})}/>
+          <label className="tw-field">App link
+            <input required type="url" maxLength={2048} placeholder="https://example.com" value={draft.application.url}
+              onChange={event => update('application', {...draft.application, url: event.target.value})}/>
+            
           </label>
         </div>
-      </fieldset>
-    </section>
-
-    <section className="trial-step" data-step="1" hidden={step !== 1}>
-      <h3>Write the testing steps</h3>
-      <p className="trial-step-intro">One clear step is enough for a first trial. Tell testers what to do and what would be useful to notice.</p>
-      {draft.tasks.map((task,index)=><fieldset className="trial-task-fields" key={task.id}>
-        <legend>Step {index+1}</legend>
-        <label>Step name
-          <input required maxLength={200} value={task.title} placeholder="e.g. Find a transaction" onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,title:event.target.value}:item))}/>
-        </label>
-        <label>What should a tester do?
-          <textarea required rows={3} maxLength={2000} value={task.instructions} placeholder="Write short, direct instructions. A read-only task is fine."
-            onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,instructions:event.target.value}:item))}/>
-        </label>
-        <label>What would be useful for the tester to notice or report?
-          <textarea required rows={2} maxLength={2000} value={task.observe.join('\n')} placeholder={'Use one point per line, such as:\nWas the information easy to find?\nWas anything confusing?'}
-            onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,observe:lines(event.target.value)}:item))}/>
-        </label>
-        {draft.preparedResource && <label>Optional in-app guide steps
-          <textarea rows={3} value={(task.guide??[]).join('\n')} placeholder="One short instruction per line" onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,guide:lines(event.target.value)}:item))}/>
-          <small>These steps appear in the integrated app. They do not record the tester’s outcomes.</small>
-        </label>}
-        <div className="trial-task-actions">
-          <button type="button" className="button secondary" disabled={pending||index===0} onClick={()=>move(index,-1)}>Move up</button>
-          <button type="button" className="button secondary" disabled={pending||index===draft.tasks.length-1} onClick={()=>move(index,1)}>Move down</button>
-          <button type="button" className="button secondary" disabled={pending||draft.tasks.length===1} onClick={()=>update('tasks',draft.tasks.filter(item=>item.id!==task.id))}>Remove step</button>
+        <div className="tw-row">
+          <label className="tw-field">Network
+            <input required maxLength={200} placeholder="CKB Testnet, or no wallet needed" value={draft.application.network}
+              onChange={event => update('application', {...draft.application, network: event.target.value})}/>
+          </label>
+          <label className="tw-field">Version or limits
+            <input required maxLength={200} placeholder="Public demo, v1.2, or unknown" value={draft.application.version}
+              onChange={event => update('application', {...draft.application, version: event.target.value})}/>
+          </label>
         </div>
-      </fieldset>)}
-      <button type="button" className="button secondary" disabled={pending||draft.tasks.length>=12} onClick={addTask}>Add another step</button>
-    </section>
+      </section>
 
-    <section className="trial-step" data-step="2" hidden={step !== 2}>
-      <h3>Review and publish</h3>
-      <p className="trial-step-intro">Check what testers will see. Saving creates a private draft; you can publish it from the next screen.</p>
-      <div className="trial-review-card">
-        <div className="trial-review-title"><div><span>Product</span><strong>{product?.name || 'Choose a product'}</strong></div><button type="button" className="trial-text-button" onClick={()=>setStep(0)}>Edit setup</button></div>
-        <p>{draft.description || 'Add a short description of what testers will try.'}</p>
-        <p><strong>{draft.application.name || product?.name || 'Application'}</strong> · {draft.application.network || 'Network not set'} · {draft.application.version || 'Version not set'}</p>
-        {draft.application.url && <a className="source" href={draft.application.url} target="_blank" rel="noreferrer">Check the application link ↗</a>}
-        <h4>Testing request</h4><p>{sourced ? matchingSources.find(item=>item.id===sourceId)?.claim || 'Choose the public request.' : declared || 'Add a sentence about what you want to learn.'}</p>
-        {!builderContext && sourced && <small>Public source request. Product team participation has not been confirmed.</small>}
-        {!builderContext && !sourced && <small>Entered by a Trycove organizer. The product team has not confirmed this request.</small>}
-        <div className="trial-review-title"><h4>Steps testers will follow</h4><button type="button" className="trial-text-button" onClick={()=>setStep(1)}>Edit steps</button></div>
-        <ol>{draft.tasks.map((task,index)=><li key={task.id}><strong>{task.title || `Step ${index+1}`}</strong><p>{task.instructions || 'Add instructions for this step.'}</p>{nonempty(task.observe).length>0&&<ul>{nonempty(task.observe).map((point,i)=><li key={i}>{point}</li>)}</ul>}</li>)}</ol>
-      </div>
-
-      <details className="trial-review-details">
-        <summary>What testers need and safety</summary>
-        <label>What testers need (optional)
-          <small>List required setup, testnet funds, or other things people need before they start. One per line.</small>
-          <textarea rows={3} value={draft.prerequisites.join('\n')} onChange={event=>update('prerequisites',lines(event.target.value))}/>
+      <section id="tw-prep" className="tw-section">
+        <header><h2>Before they start</h2></header>
+        <label className="tw-field">Prerequisites <span className="tw-optional">one per line</span>
+          <textarea rows={3} value={draft.prerequisites.join('\n')} placeholder={'A CKB testnet wallet\nAbout 500 testnet CKB from the faucet'}
+            onChange={event => update('prerequisites', lines(event.target.value))}/>
         </label>
-        <label>Safety instructions
-          <small>Tell testers what to avoid. Never ask for passwords, recovery phrases, or private keys.</small>
-          <textarea required rows={3} value={draft.safety.join('\n')} onChange={event=>update('safety',lines(event.target.value))}/>
+      </section>
+
+      <section id="tw-steps" className="tw-section">
+        <header><h2>The steps</h2></header>
+        <ol className="tw-steps">
+          {draft.tasks.map((task, index) => <li key={task.id} className="tw-step">
+            <div className="tw-step-head">
+              <span className="tw-step-no" aria-hidden="true">{index + 1}</span>
+              <input id={'title-' + task.id} aria-label={`Step ${index + 1} name`} required maxLength={200} value={task.title}
+                placeholder="Name this step, e.g. Find a transaction" onChange={event => updateTask(task.id, {title: event.target.value})}/>
+              <div className="tw-step-tools" role="group" aria-label={`Step ${index + 1} actions`}>
+                <button type="button" aria-label={`Move step ${index + 1} up`} disabled={pending || index === 0} onClick={() => move(index, -1)}>↑</button>
+                <button type="button" aria-label={`Move step ${index + 1} down`} disabled={pending || index === draft.tasks.length - 1} onClick={() => move(index, 1)}>↓</button>
+                <button type="button" aria-label={`Remove step ${index + 1}`} disabled={pending || draft.tasks.length === 1}
+                  onClick={() => update('tasks', draft.tasks.filter(item => item.id !== task.id))}>Remove</button>
+              </div>
+            </div>
+            <div className="tw-row">
+              <label className="tw-field">What to do
+                <textarea required rows={4} maxLength={2000} value={task.instructions} placeholder="Short, direct instructions. Read-only steps are fine."
+                  onChange={event => updateTask(task.id, {instructions: event.target.value})}/>
+              </label>
+              <label className="tw-field">Report back <span className="tw-optional">one per line</span>
+                <textarea required rows={4} maxLength={2000} value={task.observe.join('\n')} placeholder={'Was it easy to find?\nAnything confusing or broken?'}
+                  onChange={event => updateTask(task.id, {observe: lines(event.target.value)})}/>
+              </label>
+            </div>
+            {draft.preparedResource && <label className="tw-field">Guide steps inside the app <span className="tw-optional">one per line</span>
+              <textarea rows={3} value={(task.guide ?? []).join('\n')} onChange={event => updateTask(task.id, {guide: lines(event.target.value)})}/>
+              
+            </label>}
+          </li>)}
+        </ol>
+        <button type="button" className="tw-add" disabled={pending || draft.tasks.length >= 12} onClick={addTask}>+ Add a step</button>
+      </section>
+
+      <section id="tw-safety" className="tw-section">
+        <header><h2>Staying safe</h2><p>Shown before testers begin.</p></header>
+        <label className="tw-field">Safety notes <span className="tw-optional">one per line</span>
+          <textarea required rows={3} value={draft.safety.join('\n')} onChange={event => update('safety', lines(event.target.value))}/>
         </label>
-      </details>
+      </section>
 
-      <details ref={accessDetails} className="trial-advanced-access">
-        <summary>Advanced: optional managed test access</summary>
-        <p>Most trials use the public app directly. Use managed access only when a tester needs a time-limited environment or identity. Keep credentials with the provider.</p>
-        <label className="trial-check"><input type="checkbox" checked={!!draft.preparedResource} onChange={event=>update('preparedResource',event.target.checked?{description:'',allocationMinutes:60}:undefined)}/> Offer managed test access</label>
-        {draft.preparedResource && <fieldset className="trial-access-fields">
-          <legend>Managed test access</legend>
-          <label>What access will testers receive?
-            <input required value={draft.preparedResource.description} onChange={event=>update('preparedResource',{...draft.preparedResource!,description:event.target.value})}/>
+      <section id="tw-access" className="tw-section">
+        <header><h2>Managed access</h2><p>Only if testers need a time-limited identity.</p></header>
+        <label className="tw-switch"><input type="checkbox" checked={!!draft.preparedResource}
+          onChange={event => update('preparedResource', event.target.checked ? {description: '', allocationMinutes: 60} : undefined)}/>
+          <span aria-hidden="true"/> Offer managed access</label>
+        {draft.preparedResource && <div className="tw-access">
+          <label className="tw-field">What will testers receive?
+            <input required value={draft.preparedResource.description} onChange={event => update('preparedResource', {...draft.preparedResource!, description: event.target.value})}/>
           </label>
-          <label>Application receiver ID (operator setup)
-            <input pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={draft.preparedResource.applicationId??''} onChange={event=>update('preparedResource',{...draft.preparedResource!,applicationId:event.target.value||undefined})}/>
-          </label>
-          <label>Access button text (optional)
-            <input value={draft.preparedResource.claimLabel??''} onChange={event=>update('preparedResource',{...draft.preparedResource!,claimLabel:event.target.value||undefined})}/>
-          </label>
-          <label>Open app button text (optional)
-            <input value={draft.preparedResource.launchLabel??''} onChange={event=>update('preparedResource',{...draft.preparedResource!,launchLabel:event.target.value||undefined})}/>
-          </label>
-          <label>Time limit (minutes)
-            <input type="number" min={1} max={10080} required value={draft.preparedResource.allocationMinutes} onChange={event=>update('preparedResource',{...draft.preparedResource!,allocationMinutes:Number(event.target.value)})}/>
-          </label>
-        </fieldset>}
-      </details>
-    </section>
+          <div className="tw-row">
+            <label className="tw-field">Time limit (minutes)
+              <input type="number" min={1} max={10080} required value={draft.preparedResource.allocationMinutes}
+                onChange={event => update('preparedResource', {...draft.preparedResource!, allocationMinutes: Number(event.target.value)})}/>
+            </label>
+            <label className="tw-field">Receiver ID <span className="tw-optional">operator setup</span>
+              <input pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={draft.preparedResource.applicationId ?? ''}
+                onChange={event => update('preparedResource', {...draft.preparedResource!, applicationId: event.target.value || undefined})}/>
+            </label>
+          </div>
+          <div className="tw-row">
+            <label className="tw-field">Access button text <span className="tw-optional">optional</span>
+              <input value={draft.preparedResource.claimLabel ?? ''} onChange={event => update('preparedResource', {...draft.preparedResource!, claimLabel: event.target.value || undefined})}/>
+            </label>
+            <label className="tw-field">Open-app button text <span className="tw-optional">optional</span>
+              <input value={draft.preparedResource.launchLabel ?? ''} onChange={event => update('preparedResource', {...draft.preparedResource!, launchLabel: event.target.value || undefined})}/>
+            </label>
+          </div>
+        </div>}
+      </section>
 
-    <div className="trial-editor-footer">
-      <div className="trial-editor-nav">
-        {step>0 && <button type="button" className="button secondary" disabled={pending} onClick={()=>setStep(step-1)}>Back</button>}
-        {step<2&&<button key="continue" type="button" className="button" onClick={event=>{event.preventDefault();next()}}>Continue</button>}
-        {step===2&&<button key="save" type="submit" className="button" disabled={pending||importing}>{pending?'Saving draft…':'Save draft and review'}</button>}
+      <div className="tw-bar">
+        <span className="tw-bar-status" role="status" aria-live="polite">
+          {pending ? 'Saving your draft…' : result.kind === 'success' ? result.message : dirty ? 'Unsaved changes' : editing ? 'No changes yet' : 'Not saved yet'}
+        </span>
+        <Link className="tw-btn tw-btn-quiet" href={closeHref} onClick={event => {
+          if (dirty && !window.confirm('Leave without saving? Your changes will be lost.')) event.preventDefault();
+        }}>{editing ? 'Cancel' : 'Discard'}</Link>
+        <button type="submit" className="tw-btn tw-btn-primary" disabled={pending || importing}>{pending ? 'Saving…' : editing ? 'Save changes' : 'Save draft'}</button>
       </div>
-      {pending && <span role="status" aria-live="polite">Saving your trial draft…</span>}
-      {result.kind==='success' && <span role="status">{result.message}</span>}
+      {result.kind === 'error' && <p className="tw-recovery">Your entries are still here. Retry, or <a href={managementHref}>return to your trials</a>.</p>}
     </div>
 
-    {!editing && <details className="trial-import">
-      <summary>Import a prepared trial draft (advanced)</summary>
-      <p>Load an existing Trycove JSON draft, then review it before saving. Imported drafts do not replace an existing trial with the same link name.</p>
-      <label>Choose a JSON draft
-        <input type="file" accept="application/json,.json" disabled={importing||pending} onChange={event=>{void importDraft(event.target.files?.[0]);event.target.value=''}}/>
-      </label>
-      {importing && <p role="status">{importMessage}</p>}
-      {!importing && importMessage && <p role="status">{importMessage}</p>}
-    </details>}
-    {result.kind==='error' && <p className="trial-form-recovery">You can retry this save, or <a href={managementHref}>return to your trials</a>. The information above is still in this form.</p>}
+    <aside className="tw-aside" aria-label="Live preview">
+      <TrialPreview label="Live preview · what testers will see" model={{
+        product: product?.name ?? '', summary: draft.description,
+        app: draft.application,
+        request: requestText ? {text: requestText, note: requestNote} : undefined,
+        prerequisites: draft.prerequisites, safety: draft.safety, tasks: draft.tasks,
+        access: draft.preparedResource?.description || undefined,
+      }}/>
+    </aside>
   </form>;
 }

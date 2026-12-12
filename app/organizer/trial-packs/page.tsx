@@ -1,5 +1,4 @@
 import {randomUUID} from 'node:crypto';
-import {WorkspaceDialog} from '../../workspace-dialog';
 import {authenticatedUser,checkProjectPermission} from '../../../lib/authorization';
 import {notFound,redirect} from 'next/navigation';
 import Link from 'next/link';
@@ -8,11 +7,15 @@ import {asc,eq} from 'drizzle-orm';
 import {evidence,opportunities,projects,trialPacks} from '../../../lib/schema';
 import {hasOrganizerSession} from '../../../lib/organizer-auth';
 import {readPackVersion} from '../../../lib/trials/trial-packs';
-import {DraftActionState,changeState} from './actions';
+import {changeState} from './actions';
 import {TrialPackEditor,type Draft} from './editor';
 import {PendingButton} from './pending-button';
+import {CloseTrial} from './close-trial';
+import {TrialPreview} from './trial-preview';
 import {CopyLinkButton} from '../../trials/copy-link-button';
 import {ORGANIZER_REQUEST_VERIFICATION} from '../../../lib/trials/room-definitions';
+import {deriveTrialTitle} from '../../../lib/trials/trial-title';
+import './workspace.css';
 
 export const dynamic = 'force-dynamic';
 const path = '/organizer/trial-packs';
@@ -23,23 +26,34 @@ const empty: Draft = {
   tasks:[{id:'task-1',title:'',instructions:'',observe:[]}],
 };
 function slugStem(value:string) {
-  const stem=value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,61).replace(/-+$/g,'')||'trial';
+  const stem=value.normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,61).replace(/-+$/g,'')||'trial';
   return `${stem}-trial-${randomUUID().slice(0,8)}`;
 }
 function httpsWebsite(value?:string|null) {
   if(!value)return '';
   try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:''}catch{return ''}
 }
-function statusLabel(pack:{state:string;latestVersion:number;publishedVersion:number|null}) {
-  if(pack.state==='paused')return 'Paused · no new testers';
-  if(pack.state==='closed')return 'Closed';
-  if(pack.state==='published')return pack.latestVersion===pack.publishedVersion?'Live':'Live · draft changes not published';
-  return 'Draft';
+type PackState={state:string;latestVersion:number;publishedVersion:number|null};
+function status(pack:PackState):{label:string;tone:'live'|'draft'|'paused'|'closed'|'pending'} {
+  if(pack.state==='paused')return {label:'Paused',tone:'paused'};
+  if(pack.state==='closed')return {label:'Closed',tone:'closed'};
+  if(pack.state==='published')return pack.latestVersion===pack.publishedVersion?{label:'Live',tone:'live'}:{label:'Live · edits unpublished',tone:'pending'};
+  return {label:'Draft',tone:'draft'};
+}
+function Chip({pack}:{pack:PackState}){const s=status(pack);return <span className={`tw-chip tw-chip-${s.tone}`}>{s.label}</span>}
+
+function Art() {
+  return <svg className="tw-art" viewBox="0 0 220 160" aria-hidden="true" fill="none" stroke="#29263b" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M30 128c30 12 130 12 160 0" /><rect x="52" y="34" width="104" height="84" rx="8" fill="#fffaf0"/>
+    <path d="M70 58h50M70 74h68M70 90h38" /><circle cx="76" cy="58" r="0"/>
+    <path d="M142 112l44-62 14 10-44 62-18 6z" fill="#f8cb61"/><path d="M184 50l-6-8 10-8 12 8-6 8"/>
+    <path d="M44 28l8 10M30 52l12 2M160 20l-6 12" stroke="#e56554"/>
+  </svg>;
 }
 
-export default async function TrialPackOrganizer({searchParams}: {searchParams:Promise<{room?:string;error?:string;project?:string;workflow?:string;notice?:string}>}) {
+export default async function TrialWorkspace({searchParams}: {searchParams:Promise<{room?:string;error?:string;project?:string;workflow?:string;notice?:string;edit?:string;new?:string}>}) {
   const organizer=await hasOrganizerSession();
-  const {room,error,project,workflow,notice}=await searchParams;
+  const {room,error,project,workflow,notice,edit,new:isNew}=await searchParams;
   const builderContext=workflow==='builder';
   if(builderContext&&!project)notFound();
 
@@ -69,11 +83,11 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
   if(project&&!scopedProduct)notFound();
   const products=project?allProducts.filter(item=>item.id===project):organizer?allProducts:[];
   const versions=await Promise.all(allPacks.map(async pack=>({pack,definition:await readPackVersion(pack.id,pack.latestVersion)})));
-  const visible=versions.filter(item=>!project||item.definition.product.id===project);
-  const packs=visible.map(item=>item.pack);
-  const selected= packs.find(item=>item.id===room);
+  const visible=versions.filter(item=>!project||item.definition.product.id===project)
+    .sort((a,b)=>b.pack.latestVersion-a.pack.latestVersion);
+  const selected=visible.find(item=>item.pack.id===room);
   if(room&&!selected)notFound();
-  const definition=visible.find(item=>item.pack.id===room)?.definition??null;
+  const definition=selected?.definition??null;
   const source=sources.find(item=>item.productId===definition?.product.id&&item.opportunityId===definition?.problemMap?.opportunityId&&
     (definition?.request?item.url===definition.request.sourceUrl&&item.claim===definition.request.text&&item.revision===(definition.request.revision??null):item.url===definition?.problemMap?.sourceUrl));
   const editable:Draft|null=definition&&{
@@ -84,84 +98,130 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
     application:definition.application,preparedResource:definition.preparedResource,prerequisites:definition.prerequisites??[],
     safety:definition.safety,tasks:definition.tasks,testingMode:definition.testingMode,
   };
-  const routeScope=project?`?project=${encodeURIComponent(project)}${builderContext?'&workflow=builder':''}`:'';
-  const managementHref=path+routeScope;
-  const createHref=path+routeScope;
-  const productRooms=visible.filter(item=>!project||item.definition.product.id===project)
-    .sort((a,b)=>b.pack.latestVersion-a.pack.latestVersion);
-  const latestProductRoom=productRooms[0]?.definition;
+  const scope=project?`project=${encodeURIComponent(project)}${builderContext?'&workflow=builder':''}`:'';
+  const href=(extra='')=>{const query=[extra,scope].filter(Boolean).join('&');return path+(query?'?'+query:'')};
+  const listHref=href();
+  const latestProductRoom=project?visible[0]?.definition:undefined;
   const createDraft:Draft={...empty,id:scopedProduct?slugStem(scopedProduct.name):'',productId:project??'',
     application:latestProductRoom?{...latestProductRoom.application}:{name:scopedProduct?.name??'',url:httpsWebsite(scopedProduct?.website),network:'',version:''}};
-  const current=selected&&definition?{pack:selected,definition}:null;
+  const scopedSources=project?sources.filter(item=>item.productId===project):sources;
 
-  return <section className="section stack trial-management final-page">
-    <div className="trial-management-heading">
-      {project&&<Link className="trial-back-link" href={'/builder/'+encodeURIComponent(project)}>← {scopedProduct?.name??'Product'} workspace</Link>}
-      <h1>{scopedProduct?`${scopedProduct.name} trials`:'Manage trials'}</h1>
-      <p className="lead">Create a clear testing guide, save it as a draft, and publish it when it is ready.</p>
-    </div>
+  const mode=selected?(edit==='1'&&selected.pack.state!=='closed'?'edit':'trial'):isNew==='1'?'new':'list';
+  const message=error||(notice?(notice==='saved'?'Draft saved.':'Trial status updated.'):'');
+  const titleOf=(def:{description?:string;product:{name:string}})=>deriveTrialTitle(def.description,def.product.name);
 
-    {(error||notice)&&<div className={error?'trial-page-message error':'trial-page-message'} role={error?'alert':'status'}>
-      {error|| (notice==='saved'?'Draft saved. Review it below before publishing.':'Trial status updated.')}
-    </div>}
+  return <section className="tw" data-mode={mode}>
+    <nav className="tw-crumbs" aria-label="Breadcrumb">
+      {project&&<Link href={'/builder/'+encodeURIComponent(project)}>{scopedProduct?.name??'Product'}</Link>}
+      {project&&<span aria-hidden="true">/</span>}
+      {mode==='list'?<span aria-current="page">Trials</span>:<Link href={listHref}>Trials</Link>}
+      {mode==='new'&&<><span aria-hidden="true">/</span><span aria-current="page">New trial</span></>}
+      {selected&&definition&&<><span aria-hidden="true">/</span>{mode==='edit'
+        ?<Link href={href('room='+encodeURIComponent(selected.pack.id))}>{titleOf(definition)}</Link>:<span aria-current="page">{titleOf(definition)}</span>}</>}
+      {mode==='edit'&&<><span aria-hidden="true">/</span><span aria-current="page">Edit</span></>}
+    </nav>
 
-    <section className="trial-create-section" aria-labelledby="trial-create-heading">
-      <div className="trial-section-heading"><div><h2 id="trial-create-heading">Create a trial</h2>
-        <p>{current?'Start another trial for this product.':'A public app or demo is enough to get started.'}</p></div>
-        {current&&<Link className="button" href={createHref}>Create a trial</Link>}
-      </div>
-      {!current&&<TrialPackEditor key={'new/'+(project??'all')} initial={createDraft} products={products} sources={project?sources.filter(item=>item.productId===project):sources}
-        editing={false} scopedProduct={project} builderContext={builderContext} managementHref={managementHref}/>}
-    </section>
+    {message&&<div className={error?'tw-banner tw-banner-error':'tw-banner'} role={error?'alert':'status'}>{message}</div>}
 
-    <section className="trial-list-section" aria-labelledby="trial-list-heading">
-      <div className="trial-section-heading"><div><h2 id="trial-list-heading">Your trials</h2>
-        <p>See which trials are live, still drafts, or paused.</p></div></div>
-      {packs.length ? <div className="trial-management-list">{productRooms.map(({pack,definition:roomDefinition})=>
-        <article className="trial-management-card" key={pack.id}>
-          <div className="trial-management-card-main"><div><span className={`trial-status status-${pack.state}`}>{statusLabel(pack)}</span>
-            <h3>{roomDefinition.description || roomDefinition.product.name}</h3>
-            <p>{roomDefinition.product.name} · {roomDefinition.application.name} · {pack.latestVersion===pack.publishedVersion?'Version '+pack.latestVersion:`Draft v${pack.latestVersion}${pack.publishedVersion?` · live v${pack.publishedVersion}`:''}`}</p>
-          </div><Link className="button secondary" href={`${path}?room=${encodeURIComponent(pack.id)}${routeScope?routeScope.replace(/^\?/,'&'):''}`}>Manage trial</Link></div>
-        </article>)}
-      </div> : <div className="trial-empty"><h3>No trials yet</h3><p>Your first trial will appear here after you save it as a draft.</p></div>}
-    </section>
+    {mode==='list'&&<>
+      <header className="tw-head">
+        <div><h1>{scopedProduct?`${scopedProduct.name} trials`:'Trials'}</h1>
+          <p>Guided tests of real apps.</p></div>
+        <Link className="tw-btn tw-btn-primary" href={href('new=1')}>New trial</Link>
+      </header>
+      {visible.length===0?<div className="tw-empty"><Art/><h2>No trials yet</h2>
+        <p>Pick an app, write the steps, publish.</p>
+        <Link className="tw-btn tw-btn-primary" href={href('new=1')}>Create the first trial</Link></div>
+      :(['Needs attention','Live','Paused and closed'] as const).map(group=>{
+        const rows=visible.filter(({pack})=>{
+          const tone=status(pack).tone;
+          return group==='Needs attention'?tone==='draft'||tone==='pending':group==='Live'?tone==='live':tone==='paused'||tone==='closed';
+        });
+        if(!rows.length)return null;
+        return <section className="tw-group" key={group} aria-label={group}>
+          <h2>{group}<span>{rows.length}</span></h2>
+          <ul className="tw-list">{rows.map(({pack,definition:def})=><li key={pack.id}>
+            <Link href={href('room='+encodeURIComponent(pack.id))} className="tw-row-link">
+              <span className="tw-badge" aria-hidden="true" style={{background:['#f8cb61','#a6d4c5','#f4b39e','#d5bce9'][def.product.name.charCodeAt(0)%4]}}>{def.product.name.charAt(0).toUpperCase()}</span><span className="tw-row-main"><strong>{titleOf(def)}</strong>
+                <small>{def.product.name} · {def.application.name} · {def.tasks.length} step{def.tasks.length===1?'':'s'}</small></span>
+              <Chip pack={pack}/>
+              <span className="tw-row-ver">{pack.latestVersion===pack.publishedVersion?`v${pack.latestVersion}`:`draft v${pack.latestVersion}${pack.publishedVersion?` · live v${pack.publishedVersion}`:''}`}</span>
+              <span className="tw-row-go" aria-hidden="true">→</span>
+            </Link></li>)}</ul>
+        </section>;
+      })}
+    </>}
 
-    {current&&<section className="trial-detail-section" aria-labelledby="selected-trial-heading">
-      <div className="trial-section-heading"><div><h2 id="selected-trial-heading">Review this trial</h2>
-        <p>{statusLabel(current.pack)} · Draft version {current.pack.latestVersion}{current.pack.publishedVersion!==null?` · Published version ${current.pack.publishedVersion}`:''}</p></div>
-        {current.pack.publishedVersion!==null&&<div className="trial-tester-link"><Link href={`/trials/rooms/${encodeURIComponent(current.pack.id)}`} target="_blank">Open tester link ↗</Link>
-          <CopyLinkButton href={`/trials/rooms/${encodeURIComponent(current.pack.id)}`} label="Copy tester link"/></div>}
-      </div>
-      <article className="trial-review-card">
-        <h3>{current.definition.product.name}</h3>
-        <p>{current.definition.description}</p>
-        <p><strong>{current.definition.application.name}</strong> · {current.definition.application.network} · {current.definition.application.version}</p>
-        <p><a className="source" href={current.definition.application.url} target="_blank" rel="noreferrer">Check application link ↗</a></p>
-        {current.definition.request&&<section className="trial-request-summary"><h4>Testing request</h4><p>{current.definition.request.text}</p>
-          <small>{current.definition.request.kind==='externally-sourced'
-            ? 'Public source request. Product team participation has not been confirmed.'
-            : current.definition.request.verification===ORGANIZER_REQUEST_VERIFICATION
-              ? 'Entered by a Trycove organizer. The product team has not confirmed this request.'
-              : 'Entered through the product workspace. Independent confirmation has not been recorded.'}</small>
-          {current.definition.request.sourceUrl&&<p><a className="source" href={current.definition.request.sourceUrl} target="_blank" rel="noreferrer">Open public source ↗</a></p>}
-        </section>}
-        <h4>Steps testers will follow</h4><ol>{current.definition.tasks.map(task=><li key={task.id}><strong>{task.title}</strong><p>{task.instructions}</p><ul>{task.observe.map((item,index)=><li key={index}>{item}</li>)}</ul></li>)}</ol>
-        {!!current.definition.prerequisites?.length&&<><h4>What testers need</h4><ul>{current.definition.prerequisites.map((item,index)=><li key={index}>{item}</li>)}</ul></>}
-        <details className="trial-safety-details"><summary>Safety instructions</summary><ul>{current.definition.safety.map((item,index)=><li key={index}>{item}</li>)}</ul></details>
-        {canPublish&&current.pack.state!=='closed'&&<div className="trial-actions">
-          {(current.pack.state==='draft'||current.pack.state==='paused'||current.pack.latestVersion!==current.pack.publishedVersion)&&
-            <form action={changeState}><input type="hidden" name="id" value={current.pack.id}/><input type="hidden" name="version" value={current.pack.latestVersion}/><input type="hidden" name="project" value={project??''}/><input type="hidden" name="workflow" value={builderContext?'builder':'organizer'}/><input type="hidden" name="state" value="published"/><PendingButton label={current.pack.state==='paused'&&current.pack.latestVersion===current.pack.publishedVersion?'Resume new testers':'Publish this version'} pendingLabel="Updating trial…"/></form>}
-          {current.pack.state==='published'&&<form action={changeState}><input type="hidden" name="id" value={current.pack.id}/><input type="hidden" name="version" value={current.pack.latestVersion}/><input type="hidden" name="project" value={project??''}/><input type="hidden" name="workflow" value={builderContext?'builder':'organizer'}/><input type="hidden" name="state" value="paused"/><PendingButton label="Pause new testers" pendingLabel="Pausing trial…" secondary/></form>}
-          <WorkspaceDialog label="Edit this trial"><TrialPackEditor key={current.pack.id+'/'+current.pack.latestVersion} initial={editable??{...empty,productId:current.definition.product.id}}
-            products={products.length?products:[{id:current.definition.product.id,name:current.definition.product.name}]} sources={project?sources.filter(item=>item.productId===project):sources}
-            editing scopedProduct={current.definition.product.id} builderContext={builderContext} managementHref={managementHref}/></WorkspaceDialog>
-          <details className="trial-more-actions"><summary>More trial actions</summary><form action={changeState}>
-            <input type="hidden" name="id" value={current.pack.id}/><input type="hidden" name="version" value={current.pack.latestVersion}/><input type="hidden" name="project" value={project??''}/><input type="hidden" name="workflow" value={builderContext?'builder':'organizer'}/><input type="hidden" name="state" value="closed"/>
-            <p>Closing a trial is permanent and prevents new sessions from starting.</p><PendingButton label="Close this trial" pendingLabel="Closing trial…" secondary/>
-          </form></details>
-        </div>}
-      </article>
-    </section>}
+    {mode==='new'&&<>
+      <header className="tw-head tw-head-compact"><div><h1>New trial</h1>
+        <p>Saved as a private draft until you publish.</p></div></header>
+      <TrialPackEditor key={'new/'+(project??'all')} initial={createDraft} products={products} sources={scopedSources}
+        editing={false} scopedProduct={project} builderContext={builderContext} managementHref={listHref} closeHref={listHref}/>
+    </>}
+
+    {mode==='edit'&&selected&&definition&&<>
+      <header className="tw-head tw-head-compact"><div><h1>Edit trial</h1>
+        <p>Saving makes draft v{selected.pack.latestVersion+1}. Testers keep the live version until you publish.</p></div></header>
+      <TrialPackEditor key={selected.pack.id+'/'+selected.pack.latestVersion} initial={editable??{...empty,productId:definition.product.id}}
+        products={products.length?products:[{id:definition.product.id,name:definition.product.name}]} sources={scopedSources}
+        editing scopedProduct={definition.product.id} builderContext={builderContext} managementHref={listHref}
+        closeHref={href('room='+encodeURIComponent(selected.pack.id))}/>
+    </>}
+
+    {mode==='trial'&&selected&&definition&&(()=>{
+      const {pack}=selected;
+      const live=pack.publishedVersion!==null;
+      const unpublished=pack.state==='draft'||pack.state==='paused'||pack.latestVersion!==pack.publishedVersion;
+      const testerPath=`/trials/rooms/${encodeURIComponent(pack.id)}`;
+      const request=definition.request;
+      return <>
+        <header className="tw-head">
+          <div><div className="tw-head-meta"><Chip pack={pack}/><span>{definition.product.name}</span></div>
+            <h1>{titleOf(definition)}</h1></div>
+          {pack.state!=='closed'&&<Link className="tw-btn" href={href('room='+encodeURIComponent(pack.id)+'&edit=1')}>Edit trial</Link>}
+        </header>
+        <div className="tw-trial">
+          <TrialPreview label="What testers see" hideTitle model={{
+            product:definition.product.name,summary:definition.description??'',app:definition.application,
+            request:request?{text:request.text,note:request.kind==='externally-sourced'
+              ?'Public source request. Product team participation has not been confirmed.'
+              :request.verification===ORGANIZER_REQUEST_VERIFICATION
+                ?'Entered by a Trycove organizer. The product team has not confirmed this request.'
+                :'Entered through the product workspace. Independent confirmation has not been recorded.',sourceUrl:request.sourceUrl}:undefined,
+            prerequisites:definition.prerequisites??[],safety:definition.safety,tasks:definition.tasks,
+            access:definition.preparedResource?.description}}/>
+          <aside className="tw-panel" aria-label="Status and actions">
+            <section>
+              <h2>Status</h2>
+              <p className="tw-status-line"><Chip pack={pack}/></p>
+              <dl>
+                <div><dt>Draft</dt><dd>v{pack.latestVersion}</dd></div>
+                <div><dt>Live to testers</dt><dd>{live?`v${pack.publishedVersion}`:'Not published'}</dd></div>
+              </dl>
+              {pack.state==='closed'&&<p className="tw-quiet">Closed.</p>}
+              {canPublish&&pack.state!=='closed'&&<div className="tw-actions">
+                {unpublished&&<form action={changeState}><input type="hidden" name="id" value={pack.id}/><input type="hidden" name="version" value={pack.latestVersion}/><input type="hidden" name="project" value={project??''}/><input type="hidden" name="workflow" value={builderContext?'builder':'organizer'}/><input type="hidden" name="state" value="published"/>
+                  <PendingButton label={pack.state==='paused'&&pack.latestVersion===pack.publishedVersion?'Resume for new testers':pack.state==='draft'?'Publish trial':'Publish these changes'} pendingLabel="Publishing…"/></form>}
+                {pack.state==='published'&&<form action={changeState}><input type="hidden" name="id" value={pack.id}/><input type="hidden" name="version" value={pack.latestVersion}/><input type="hidden" name="project" value={project??''}/><input type="hidden" name="workflow" value={builderContext?'builder':'organizer'}/><input type="hidden" name="state" value="paused"/>
+                  <PendingButton label="Pause new testers" pendingLabel="Pausing…" secondary/></form>}
+              </div>}
+              {!canPublish&&pack.state!=='closed'&&<p className="tw-quiet">Publishing needs a maintainer.</p>}
+            </section>
+            {live&&<section>
+              <h2>Tester link</h2>
+              <p className="tw-link-line"><Link href={testerPath} target="_blank">{testerPath}</Link></p>
+              <div className="tw-actions"><CopyLinkButton href={testerPath} label="Copy tester link"/><Link className="tw-btn tw-btn-quiet" href={testerPath} target="_blank">Open ↗</Link></div>
+            </section>}
+            <section>
+              <h2>Check the app</h2>
+              
+              <a className="tw-btn tw-btn-quiet" href={definition.application.url} target="_blank" rel="noreferrer">Open {definition.application.name} ↗</a>
+              {request?.sourceUrl&&<p><a className="source" href={request.sourceUrl} target="_blank" rel="noreferrer">Original public request ↗</a></p>}
+            </section>
+            {canPublish&&pack.state!=='closed'&&<section className="tw-danger"><CloseTrial id={pack.id} version={pack.latestVersion} project={project??''} workflow={builderContext?'builder':'organizer'}/></section>}
+          </aside>
+        </div>
+      </>;
+    })()}
   </section>;
 }

@@ -1,10 +1,11 @@
-import {BuilderDeclarations} from '../components/builder-declarations';
+import React from 'react';
 import Link from 'next/link';
 import {listPublishedTrials} from '../../lib/trials/trial-packs';
-import {requestOriginLabel} from '../../lib/trials/room-definitions';
+import {BuilderDeclarations} from '../components/builder-declarations';
 import {trialLogos} from './trial-media';
 import {TrialMark} from './trial-visual';
 import {publicPageMetadata} from '../metadata';
+import './catalog.css';
 
 export const dynamic='force-dynamic';
 export const metadata=publicPageMetadata(
@@ -15,22 +16,19 @@ export const metadata=publicPageMetadata(
 export default async function TrialsPage() {
   const rooms=await listPublishedTrials();
   const logos=await trialLogos(rooms.map(room=>room.product.id));
-  return <div className="trial-catalog"><section className="trial-catalog-intro"><h1>Apps you can test</h1>
-    <p>Choose an open trial, check what you need and follow the tasks in the app. Sharing feedback is optional; outcomes are self-reported.</p>
-    <svg viewBox="0 0 300 130" aria-hidden="true"><path d="M12 90Q55 18 105 72T205 54T290 36" fill="none" stroke="#29263b" strokeWidth="3" strokeDasharray="5 9" strokeLinecap="round"/><circle cx="105" cy="72" r="9" fill="#f8cb61" stroke="#29263b" strokeWidth="3"/><circle cx="205" cy="54" r="9" fill="#fb907d" stroke="#29263b" strokeWidth="3"/></svg>
-  </section>
-  {rooms.length?<div className="trial-ticket-list">{rooms.map(room=><article className="trial-ticket" key={room.id}>
-    <div className="trial-ticket-main"><TrialMark name={room.product.name} logo={logos.get(room.product.id)}/><div>
-      <h2>{room.product.name}</h2><p>{room.description}</p>
-      <p className="trial-ticket-meta">{room.tasks.length} {room.tasks.length===1?'step':'steps'} · {room.application.network}</p>
-      {room.prerequisites?.length?<p className="trial-ticket-requirements"><strong>What testers need:</strong> {room.prerequisites.join(' · ')}</p>:null}
-      {room.request&&<p className="trial-ticket-note">{requestOriginLabel(room.request)}</p>}
-      {!room.request&&room.problemMap&&<p className="trial-ticket-note">Public source request. Product team participation has not been confirmed.</p>}
-    </div></div>
-    <div className="trial-ticket-stub"><Link className="trial-organic" href={`/trials/rooms/${encodeURIComponent(room.id)}`}>View trial</Link></div>
-  </article>)}</div>:<div className="trial-catalog-empty"><h2>No trials are open right now.</h2>
-    <p>Explore products while new testing opportunities are prepared.</p><Link className="trial-organic" href="/projects">Explore products</Link>
-  </div>}
-  <BuilderDeclarations testingOnly/><p className="trial-catalog-results">Looking for controlled execution records? <Link href="/results?view=technical">Explore technical executions in Results</Link></p>
+  return <div className="trial-catalog tc">
+    <header className="tc-head"><h1>Apps you can test</h1><p>Pick a trial, follow the steps in the app, and tell the builders what you noticed.</p></header>
+    {rooms.length?<ul className="tc-list">{rooms.map(room=>{
+      const bring=room.prerequisites?.length??0;
+      return <li key={room.id}><Link className="tc-row" href={`/trials/rooms/${encodeURIComponent(room.id)}`}>
+        <TrialMark name={room.product.name} logo={logos.get(room.product.id)}/>
+        <span className="tc-text"><strong>{room.product.name}</strong><span>{room.description}</span>
+          <small>{room.tasks.length} {room.tasks.length===1?'step':'steps'} · {room.application.network}{bring?` · ${bring} to have ready`:''}</small></span>
+        <span className="tc-go">View trial <i aria-hidden="true">→</i></span>
+      </Link></li>;})}</ul>
+    :<div className="tc-empty"><svg viewBox="0 0 160 110" aria-hidden="true" fill="none" stroke="#29263b" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M14 92h132"/><rect x="34" y="30" width="92" height="62" rx="6" fill="#fffaf0"/><path d="M34 46h92M56 30V18h48v12"/><circle cx="80" cy="70" r="9" fill="#f8cb61"/></svg>
+      <h2>No trials are open right now</h2><p>New ones appear here when builders publish them. Meanwhile, look at what’s being built.</p><Link className="tc-button" href="/projects">Explore projects</Link></div>}
+    <BuilderDeclarations testingOnly/>
+    <p className="tc-foot">Looking for controlled test records? <Link href="/results?view=technical">See technical results</Link></p>
   </div>;
 }

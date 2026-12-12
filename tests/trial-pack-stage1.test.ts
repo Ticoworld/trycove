@@ -53,7 +53,7 @@ describe('Stage 1 Trial Packs', () => {
         definition, packId: input.id, sessionId: 'test', initialAnswers: {}, finished: false, receiptIntact: true, receipts: [],
       }));
       const progress = markup.split('aria-label="Trial progress"')[1].split('<section')[0];
-      expect([...progress.matchAll(/<strong>(.*?)<\/strong>/g)].map(match => match[1]))
+      expect([...progress.matchAll(/aria-label="Step \d+: (.*?)(?: \(answered\))?"/g)].map(match => match[1]))
         .toEqual(input.tasks.map(item => item.title));
     }
   });

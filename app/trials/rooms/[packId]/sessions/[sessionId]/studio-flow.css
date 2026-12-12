@@ -1,0 +1,32 @@
+/* Session flow: one quiet progress rail, notice-list in view, no inner scrollbars. */
+.trials-surface .studio .stage-progress{display:block;overflow:visible;border-bottom:0;padding-bottom:0}
+.studio .stage-progress ol{list-style:none;margin:0;padding:0;display:flex;gap:8px}
+.studio .stage-progress li{flex:1 1 0;min-width:0}
+.studio .stage-progress button{display:block;width:100%;height:12px;padding:0;border:2px solid #29263b;border-radius:999px;background:#fffaf0;cursor:pointer;position:relative}
+.studio .stage-progress button:before{content:'';position:absolute;inset:-16px 0}
+.studio .stage-progress button.done{background:#a6d4c5}
+.studio .stage-progress button.active{background:#f8cb61}
+.studio .stage-progress button:disabled{cursor:default;opacity:.45}
+.studio .stage-progress p{display:block;margin:12px 0 0;font-size:.84rem;font-weight:700;color:#29263b}.studio .stage-progress p em{font-style:normal;color:#625a5d;font-weight:500}
+.studio .task-copy{padding-top:28px}
+.studio .task-look{max-width:640px;margin:20px 0 0;padding:14px 18px;background:#f4ecdb;border-radius:4px 16px 4px 14px}
+.studio .task-look strong{font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;color:#625a5d}
+.studio .task-look ul{list-style:disc;margin:6px 0 0;padding-left:18px;line-height:1.55}.studio .task-look li{margin:3px 0;overflow-wrap:anywhere}
+.studio .studio-lead{max-width:62ch;white-space:pre-wrap}
+.studio .task-copy .step-label{display:none}
+
+/* Quiet outcomes: plain buttons, colour only on the chosen one. */
+.trials-surface .studio-shell{box-shadow:none;border-width:1.5px;border-radius:16px}
+.studio .studio-task h1{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.05;letter-spacing:-.035em}
+.trials-surface .studio .studio-outcome{min-height:60px;border:1.5px solid #9d917f;border-radius:12px;background:#fff;box-shadow:none;font-weight:600;transition:background .12s,border-color .12s}
+.trials-surface .studio .studio-outcome:hover{border-color:#29263b}
+.trials-surface .studio .studio-outcome.selected{border:2px solid #29263b}
+.trials-surface .studio .studio-outcome:nth-child(1).selected{background:#d6efe3}
+.trials-surface .studio .studio-outcome:nth-child(2).selected{background:#fbdcd2}
+.trials-surface .studio .studio-outcome:nth-child(3).selected{background:#fdeaa9}
+.trials-surface .studio .studio-outcome:nth-child(4).selected{background:#e9ddf4}
+.trials-surface .studio .studio-primary,.trials-surface .studio .studio-launch{background:#29263b;color:#fffaf0;border:0;border-radius:12px;box-shadow:none}
+.trials-surface .studio .studio-primary:hover:not(:disabled),.trials-surface .studio .studio-launch:hover{background:#3b3752;color:#fffaf0}
+.trials-surface .studio .studio-primary:disabled{opacity:.4}
+.studio .task-look{background:#f4ecdb;border:0;border-radius:10px}
+@media(prefers-reduced-motion:reduce){.trials-surface .studio .studio-outcome{transition:none}}

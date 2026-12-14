@@ -193,10 +193,10 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
     </>}
     {section==='follow-up'&&<>
     <h2>Experiment</h2><p>{opportunity.experiment}</p>
-    <p><Link className="source" href="/results">Open unified Results ↗</Link>{linkedTrial&&<> · <Link className="source" href={`/trials/rooms/${linkedTrial.id}`}>Open guided trial room ↗</Link></>}</p>
+    <p><Link className="source" href="/results">See shared results ↗</Link>{linkedTrial&&<> · <Link className="source" href={`/trials/rooms/${linkedTrial.id}`}>Open the trial ↗</Link></>}</p>
     {trials.map(trial=><div className="card" key={trial.id}><span className="tag">Independent trial · {trial.result}</span><p>{trial.details}</p></div>)}
     <h2>Execution receipts</h2>
-    {receipts.length?receipts.map(receipt=><p key={receipt.id}><Link className="source" href={`/trials/${encodeURIComponent(receipt.id)}`}>Level {receipt.evidenceLevel} · {receipt.mode} · {receipt.result} →</Link></p>):<p className="muted">No isolated execution receipt is attached.</p>}
+    {receipts.length?receipts.map(receipt=><p key={receipt.id}><Link className="source" href={`/trials/${encodeURIComponent(receipt.id)}`}>Level {receipt.evidenceLevel} · {receipt.mode} · {receipt.result} →</Link></p>):<p className="muted">No execution receipt is attached.</p>}
     <ConnectionHandoff opportunityId={id} authorized={organizer} candidates={capabilities.map(c=>({id:c.id,capability:c.capability,summary:c.summary,uncertainty:c.uncertainty,nextAction:c.nextAction,consumer:allProjects.find(p=>p.id===c.consumerProjectId)?.name??c.consumerProjectId,provider:allProjects.find(p=>p.id===c.providerProjectId)?.name??c.providerProjectId}))} events={history.filter(e=>(organizer||e.publicNote)&&e.handoffReportId&&connectionReports.some(r=>r.id===e.handoffReportId)).map(e=>({id:e.id,kind:e.kind,note:organizer||e.publicNote?e.note:'',sourceUrl:organizer||e.publicNote?e.sourceUrl:null,publicNote:e.publicNote,createdAt:e.createdAt.toISOString()}))} reports={connectionReports.filter(r=>r.kind==='connection').map(r=>({id:r.id,title:(JSON.parse(r.content) as {title?:string}).title??'Connection Brief',url:`/share/${r.shareToken}`,revoked:!!r.revokedAt}))}/>
     <h2>Follow-up ledger / 跟进记录</h2>
     <p>Record observations as they happen. Entries do not imply maintainer participation or adoption.</p>

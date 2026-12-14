@@ -23,8 +23,8 @@ main header{background:transparent;border-bottom:0}
 .passport .passport-source,.passport .passport-availability{font-size:.88rem;color:#5f5860}
 
 /* Feedback hand-off: a quiet section, not a second card. */
-.handoff-panel{background:transparent;border:0;border-top:1.5px solid #29263b;border-radius:0;box-shadow:none;padding-top:28px}
-.handoff-note-option small{color:#6b6470}
+body main .handoff-panel{background:transparent;border:0;border-top:1.5px solid #29263b;border-radius:0;box-shadow:none;padding-top:28px}
+body main .handoff-note-option small{color:#6b6470}
 
 /* Connection page and sign-in: flat, no tape or offset shadows. */
 body .connection-intro{background:transparent;border:0;border-radius:0;box-shadow:none;padding:12px 0 28px;border-bottom:1.5px solid #29263b}
@@ -46,3 +46,19 @@ body .organizer-connections .organizer-connections-hero h1,body .organizer-conne
 body .organizer-entry .organizer-copy form{margin-top:18px}
 body .tw header.tw-head>*{margin-left:0}body .tw header.tw-head{padding-left:0;padding-right:0}
 body .tw header.tw-head{align-items:stretch}body .tw header.tw-head>div{width:100%;margin:0;padding:0}
+
+/* Signed-in builder pages: the same opener as everywhere else. */
+body .section .builder-workspace-heading,body .section .trial-management-heading,body .section .account-workspace-heading{background:transparent;border:0;border-radius:0;box-shadow:none;padding:8px 0 24px;border-bottom:1.5px solid #29263b}
+body .section .builder-workspace-heading h1,body .section .account-workspace-heading h1{font-size:clamp(2.4rem,5vw,3.6rem);letter-spacing:-.035em}
+
+/* One button: solid ink for the main action, outline for the rest. No offset shadows or wobbly corners. */
+body main .button.button.button,body main .workspace-dialog-trigger.workspace-dialog-trigger,body .workspace-dialog .button.button.button{box-shadow:none;transform:none;border-radius:10px;border:1.5px solid #29263b}
+body main .button.button.button:hover:not(:disabled),body main .workspace-dialog-trigger.workspace-dialog-trigger:hover,body main .button.button.button:active:not(:disabled){box-shadow:none;transform:none}
+body main .button.button.secondary,body .workspace-dialog .button.button.secondary,body main .workspace-dialog-trigger.workspace-dialog-trigger.secondary{background:transparent;color:#29263b}
+body main .builder-section .workspace-dialog-trigger.workspace-dialog-trigger{background:transparent;color:#29263b}
+body main .button.button.secondary:hover:not(:disabled),body main .builder-section .workspace-dialog-trigger.workspace-dialog-trigger:hover{background:#fffaf0}
+body main .workspace-product.workspace-product,body main .builder-trial-card.builder-trial-card{box-shadow:none;border-radius:12px}
+
+/* Comfortable targets for small text actions. */
+.tb .studio-notice button.studio-notice-toggle,.tb .studio-notice button{min-height:32px}
+.tb a.tb-peek,.connection-profile-links a{display:inline-flex;align-items:center;min-height:36px}

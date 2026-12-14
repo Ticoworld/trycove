@@ -9,7 +9,7 @@ Calm, simple, natural wording. Comic stays as illustration (logos, empty states,
 
 ## What changed
 - **Trial catalog** `/trials`: a plain list (logo, one-line purpose, steps, what to have ready). Illustrated empty state. Main's wording and metadata kept.
-- **Tester briefing** `/trials/rooms/[packId]`: purpose, then "Before you start" (have ready + a highlighted "Stay safe"), then an acknowledgment checkbox that gates "Start testing", then the steps. Steps sit beside it on desktop and last on mobile. `GuidedTrialStart` takes an optional `acknowledge` prop; nothing else about starting changed.
+- **Tester briefing** `/trials/rooms/[packId]`: purpose, then "Before you start" (have ready + a highlighted "Stay safe"), then "Start testing" (one click, no acknowledgment tick box), then the steps. Steps sit beside it on desktop and last on mobile.
 - **Session studio**: segmented progress rail (completed steps clickable, no inner scrollbar); "As you go, notice" always visible; "Related apps" only when the trial lists them; outcome buttons are plain, colour only on the chosen one.
 - **Feedback hand-off**: shorter copy, no card around it.
 - **Projects / Connections / About**: removed the yellow banner heroes; trimmed the Pulse leads copy; fixed "1 opportunities". Project page leads with "Try this app" when a guided trial exists; "Trial Room" wording became "guided trial" in user-facing text.
@@ -22,7 +22,6 @@ Calm, simple, natural wording. Comic stays as illustration (logos, empty states,
 3. **Create a trial without an existing product listing** (`draft-product` stub promoted on publish). `productId` is currently required.
 4. **Duplicate trial.**
 5. Optional session counts for the trial status panel.
-6. Optional `safetyAck` recorded with the session if you want the acknowledgment on the record. Today it only gates the button client-side.
 
 ## Local migrations
 No migration files were written. I ran `npx tsx scripts/migrate.ts` (existing migrations through 0027) against this worktree's local PGlite copy in `.data/trycove` only, because the local DB lacked `project_declarations`. Nothing shipped with that; the main checkout's data was not touched. Treat the frontend candidate as independent of it.
@@ -40,3 +39,10 @@ No migration files were written. I ran `npx tsx scripts/migrate.ts` (existing mi
 - Builder-scoped (`workflow=builder`) trial creation was not exercised in a browser.
 - Map explorer and connection tabs keep their existing structure.
 - CrowdCell is not in the local data and was not touched.
+
+## Simplification pass (2026-12-14)
+- Tester flow: no safety acknowledgment tick box; saving to an account and listing on Results are single buttons; the report only offers steps that have a note.
+- No disclosure carets; one tick box and radio style (`app/calm.css`).
+- Imported Markdown is cleaned at display time (`app/opportunities/display-text.ts`). Stored records are unchanged.
+- Hidden from the public, data kept: the connection Reviews tab, compatibility findings and automated check list are organizer-only. A project's Sources tab lists source links only (no code observations, repository activity or interpreted signals).
+- Not viewed in a browser: signed-in builder pages and the map "Why it's here" pop-up. `/functional-discovery` and `/trials/[id]` are still technical.

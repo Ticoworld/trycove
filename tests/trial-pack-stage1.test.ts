@@ -50,7 +50,7 @@ describe('Stage 1 Trial Packs', () => {
     for (const input of [legacy, second]) {
       const definition = DefinitionSchema.parse(input);
       const markup = renderToStaticMarkup(createElement(TrialStudio, {
-        definition, packId: input.id, sessionId: 'test', initialAnswers: {}, finished: false, receiptIntact: true, receipts: [],
+        definition, packId: input.id, sessionId: 'test', initialAnswers: {}, finished: false, receiptIntact: true,
       }));
       const progress = markup.split('aria-label="Trial progress"')[1].split('<section')[0];
       expect([...progress.matchAll(/aria-label="Step \d+: (.*?)(?: \(answered\))?"/g)].map(match => match[1]))

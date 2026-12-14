@@ -32,3 +32,11 @@
 @media(prefers-reduced-motion:reduce){.trials-surface .studio .studio-outcome{transition:none}}
 .studio.companion .task-look{margin:12px 0;padding:10px 12px;font-size:.85rem;line-height:1.4}
 .studio.companion .task-look ul{margin:6px 0 0;padding-left:18px}
+
+/* Sections under the studio share its column. */
+.studio-after{box-sizing:border-box;max-width:960px;margin:0 auto;padding:0 clamp(18px,3vw,40px) 48px}
+.studio-after .studio-participation{margin-top:32px;padding-top:24px;border-top:1.5px solid #29263b}
+.studio-after .studio-participation h2{font-size:1.35rem;margin:0 0 8px}
+.trials-surface .studio:has(+ .studio-after > *){min-height:0;padding-bottom:24px}
+.trials-surface .studio:has(+ .studio-after > *) .studio-shell{min-height:0}
+.studio-after .handoff-panel{margin-top:0}

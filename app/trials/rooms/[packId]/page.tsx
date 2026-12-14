@@ -1,3 +1,4 @@
+import {displayOpportunityText} from '../../../opportunities/display-text';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {readTrialPack} from '../../../../lib/trials/trial-packs';
@@ -40,7 +41,7 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
           <span>{definition.application.network} · {steps} {steps===1?'step':'steps'}</span></div>
         <h1>Try {definition.product.name}</h1>
         <p className="tb-lead">{definition.description}</p>
-        {definition.request&&<p className="tb-why"><span>Why this trial exists</span>{definition.request.text}
+        {definition.request&&<p className="tb-why"><span>Why this trial exists</span>{displayOpportunityText(definition.request.text)}
           <small>{requestOriginLabel(definition.request)}{definition.request.sourceUrl&&<> · <a href={definition.request.sourceUrl} target="_blank" rel="noreferrer">Source</a></>}</small></p>}
 
         <section className="tb-before" aria-labelledby="tb-before">
@@ -50,7 +51,7 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
         </section>
 
         {closedNote&&<p className="tb-closed" role="status">{closedNote}</p>}
-        <GuidedTrialStart packId={definition.id} enrollmentOpen={pack.state==='published'&&available} acknowledge/>
+        <GuidedTrialStart packId={definition.id} enrollmentOpen={pack.state==='published'&&available}/>
       </div>
       <aside className="tb-plan" aria-labelledby="tb-plan"><h2 id="tb-plan">What you’ll do</h2>
         <ol>{definition.tasks.map((task,index)=><li key={task.id}><span aria-hidden="true">{index+1}</span>{task.title}</li>)}</ol>

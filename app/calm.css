@@ -62,3 +62,26 @@ body main .workspace-product.workspace-product,body main .builder-trial-card.bui
 /* Comfortable targets for small text actions. */
 .tb .studio-notice button.studio-notice-toggle,.tb .studio-notice button{min-height:32px}
 .tb a.tb-peek,.connection-profile-links a{display:inline-flex;align-items:center;min-height:36px}
+
+/* One tick box and radio style everywhere. */
+body input[type=checkbox],body input[type=radio]{appearance:none;-webkit-appearance:none;box-sizing:border-box;display:inline-grid;place-content:center;flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0;border:1.5px solid #9d917f;border-radius:7px;background:#fff;cursor:pointer;transition:background .15s,border-color .15s}
+body input[type=radio]{border-radius:50%}
+body input[type=checkbox]::after{content:'';width:5px;height:10px;border:solid #fffaf0;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg) scale(0);transition:transform .15s}
+body input[type=radio]::after{content:'';width:8px;height:8px;border-radius:50%;background:#fffaf0;transform:scale(0);transition:transform .15s}
+body input[type=checkbox]:hover:not(:disabled),body input[type=radio]:hover:not(:disabled){border-color:#29263b}
+body input[type=checkbox]:checked,body input[type=radio]:checked{background:#29263b;border-color:#29263b}
+body input[type=checkbox]:checked::after{transform:translateY(-1px) rotate(45deg) scale(1)}
+body input[type=radio]:checked::after{transform:scale(1)}
+body input[type=checkbox]:focus-visible,body input[type=radio]:focus-visible{outline:3px solid #179c7b;outline-offset:2px}
+body input[type=checkbox]:disabled,body input[type=radio]:disabled{opacity:.4;cursor:default}
+@media(prefers-reduced-motion:reduce){body input[type=checkbox],body input[type=radio],body input[type=checkbox]::after,body input[type=radio]::after{transition:none}}
+
+/* No disclosure carets anywhere. Expandable rows read as buttons with a plus. */
+body summary{list-style:none}
+body summary::-webkit-details-marker{display:none}
+body summary::marker{content:''}
+body :is(.builder-access-room,.resource-list,.prepared-resource-manager details,.connection-workspace details)>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer;font-weight:700}
+body :is(.builder-access-room,.resource-list,.prepared-resource-manager details,.connection-workspace details)>summary::after{content:'+';display:grid;place-items:center;flex:none;width:28px;height:28px;border:1.5px solid #9d917f;border-radius:50%;font-size:18px;line-height:1}
+body :is(.builder-access-room,.resource-list,.prepared-resource-manager details,.connection-workspace details)[open]>summary::after{content:'−'}
+.map-evidence .workspace-dialog-trigger{min-height:44px;padding:8px 14px;background:transparent;font-weight:700}
+.passport-sources{list-style:none;margin:16px 0 0;padding:0}.passport-sources li{padding:10px 0;border-bottom:1px solid #d8cfbf;overflow-wrap:anywhere}

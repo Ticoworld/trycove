@@ -32,7 +32,7 @@ export default async function ProblemMapPage(){
       <h1>Explore the CKB product world</h1>
       <p>Choose an area to see products grouped by the problems they address, or search by name.</p>
      </div>
-     <p className="map-intro-note">Groups show source-backed placements, not verified compatibility.</p>
+     <p className="map-intro-note">Grouped from public sources.</p>
     </header>
     <MapExplorer domains={domains} products={products}/>
     <details className="map-declarations"><summary>Product team notes</summary><BuilderDeclarations/></details>

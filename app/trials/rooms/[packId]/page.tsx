@@ -39,7 +39,7 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
       <div className="tb-main">
         <div className="tb-identity"><TrialMark name={definition.product.name} logo={logos.get(definition.product.id)}/>
           <span>{definition.application.network} · {steps} {steps===1?'step':'steps'}</span></div>
-        <h1>Try {definition.product.name}</h1>
+        <h1>{definition.title ?? `Try ${definition.product.name}`}</h1>
         <p className="tb-lead">{definition.description}</p>
         {definition.request&&<p className="tb-why"><span>Why this trial exists</span>{displayOpportunityText(definition.request.text)}
           <small>{requestOriginLabel(definition.request)}{definition.request.sourceUrl&&<> · <a href={definition.request.sourceUrl} target="_blank" rel="noreferrer">Source</a></>}</small></p>}

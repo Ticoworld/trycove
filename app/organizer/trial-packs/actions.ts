@@ -1,6 +1,6 @@
 'use server';
 
-import {lockProjectPermission,requireUser} from '../../../lib/authorization';
+import {checkProjectPermission,lockProjectPermission,lockTrialDraftPermission,requireUser} from '../../../lib/authorization';
 import {db} from '../../../lib/db';
 import {redirect} from 'next/navigation';
 import {z} from 'zod';
@@ -33,9 +33,11 @@ export async function saveDraft(_previous: DraftActionState, form: FormData): Pr
     if (builderContext && draft.request.kind === 'builder-declared') {
       draft = {...draft, request:{kind:'builder-declared',text:draft.request.text}};
     }
+    const saveOptions: {mode: 'create'|'edit'; requestContext: 'product-workspace'|'organizer'|'pending'} = {mode, requestContext: builderContext?'product-workspace':'organizer'};
     const saved = await saveTrialDraft(draft, db, user ? async (tx, productId) => {
-      await lockProjectPermission(tx,user.id,productId,'edit');
-    } : undefined, {mode,requestContext:builderContext?'product-workspace':'organizer'});
+      await lockTrialDraftPermission(tx,user.id,productId);
+      if (builderContext && !await checkProjectPermission(tx,user.id,productId,'edit').then(()=>true,()=>false)) saveOptions.requestContext='pending';
+    } : undefined, saveOptions);
     const project = builderContext || user ? '&project=' + encodeURIComponent(draft.productId) + (builderContext?'&workflow=builder':'') : '';
     return {kind:'success',message:'Draft saved. Opening your review…',href:`${page}?room=${saved.id}${project}&notice=saved`};
   } catch (error) {

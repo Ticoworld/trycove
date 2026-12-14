@@ -8,16 +8,17 @@ export const metadata=publicPageMetadata(
  'Manage access to your product, publish guided trials, and respond to feedback testers choose to share.',
 );
 import Link from 'next/link';
-import {eq,or} from 'drizzle-orm';
+import {desc,eq,or} from 'drizzle-orm';
 import {authenticatedUser,ensureProfile,isOrganizer} from '../../lib/authorization';
 import {authConfigured} from '../../lib/neon-auth';
 import {db} from '../../lib/db';
-import {ownershipClaims,projectMemberships,projects,trialPacks} from '../../lib/schema';
+import {guidedTrialSessions,ownershipClaims,projectMemberships,projects,trialPacks,trialParticipations} from '../../lib/schema';
 import {readPackVersion} from '../../lib/trials/trial-packs';
+import {qualifiedCatalogCondition} from '../../lib/qualified-map';
 import {bootstrapOrganizer,githubLogin} from './actions';
 import {PendingButton} from '../organizer/trial-packs/pending-button';
 import {ActionForm} from './action-form';
-import {claimAction,verifyAction,reviewAction,revokeAction,maintainerAction,logoutAction} from './feedback';
+import {introduceAction,claimAction,verifyAction,reviewAction,revokeAction,maintainerAction,logoutAction} from './feedback';
 
 export const dynamic='force-dynamic';
 
@@ -44,18 +45,25 @@ if(!user)return <section className="section account-entry"><div className="accou
 
   await ensureProfile(user.id);
   const organizer=await isOrganizer(user.id);
-  const [memberships,claims,allProducts,packs]=await Promise.all([
+  const [memberships,claims,allProducts,packs,participations,publicProducts]=await Promise.all([
     db.select({id:projects.id,name:projects.name,role:projectMemberships.role}).from(projectMemberships)
       .innerJoin(projects,eq(projectMemberships.projectId,projects.id)).where(eq(projectMemberships.userId,user.id)),
     db.select().from(ownershipClaims).where(or(eq(ownershipClaims.userId,user.id),organizer?or(eq(ownershipClaims.status,'pending'),eq(ownershipClaims.status,'approved')):undefined)),
     db.select({id:projects.id,name:projects.name}).from(projects).orderBy(projects.name),
     db.select().from(trialPacks),
+    db.select({session:guidedTrialSessions,productName:projects.name}).from(trialParticipations)
+      .innerJoin(guidedTrialSessions,eq(trialParticipations.sessionId,guidedTrialSessions.id))
+      .innerJoin(projects,eq(guidedTrialSessions.productId,projects.id))
+      .where(eq(trialParticipations.userId,user.id)).orderBy(desc(guidedTrialSessions.startedAt)),
+    db.select({id:projects.id}).from(projects).where(qualifiedCatalogCondition()),
   ]);
   const rooms=await Promise.all(packs.map(async pack=>({pack,definition:await readPackVersion(pack.id,pack.latestVersion)})));
   const logos=await trialLogos(memberships.map(project=>project.id));
   const ownedIds=new Set(memberships.map(project=>project.id));
-  const claimableProjects=allProducts.filter(project=>!ownedIds.has(project.id));
   const ownClaims=claims.filter(claim=>claim.userId===user.id);
+  const ownIntroductions=new Set(ownClaims.map(claim=>claim.projectId));
+  const publicProductIds=new Set(publicProducts.map(project=>project.id));
+  const claimableProjects=allProducts.filter(project=>!ownedIds.has(project.id)&&(publicProductIds.has(project.id)||ownIntroductions.has(project.id)));
   const reviewClaims=organizer?claims.filter(claim=>claim.status==='pending'&&claim.userId!==user.id):[];
 
   return <section className="section stack account-workspace final-page">
@@ -68,6 +76,13 @@ if(!user)return <section className="section account-entry"><div className="accou
             {claimableProjects.length?<ActionForm action={claimAction} className="stack"><label>Product listing
               <select name="projectId" defaultValue={query.project??''} required><option value="">Choose a product</option>{claimableProjects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select>
             </label><PendingButton label="Continue to verification" pendingLabel="Checking repository…"/></ActionForm>:<p>All listed products are already in your workspace.</p>}
+            <h3>Product not listed?</h3>
+            <p>Add a public product or GitHub link. Verify ownership before publishing a trial.</p>
+            <ActionForm action={introduceAction} className="stack">
+              <label>Product name <input name="name" required maxLength={100}/></label>
+              <label>Product or GitHub link <input name="repository" type="url" required placeholder="https://example.com"/></label>
+              <PendingButton label="Continue" pendingLabel="Preparing verification…"/>
+            </ActionForm>
           </div>
         </WorkspaceDialog>
         <WorkspaceDialog label="Account settings" buttonLabel="Account settings">
@@ -83,7 +98,7 @@ if(!user)return <section className="section account-entry"><div className="accou
     {query.notice&&<p className="account-notice" role="status">{query.notice==='verified'?'Product access was verified.':query.notice==='claim'?'Your verification request has started. Follow the instructions below.':'Changes saved.'}</p>}
     {query.error&&<p className="account-error" role="alert">We could not complete that account action. Check the details and try again.</p>}
 
-    {!memberships.length?<div className="builder-empty"><h2>No products in your workspace yet</h2><p>Request access to an existing product listing to create a trial for it. Choose <strong>Add a product</strong> above to begin.</p>
+    {!memberships.length?<div className="builder-empty"><h2>No products in your workspace yet</h2><p>Add your product or request access to an existing listing to create a trial. Choose <strong>Add a product</strong> above to begin.</p>
       {!claimableProjects.length&&<p>No product listings are available to request.</p>}
     </div>:<div className="workspace-products">{memberships.map(project=>{
       const productRooms=rooms.filter(room=>room.definition.product.id===project.id);
@@ -95,6 +110,15 @@ if(!user)return <section className="section account-entry"><div className="accou
       </div><Link className="button" href={'/builder/'+encodeURIComponent(project.id)}>Open product workspace</Link></article>;
     })}</div>}
 
+    {!!participations.length&&<section className="account-ownership-section" aria-labelledby="account-trials-heading">
+      <h2 id="account-trials-heading">Saved trials</h2>
+      <p>Only you can see these saved sessions. Opening a session requires the browser that holds its private access token.</p>
+      {participations.map(({session,productName})=><article className="account-claim-card" key={session.id}>
+        <div><h3>{productName}</h3><p>{session.completedAt?'Completed':'In progress'} · {session.startedAt.toISOString().slice(0,10)}</p></div>
+        <Link href={`/trials/rooms/${encodeURIComponent(session.packId)}/sessions/${encodeURIComponent(session.id)}`}>Open session</Link>
+      </article>)}
+    </section>}
+
     {!!ownClaims.length&&<section className="account-ownership-section" aria-labelledby="account-ownership-heading">
       <div className="builder-section-heading"><div><h2 id="account-ownership-heading">Product access requests</h2></div></div>
       <div className="account-claims">{ownClaims.map(claim=>{
@@ -103,7 +127,8 @@ if(!user)return <section className="section account-entry"><div className="accou
         return <article className="account-claim-card" key={claim.id}>
           <div><span className={`trial-status status-${claim.status}`}>{claimStatus(claim.status,expired)}</span><h3>{productName}</h3>
             <p>{claim.repository}</p>
-            {claim.status==='pending'&&claim.method==='review'&&<small>An organizer needs to review this request. Edit access is not available yet.</small>}
+            {claim.status==='pending'&&claim.projectId.startsWith('organizer-ref-')&&<p><Link href={'/organizer/trial-packs?project='+encodeURIComponent(claim.projectId)+'&workflow=builder'}>Continue preparing your trial</Link></p>}
+            {claim.status==='pending'&&claim.method==='review'&&<small>An organizer needs to review this request before publication.</small>}
             {claim.status==='pending'&&expired&&<small>This request expired. Start a new verification request if you still need access.</small>}
           </div>
           {claim.status==='pending'&&!expired&&claim.method==='organization'&&claim.userId===user.id&&<ActionForm action={verifyAction} className="account-verification-step">

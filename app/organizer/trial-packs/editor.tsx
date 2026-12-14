@@ -39,9 +39,9 @@ function httpsWebsite(value?: string | null) {
   } catch { return ''; }
 }
 
-export function TrialPackEditor({initial, products, sources, editing, scopedProduct, builderContext, managementHref, closeHref}: {
+export function TrialPackEditor({initial, products, sources, editing, scopedProduct, builderContext, verifiedWorkspace, managementHref, closeHref}: {
   initial: Draft; products: Choice[]; sources: Source[]; editing: boolean; scopedProduct?: string;
-  builderContext: boolean; managementHref: string; closeHref: string;
+  builderContext: boolean; verifiedWorkspace: boolean; managementHref: string; closeHref: string;
 }) {
   const [draft, setDraft] = useState(initial);
   const [importMessage, setImportMessage] = useState('');
@@ -62,10 +62,10 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
   const router = useRouter();
   const matchingSources = sources.filter(source => source.productId === draft.productId);
   const product = products.find(item => item.id === draft.productId);
-  const payload = {...draft,
+  const payload = {...draft, title: draft.title?.trim() || undefined,
     prerequisites: nonempty(draft.prerequisites), safety: nonempty(draft.safety),
     request: sourced ? {kind: 'externally-sourced' as const, evidenceId: sourceId} : {kind: 'builder-declared' as const, text: declared},
-    tasks: draft.tasks.map(task => ({...task, observe: nonempty(task.observe), guide: nonempty(task.guide ?? [])})),
+    tasks: draft.tasks.map(task => ({...task, expectedOutcome: task.expectedOutcome?.trim() || undefined, observe: nonempty(task.observe), guide: nonempty(task.guide ?? [])})),
   };
 
   useEffect(() => {
@@ -151,7 +151,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
   }
 
   const requestNote = sourced ? 'Public source request. Product team participation has not been confirmed.'
-    : builderContext ? 'Entered through the product workspace.' : 'Entered by a Trycove organizer. The product team has not confirmed this request.';
+    : builderContext ? (verifiedWorkspace ? 'Entered through the product workspace.' : 'Entered while ownership verification is pending.') : 'Entered by a Trycove organizer. The product team has not confirmed this request.';
   const requestText = sourced ? matchingSources.find(item => item.id === sourceId)?.claim ?? '' : declared;
 
   return <form action={submit} className="tw-editor">
@@ -182,8 +182,10 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
               {products.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>}
+        <label className="tw-field">Trial title
+          <input required maxLength={80} value={draft.title ?? ''} onChange={event => update('title', event.target.value)}/>
+        </label>
         <label className="tw-field">What are testers trying?
-          <span className="tw-hint">The first sentence becomes the title.</span>
           <textarea required maxLength={2000} rows={3} value={draft.description}
             placeholder="Send and receive a test payment between two wallets"
             onChange={event => update('description', event.target.value)}/>
@@ -194,7 +196,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
           <legend>Why are we testing this?</legend>
           {builderContext ? (sourced
             ? <p className="tw-note">Imported draft. Its public source is kept.</p>
-            : <p className="tw-note">Recorded as a product team request.</p>)
+            : <p className="tw-note">{verifiedWorkspace ? 'Recorded as a product workspace request.' : 'Ownership verification is pending.'}</p>)
             : <div className="tw-choice" role="radiogroup" aria-label="Where did this request come from?">
               <label><input type="radio" name="origin" checked={!sourced} onChange={() => setSourced(false)}/><span><strong>An organizer’s request</strong><small>Not shown as builder-confirmed.</small></span></label>
               <label><input type="radio" name="origin" checked={sourced} onChange={() => setSourced(true)}/><span><strong>A public source</strong><small>Keeps the original claim and link.</small></span></label>
@@ -270,6 +272,9 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
                 <textarea required rows={4} maxLength={2000} value={task.instructions} placeholder="Short, direct instructions. Read-only steps are fine."
                   onChange={event => updateTask(task.id, {instructions: event.target.value})}/>
               </label>
+              <label className="tw-field">Expected outcome
+                <textarea rows={4} maxLength={2000} value={task.expectedOutcome ?? ''} placeholder="What should happen?" onChange={event => updateTask(task.id, {expectedOutcome: event.target.value})}/>
+              </label>
               <label className="tw-field">Report back <span className="tw-optional">one per line</span>
                 <textarea required rows={4} maxLength={2000} value={task.observe.join('\n')} placeholder={'Was it easy to find?\nAnything confusing or broken?'}
                   onChange={event => updateTask(task.id, {observe: lines(event.target.value)})}/>
@@ -335,7 +340,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
 
     <aside className="tw-aside" aria-label="Live preview">
       <TrialPreview label="Live preview · what testers will see" model={{
-        product: product?.name ?? '', summary: draft.description,
+        product: product?.name ?? '', title: draft.title, summary: draft.description,
         app: draft.application,
         request: requestText ? {text: requestText, note: requestNote} : undefined,
         prerequisites: draft.prerequisites, safety: draft.safety, tasks: draft.tasks,

@@ -10,7 +10,7 @@ export async function publishFeedbackReport(input:{packId:string;sessionId:strin
   const result=await createFeedbackReport({sessionId:input.sessionId,sessionToken:token,approvedTaskIds:input.approvedTaskIds});
   if(!result)return {ok:false as const,error:'The completed session or its latest receipt could not be verified.'};
   revalidatePath('/results');
-  return {ok:true as const,url:`/share/${result.token}`,exportUrl:feedbackExportPath(input.packId,input.sessionId,result.id)};
+  return {ok:true as const,id:result.id,url:`/share/${result.token}`,exportUrl:feedbackExportPath(input.packId,input.sessionId,result.id)};
 }
 
 export async function revokeFeedbackReport(input:{sessionId:string;reportId:string}){

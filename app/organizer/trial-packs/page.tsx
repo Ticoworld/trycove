@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {authenticatedUser,checkProjectPermission} from '../../../lib/authorization';
+import {authenticatedUser,checkProjectPermission,checkTrialDraftPermission} from '../../../lib/authorization';
 import {notFound,redirect} from 'next/navigation';
 import Link from 'next/link';
 import {db} from '../../../lib/db';
@@ -13,7 +13,7 @@ import {PendingButton} from './pending-button';
 import {CloseTrial} from './close-trial';
 import {TrialPreview} from './trial-preview';
 import {CopyLinkButton} from '../../trials/copy-link-button';
-import {ORGANIZER_REQUEST_VERIFICATION} from '../../../lib/trials/room-definitions';
+import {ORGANIZER_REQUEST_VERIFICATION,PENDING_REQUEST_VERIFICATION} from '../../../lib/trials/room-definitions';
 import {deriveTrialTitle} from '../../../lib/trials/trial-title';
 import './workspace.css';
 
@@ -58,17 +58,19 @@ export default async function TrialWorkspace({searchParams}: {searchParams:Promi
   if(builderContext&&!project)notFound();
 
   let canPublish=organizer;
+  let hasMembership=organizer;
   if(builderContext) {
     const user=await authenticatedUser();
     if(!user)redirect('/account');
-    try{await checkProjectPermission(db,user.id,project!,'edit')}catch{notFound()}
+    try{await checkTrialDraftPermission(db,user.id,project!)}catch{notFound()}
+    hasMembership=await checkProjectPermission(db,user.id,project!,'edit').then(()=>true,()=>false);
     canPublish=false;
     try{await checkProjectPermission(db,user.id,project!,'publish');canPublish=true}catch{/* Maintainers can save drafts. */}
   } else if(!organizer) {
     const user=await authenticatedUser();
     if(!user)redirect(project?'/account':'/organizer?return='+encodeURIComponent(path));
     if(!project)notFound();
-    try{await checkProjectPermission(db,user.id,project,'edit')}catch{notFound()}
+    try{await checkProjectPermission(db,user.id,project,'edit');hasMembership=true}catch{notFound()}
     try{await checkProjectPermission(db,user.id,project,'publish');canPublish=true}catch{canPublish=false}
   }
 
@@ -91,7 +93,7 @@ export default async function TrialWorkspace({searchParams}: {searchParams:Promi
   const source=sources.find(item=>item.productId===definition?.product.id&&item.opportunityId===definition?.problemMap?.opportunityId&&
     (definition?.request?item.url===definition.request.sourceUrl&&item.claim===definition.request.text&&item.revision===(definition.request.revision??null):item.url===definition?.problemMap?.sourceUrl));
   const editable:Draft|null=definition&&{
-    id:definition.id,productId:definition.product.id,description:definition.description??'',
+    id:definition.id,productId:definition.product.id,title:definition.title??deriveTrialTitle(definition.description,definition.product.name),description:definition.description??'',
     request:(definition.request?.kind==='externally-sourced'||(!definition.request&&definition.problemMap))
       ?{kind:'externally-sourced',evidenceId:source?.id??0}
       :{kind:'builder-declared',text:definition.request?.text??''},
@@ -107,12 +109,12 @@ export default async function TrialWorkspace({searchParams}: {searchParams:Promi
   const scopedSources=project?sources.filter(item=>item.productId===project):sources;
 
   const mode=selected?(edit==='1'&&selected.pack.state!=='closed'?'edit':'trial'):isNew==='1'?'new':'list';
-  const message=error||(notice?(notice==='saved'?'Draft saved.':'Trial status updated.'):'');
-  const titleOf=(def:{description?:string;product:{name:string}})=>deriveTrialTitle(def.description,def.product.name);
+  const message=error||(notice?(notice==='saved'?'Draft saved.':notice==='verify'?'You can prepare your draft now. Verify ownership in your account before publishing.':notice==='verified'?'Ownership verified. You can now publish your trial.':'Trial status updated.'):'');
+  const titleOf=(def:{title?:string;description?:string;product:{name:string}})=>def.title ?? deriveTrialTitle(def.description,def.product.name);
 
   return <section className="tw" data-mode={mode}>
     <nav className="tw-crumbs" aria-label="Breadcrumb">
-      {project&&<Link href={'/builder/'+encodeURIComponent(project)}>{scopedProduct?.name??'Product'}</Link>}
+      {project&&(hasMembership?<Link href={'/builder/'+encodeURIComponent(project)}>{scopedProduct?.name??'Product'}</Link>:<Link href="/account">Verify product access</Link>)}
       {project&&<span aria-hidden="true">/</span>}
       {mode==='list'?<span aria-current="page">Trials</span>:<Link href={listHref}>Trials</Link>}
       {mode==='new'&&<><span aria-hidden="true">/</span><span aria-current="page">New trial</span></>}
@@ -156,7 +158,7 @@ export default async function TrialWorkspace({searchParams}: {searchParams:Promi
       <header className="tw-head tw-head-compact"><div><h1>New trial</h1>
         <p>Saved as a private draft until you publish.</p></div></header>
       <TrialPackEditor key={'new/'+(project??'all')} initial={createDraft} products={products} sources={scopedSources}
-        editing={false} scopedProduct={project} builderContext={builderContext} managementHref={listHref} closeHref={listHref}/>
+        editing={false} scopedProduct={project} builderContext={builderContext} verifiedWorkspace={hasMembership} managementHref={listHref} closeHref={listHref}/>
     </>}
 
     {mode==='edit'&&selected&&definition&&<>
@@ -164,7 +166,7 @@ export default async function TrialWorkspace({searchParams}: {searchParams:Promi
         <p>Saving makes draft v{selected.pack.latestVersion+1}. Testers keep the live version until you publish.</p></div></header>
       <TrialPackEditor key={selected.pack.id+'/'+selected.pack.latestVersion} initial={editable??{...empty,productId:definition.product.id}}
         products={products.length?products:[{id:definition.product.id,name:definition.product.name}]} sources={scopedSources}
-        editing scopedProduct={definition.product.id} builderContext={builderContext} managementHref={listHref}
+        editing scopedProduct={definition.product.id} builderContext={builderContext} verifiedWorkspace={hasMembership} managementHref={listHref}
         closeHref={href('room='+encodeURIComponent(selected.pack.id))}/>
     </>}
 
@@ -182,11 +184,13 @@ export default async function TrialWorkspace({searchParams}: {searchParams:Promi
         </header>
         <div className="tw-trial">
           <TrialPreview label="What testers see" hideTitle model={{
-            product:definition.product.name,summary:definition.description??'',app:definition.application,
+            product:definition.product.name,title:definition.title,summary:definition.description??'',app:definition.application,
             request:request?{text:request.text,note:request.kind==='externally-sourced'
               ?'Public source request. Product team participation has not been confirmed.'
               :request.verification===ORGANIZER_REQUEST_VERIFICATION
                 ?'Entered by a Trycove organizer. The product team has not confirmed this request.'
+                :request.verification===PENDING_REQUEST_VERIFICATION
+                ?'Entered while ownership verification was pending. The product team has not confirmed this request.'
                 :'Entered through the product workspace. Independent confirmation has not been recorded.',sourceUrl:request.sourceUrl}:undefined,
             prerequisites:definition.prerequisites??[],safety:definition.safety,tasks:definition.tasks,
             access:definition.preparedResource?.description}}/>
@@ -205,7 +209,7 @@ export default async function TrialWorkspace({searchParams}: {searchParams:Promi
                 {pack.state==='published'&&<form action={changeState}><input type="hidden" name="id" value={pack.id}/><input type="hidden" name="version" value={pack.latestVersion}/><input type="hidden" name="project" value={project??''}/><input type="hidden" name="workflow" value={builderContext?'builder':'organizer'}/><input type="hidden" name="state" value="paused"/>
                   <PendingButton label="Pause new testers" pendingLabel="Pausing…" secondary/></form>}
               </div>}
-              {!canPublish&&pack.state!=='closed'&&<p className="tw-quiet">Publishing needs a maintainer.</p>}
+              {!canPublish&&pack.state!=='closed'&&<p className="tw-quiet">Publishing requires verified owner access.</p>}
             </section>
             {live&&<section>
               <h2>Tester link</h2>

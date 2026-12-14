@@ -1,7 +1,7 @@
 import {and, eq, isNull, sql} from 'drizzle-orm';
 import {db} from '../db';
 import {evidence, opportunities, preparedResources, projects, trialPacks, trialPackVersions} from '../schema';
-import {DefinitionSchema, DraftSchema, ORGANIZER_REQUEST_VERIFICATION, PRODUCT_WORKSPACE_REQUEST_VERIFICATION} from './room-definitions';
+import {DefinitionSchema, DraftSchema, ORGANIZER_REQUEST_VERIFICATION, PENDING_REQUEST_VERIFICATION, PRODUCT_WORKSPACE_REQUEST_VERIFICATION} from './room-definitions';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Reader = typeof db | Transaction;
@@ -32,7 +32,7 @@ export async function listPublishedTrials() {
 
 export async function saveTrialDraft(input: unknown, database = db,
   authorize?: (tx: Transaction, productId: string) => Promise<void>,
-  options: {mode?: 'create' | 'edit'; requestContext?: 'product-workspace' | 'organizer'} = {}) {
+  options: {mode?: 'create' | 'edit'; requestContext?: 'product-workspace' | 'organizer' | 'pending'} = {}) {
   const draft = DraftSchema.parse(input);
   const mode = options.mode ?? 'create';
   return database.transaction(async tx => {
@@ -54,7 +54,7 @@ export async function saveTrialDraft(input: unknown, database = db,
     } else {
       provenance = {...request, verification: options.requestContext === 'organizer'
         ? ORGANIZER_REQUEST_VERIFICATION
-        : PRODUCT_WORKSPACE_REQUEST_VERIFICATION};
+        : options.requestContext === 'pending' ? PENDING_REQUEST_VERIFICATION : PRODUCT_WORKSPACE_REQUEST_VERIFICATION};
     }
     const [existing] = await tx.select().from(trialPacks).where(eq(trialPacks.id, draft.id)).for('update');
     if (existing && mode === 'create') throw new Error('A trial already uses this link name. Change the link name and try again.');

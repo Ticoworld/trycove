@@ -1,7 +1,7 @@
-import {and, eq} from 'drizzle-orm';
+import {and, desc, eq} from 'drizzle-orm';
 import {cache} from 'react';
 import {db} from './db';
-import {appUsers, projectMemberships, projects} from './schema';
+import {appUsers, authorizationAudit, ownershipClaims, projectMemberships, projects} from './schema';
 
 export const authenticatedUser = cache(async () => {
   const auth=await import('./neon-auth');
@@ -54,4 +54,26 @@ export async function requireProjectPermission(projectId: string, permission: 'e
   const user = await requireUser();
   await checkProjectPermission(db, user.id, projectId, permission);
   return user;
+}
+
+// An introducer may prepare a private draft while ownership verification is pending.
+// This does not grant product membership or permission to publish.
+export async function checkTrialDraftPermission(reader: typeof db | Transaction, userId: string, projectId: string) {
+  try { await checkProjectPermission(reader, userId, projectId, 'edit'); return; } catch { /* Check the narrow provisional path. */ }
+  if (!projectId.startsWith('organizer-ref-')) throw new Error('Project permission is required.');
+  const [introduction] = await reader.select({id: projects.id}).from(projects)
+    .innerJoin(authorizationAudit, and(eq(authorizationAudit.projectId, projects.id),
+      eq(authorizationAudit.actorId, userId), eq(authorizationAudit.action, 'product-introduced')))
+    .where(and(eq(projects.id, projectId), eq(projects.revision, 'builder-submitted'))).limit(1);
+  if (!introduction) throw new Error('Project permission is required.');
+  const [claim] = await reader.select({status: ownershipClaims.status}).from(ownershipClaims)
+    .where(and(eq(ownershipClaims.projectId, projectId), eq(ownershipClaims.userId, userId)))
+    .orderBy(desc(ownershipClaims.createdAt), desc(ownershipClaims.id)).limit(1);
+  // Challenge expiry stops verification, not work on the private draft.
+  if (claim?.status !== 'pending') throw new Error('Project permission is required.');
+}
+
+export async function lockTrialDraftPermission(tx: Transaction, userId: string, projectId: string) {
+  await tx.select({id: projects.id}).from(projects).where(eq(projects.id, projectId)).for('update');
+  await checkTrialDraftPermission(tx, userId, projectId);
 }

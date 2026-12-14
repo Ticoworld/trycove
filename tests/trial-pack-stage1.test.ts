@@ -27,6 +27,28 @@ describe('Stage 1 Trial Packs', () => {
     expect(DefinitionSchema.safeParse({...legacy, testingMode: 'other'}).success).toBe(false);
   });
 
+  it('preserves explicit titles and expected outcomes while accepting older definitions', () => {
+    const input = {...legacy, title: 'Find a record', tasks: [{...legacy.tasks[0], expectedOutcome: 'The record appears.'}]};
+    const parsed = DefinitionSchema.parse(input);
+    expect(parsed.title).toBe('Find a record');
+    expect(parsed.tasks[0].expectedOutcome).toBe('The record appears.');
+    expect(DefinitionSchema.parse(legacy).title).toBeUndefined();
+    expect(DefinitionSchema.safeParse({...input, title: 'x'.repeat(81)}).success).toBe(false);
+    const markup = renderToStaticMarkup(createElement(TrialStudio, {
+      definition: parsed, packId: input.id, sessionId: 'test', initialAnswers: {}, finished: false, receiptIntact: true,
+    }));
+    expect(markup).toContain('The record appears.');
+  });
+
+  it('counts skipped answers as answered without counting them as attempted', () => {
+    const definition = DefinitionSchema.parse(legacy);
+    const markup = renderToStaticMarkup(createElement(TrialStudio, {
+      definition, packId: legacy.id, sessionId: 'test', initialAnswers: {lookup: {status: 'skipped', note: ''}}, finished: true, receiptIntact: true,
+    }));
+    expect(markup).toContain('1 answered');
+    expect(markup).toContain('0 of 1 tasks attempted');
+  });
+
   it('enforces HTTPS, unique tasks, observation points and source evidence IDs', () => {
     for (const input of [
       {...draft, application: {...draft.application, url: 'http://example.com'}},

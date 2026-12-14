@@ -1,0 +1,22 @@
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {beforeAll,afterAll,expect,it,vi} from 'vitest';
+import {readdir,readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {drizzle} from 'drizzle-orm/pglite';
+import * as schema from '../lib/schema';
+const state=vi.hoisted(()=>({database:null as any,operator:false}));
+vi.mock('../lib/db',()=>({db:new Proxy({},{get:(_target,key)=>{const v=Reflect.get(state.database,key);return typeof v==='function'?v.bind(state.database):v}})}));
+vi.mock('next/font/google',()=>({Fraunces:()=>({variable:''}),Geist:()=>({variable:''})}));
+vi.mock('../lib/organizer-auth',()=>({hasOrganizerSession:async()=>state.operator}));
+vi.mock('../lib/opportunity-visibility',()=>({canViewOpportunity:async()=>true,canManageOpportunity:async()=>state.operator}));
+vi.mock('../app/opportunities/relationship-profiles',()=>({relationshipProfiles:async()=>new Map([['p',{id:'p',name:'Fixture',visible:true}]])}));
+vi.mock('../lib/trials/trial-packs',()=>({listPublishedTrials:async()=>[]}));
+import Page from '../app/opportunities/[id]/page';
+const client=new PGlite();
+beforeAll(async()=>{for(const file of (await readdir('migrations')).filter(f=>/^\d{4}_.*\.sql$/.test(f)).sort())await client.exec(await readFile(`migrations/${file}`,'utf8'));state.database=drizzle(client,{schema});await state.database.insert(schema.projects).values({id:'p',name:'Fixture',description:'',sourceUrl:'https://example.com',revision:'test',observedAt:new Date()});await state.database.insert(schema.opportunities).values({id:'op',projectA:'p',kind:'user-testing',problem:'Fixture question',reasoning:'Context',requirements:'Unknown',experiment:'Try',status:'open'});await state.database.insert(schema.evidence).values({opportunityId:'op',claim:'Operator-only source fixture',sourceUrl:'https://example.com/source',revision:'test',observedAt:new Date('2026-01-01Z'),verification:'fixture source claim'});},60000);
+afterAll(async()=>{await client.close()});
+it('shows source evidence to the operator without exposing it to an anonymous visitor',async()=>{
+ state.operator=true;const operator=renderToStaticMarkup(await Page({params:Promise.resolve({id:'op'}),searchParams:Promise.resolve({view:'records'})}));expect(operator).toContain('Operator-only source fixture');expect(operator).toContain('fixture source claim');expect(operator).toContain('https://example.com/source');
+ state.operator=false;const anonymous=renderToStaticMarkup(await Page({params:Promise.resolve({id:'op'}),searchParams:Promise.resolve({view:'records'})}));expect(anonymous).not.toContain('Operator-only source fixture');expect(anonymous).not.toContain('https://example.com/source');expect(anonymous).toContain('Source details are available in the authorized workspace');
+},60000);

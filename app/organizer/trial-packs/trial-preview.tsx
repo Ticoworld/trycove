@@ -2,12 +2,13 @@ import {deriveTrialTitle} from '../../../lib/trials/trial-title';
 
 export type PreviewModel = {
   product: string;
+  title?: string;
   summary: string;
   app: {name: string; url: string; network: string; version: string};
   request?: {text: string; note: string; sourceUrl?: string};
   prerequisites: string[];
   safety: string[];
-  tasks: {id: string; title: string; instructions: string; observe: string[]}[];
+  tasks: {id: string; title: string; instructions: string; expectedOutcome?: string; observe: string[]}[];
   access?: string;
 };
 
@@ -15,7 +16,7 @@ const clean = (items: string[]) => items.map(item => item.trim()).filter(Boolean
 
 /** What a tester will actually be asked to read, in the order they will read it. */
 export function TrialPreview({model, label = 'What testers will see', hideTitle = false}: {model: PreviewModel; label?: string; hideTitle?: boolean}) {
-  const title = deriveTrialTitle(model.summary, model.product || 'Untitled trial');
+  const title = model.title?.trim() || deriveTrialTitle(model.summary, model.product || 'Untitled trial');
   const prerequisites = clean(model.prerequisites);
   const safety = clean(model.safety);
   return <article className="tw-preview" aria-label={label}>
@@ -54,6 +55,7 @@ export function TrialPreview({model, label = 'What testers will see', hideTitle 
             <div>
               <strong>{task.title.trim() || `Step ${index + 1}`}</strong>
               <p>{task.instructions.trim() || <span className="tw-quiet">Instructions not written yet.</span>}</p>
+              {task.expectedOutcome && <p><strong>Expected:</strong> {task.expectedOutcome}</p>}
               {observe.length > 0 && <div className="tw-preview-report"><span>Then report</span><ul>{observe.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
             </div>
           </li>;

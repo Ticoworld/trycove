@@ -71,7 +71,7 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
       <p className="lead">Create trials for this product, see what testers shared, and decide what to do next.</p>
       <div className="builder-primary-actions">
         <Link className="button" href={trialManagement}>Create a trial</Link>
-        <a className="button secondary" href="#builder-feedback">Go to feedback</a>
+        <a className="button secondary" href="#builder-feedback">Feedback {reports.length > 0 && `(${reports.length})`}</a>
         <Link className="builder-text-link" href={'/projects/'+encodeURIComponent(id)}>Open Product Passport</Link>
       </div>
     </div>
@@ -86,7 +86,7 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
         const testerHref=`/trials/rooms/${encodeURIComponent(pack.id)}`;
         const next=pack.state==='draft'?'Next: review and publish this draft.':pack.state==='paused'?'Next: edit the trial or resume new testers.':pack.state==='published'&&pack.latestVersion!==pack.publishedVersion?'Next: review and publish your draft changes.':pack.state==='published'?'Next: share the tester link or pause new testers.':'This trial is closed.';
         return <article className="builder-trial-card" key={pack.id}>
-          <div className="builder-trial-copy"><span className={`trial-status status-${pack.state}`}>{status}</span><h3>{definition.application.name}</h3>
+          <div className="builder-trial-copy"><span className={`trial-status status-${pack.state}`}>{status}</span><h3>{definition.title ?? definition.application.name}</h3>
             <p>{definition.description}</p><small>{definition.tasks.length} {definition.tasks.length===1?'step':'steps'} · {definition.application.network} · {next}</small>
           </div>
           <div className="builder-trial-actions"><Link className="button secondary" href={`${trialManagement}&room=${encodeURIComponent(pack.id)}`}>Manage trial</Link>

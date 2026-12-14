@@ -7,6 +7,7 @@ import {redirect} from 'next/navigation';
 import {z} from 'zod';
 import {requireOrganizer, requireProjectPermission, requireUser} from '../../lib/authorization';
 import {db} from '../../lib/db';
+import {qualifiedCatalogCondition} from '../../lib/qualified-map';
 import {authorizationAudit, ownershipClaims, projectMemberships, projects} from '../../lib/schema';
 
 const repoPath = /^https:\/\/github\.com\/([\w-]+\/[\w.-]+)\/?$/i;
@@ -42,9 +43,49 @@ async function authority(projectId: string) {
   return {project, repository: aliases.length === 1 ? repository : null};
 }
 
+export async function introduceProduct(form: FormData) {
+  const user = await requireUser();
+  const name = z.string().trim().min(1).max(100).parse(form.get('name'));
+  const rawUrl = z.string().trim().max(2048).parse(form.get('repository'));
+  let url: URL;
+  try { url = new URL(rawUrl); } catch { throw new Error('Enter a public HTTPS product or GitHub repository URL.'); }
+  if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Enter a public HTTPS product or GitHub repository URL.');
+  const match = rawUrl.match(repoPath);
+  const repository = match ? `https://github.com/${match[1].replace(/\.git$/i, '')}` : null;
+  const sourceUrl = repository ?? url.href;
+  const records = await db.select({repository: projects.repository, sourceUrl: projects.sourceUrl}).from(projects);
+  if (records.some(row => repository ? row.repository?.match(repoPath)?.[1]?.replace(/\.git$/i, '').toLowerCase() === match![1].replace(/\.git$/i, '').toLowerCase() : row.sourceUrl === sourceUrl))
+    throw new Error('This product source already has a listing. Request access to that listing.');
+  const projectId = `organizer-ref-${randomUUID()}`;
+  const claimId = randomUUID();
+  const apiResult = match ? repositorySchema.safeParse(await github('repos/' + match[1].replace(/\.git$/i, '')).catch(() => null)) : null;
+  const found = apiResult?.success && !apiResult.data.fork && !apiResult.data.private &&
+    apiResult.data.full_name.toLowerCase() === match![1].replace(/\.git$/i, '').toLowerCase() ? apiResult.data : null;
+  const githubId = await linkedGitHubId().catch(() => undefined);
+  const method = found && githubId
+    ? found.owner.type === 'Organization' ? 'organization' : String(found.owner.id) === githubId ? 'personal' : 'review'
+    : 'review';
+  await db.transaction(async tx => {
+    await tx.insert(projects).values({id: projectId, name, description: '', repository,
+      website: repository ? null : sourceUrl, sourceUrl, revision: 'builder-submitted', observedAt: new Date()});
+    await tx.insert(ownershipClaims).values({id: claimId, projectId, userId: user.id, repository: sourceUrl, method,
+      status: 'pending', expiresAt: new Date(Date.now() + (method === 'review' ? 7 * 86400000 : 1800000)),
+      evidence: JSON.stringify({repositoryId: found?.id, githubId, source: sourceUrl})});
+    await tx.insert(authorizationAudit).values({actorId: user.id, projectId, action: 'product-introduced',
+      detail: JSON.stringify({sourceUrl, visibility: 'unlisted'})});
+  });
+  redirect('/organizer/trial-packs?project=' + encodeURIComponent(projectId) + '&workflow=builder&new=1&notice=verify');
+}
+
 export async function startClaim(form: FormData) {
   const user = await requireUser();
   const projectId = z.string().min(1).max(200).parse(form.get('projectId'));
+  const [visible] = await db.select({id: projects.id}).from(projects)
+    .where(and(eq(projects.id, projectId), qualifiedCatalogCondition())).limit(1);
+  const [ownIntroduction] = await db.select({id: authorizationAudit.id}).from(authorizationAudit)
+    .where(and(eq(authorizationAudit.projectId, projectId), eq(authorizationAudit.actorId, user.id),
+      eq(authorizationAudit.action, 'product-introduced'))).limit(1);
+  if (!visible && !ownIntroduction) throw new Error('Choose an existing Product Passport.');
   const {project, repository} = await authority(projectId);
   const githubId = await linkedGitHubId().catch(() => undefined);
   const method = repository && githubId
@@ -113,7 +154,7 @@ export async function verifyClaim(form: FormData) {
     detail += ' default branch commit ' + sha;
   }
   await decide(claim, user.id, 'approved', detail, false);
-  redirect('/account?notice=verified');
+  redirect(claim.projectId.startsWith('organizer-ref-') ? '/organizer/trial-packs?project=' + encodeURIComponent(claim.projectId) + '&workflow=builder&notice=verified' : '/account?notice=verified');
 }
 
 export async function reviewClaim(form: FormData) {

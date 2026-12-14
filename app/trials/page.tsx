@@ -22,7 +22,7 @@ export default async function TrialsPage() {
       const bring=room.prerequisites?.length??0;
       return <li key={room.id}><Link className="tc-row" href={`/trials/rooms/${encodeURIComponent(room.id)}`}>
         <TrialMark name={room.product.name} logo={logos.get(room.product.id)}/>
-        <span className="tc-text"><strong>{room.product.name}</strong><span>{room.description}</span>
+        <span className="tc-text"><strong>{room.title ?? room.product.name}</strong><span>{room.description}</span>
           <small>{room.tasks.length} {room.tasks.length===1?'step':'steps'} · {room.application.network}{bring?` · ${bring} to have ready`:''}</small></span>
         <span className="tc-go">View trial <i aria-hidden="true">→</i></span>
       </Link></li>;})}</ul>

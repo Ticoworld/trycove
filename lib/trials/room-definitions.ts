@@ -2,10 +2,13 @@ import {z} from 'zod';
 
 export const PRODUCT_WORKSPACE_REQUEST_VERIFICATION =
   'Entered through an authorized product workspace. Independent confirmation has not been recorded.';
+export const PENDING_REQUEST_VERIFICATION =
+  'Entered by a product introducer while ownership verification is pending. Product team participation has not been confirmed.';
 export const ORGANIZER_REQUEST_VERIFICATION =
   'Entered by a Trycove organizer. Builder participation has not been confirmed.';
 export function requestOriginLabel(request:{kind:'builder-declared'|'externally-sourced';verification?:string}) {
   if(request.kind==='externally-sourced') return 'Publicly sourced request. Product team participation has not been confirmed.';
+  if(request.verification===PENDING_REQUEST_VERIFICATION) return 'Request entered while ownership verification was pending. Product team participation has not been confirmed.';
   if(request.verification===ORGANIZER_REQUEST_VERIFICATION) return 'Request entered by a Trycove organizer. Product team participation has not been confirmed.';
   return 'Request entered through the product workspace. Independent confirmation has not been recorded.';
 }
@@ -20,7 +23,7 @@ const https = z.string().url().max(2048).refine(value => {
 export const trialSlug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);
 const launch = z.object({name: text, url: https});
 const task = z.object({
-  id: trialSlug, title: text, instructions: text, observe: z.array(text).min(1).max(12),
+  id: trialSlug, title: text, instructions: text, expectedOutcome: text.optional(), observe: z.array(text).min(1).max(12),
   guide: z.array(text).max(12).optional(),
   launch: launch.optional(),
 });
@@ -48,6 +51,7 @@ const guideLimit = (definition: {preparedResource?: unknown; tasks: {guide?: unk
 export const DraftSchema = fields.extend({
   id: trialSlug,
   productId: text,
+  title: z.string().trim().min(1).max(80).optional(),
   description: text,
   prerequisites: z.array(text).max(20),
   request: z.discriminatedUnion('kind', [
@@ -60,6 +64,7 @@ export const DefinitionSchema = fields.extend({
   version: text,
   product: z.object({id: text, name: text}),
   problemMap: z.object({slug: text, opportunityId: text, sourceUrl: https}).optional(),
+  title: z.string().trim().min(1).max(80).optional(),
   description: text.optional(),
   prerequisites: z.array(text).max(20).optional(),
   request: z.object({

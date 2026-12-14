@@ -195,8 +195,8 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
     <h2>Next step</h2><p>{displayOpportunityText(opportunity.experiment)}</p>
     <p><Link className="source" href="/results">See shared results ↗</Link>{linkedTrial&&<> · <Link className="source" href={`/trials/rooms/${linkedTrial.id}`}>Open the trial ↗</Link></>}</p>
     {trials.map(trial=><div className="card" key={trial.id}><span className="tag">Independent trial · {trial.result}</span><p>{displayOpportunityText(trial.details)}</p></div>)}
-    {organizer&&<><h2>Automated checks</h2>
-    {receipts.length?receipts.map(receipt=><p key={receipt.id}><Link className="source" href={`/trials/${encodeURIComponent(receipt.id)}`}>Level {receipt.evidenceLevel} · {receipt.mode} · {receipt.result} →</Link></p>):<p className="muted">No automated check is attached.</p>}</>}
+    <><h2>Automated checks</h2>
+    {receipts.length?receipts.map(receipt=><p key={receipt.id}><Link className="source" href={`/trials/${encodeURIComponent(receipt.id)}`}>Level {receipt.evidenceLevel} · {receipt.mode} · {receipt.result} →</Link></p>):<p className="muted">No automated check is attached.</p>}</>
     <ConnectionHandoff opportunityId={id} authorized={organizer} candidates={capabilities.map(c=>({id:c.id,capability:c.capability,summary:c.summary,uncertainty:c.uncertainty,nextAction:c.nextAction,consumer:allProjects.find(p=>p.id===c.consumerProjectId)?.name??c.consumerProjectId,provider:allProjects.find(p=>p.id===c.providerProjectId)?.name??c.providerProjectId}))} events={history.filter(e=>(organizer||e.publicNote)&&e.handoffReportId&&connectionReports.some(r=>r.id===e.handoffReportId)).map(e=>({id:e.id,kind:e.kind,note:organizer||e.publicNote?e.note:'',sourceUrl:organizer||e.publicNote?e.sourceUrl:null,publicNote:e.publicNote,createdAt:e.createdAt.toISOString()}))} reports={connectionReports.filter(r=>r.kind==='connection').map(r=>({id:r.id,title:(JSON.parse(r.content) as {title?:string}).title??'Connection Brief',url:`/share/${r.shareToken}`,revoked:!!r.revokedAt}))}/>
     <h2>Updates</h2>
     <p>What has happened so far.</p>
@@ -210,7 +210,7 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
     </>}
    </div>
    {section==='evidence'&&<aside className="stack">
-    <div className="connection-source-list"><h2>Sources</h2>{sourceEvidence.length?sourceEvidence.map(item=>{const href=safeExternalUrl(item.sourceUrl);return <div className="card" key={item.id}><p>{displayOpportunityText(item.claim)}</p>{href&&<a className="source" href={href} target="_blank" rel="noreferrer">Open source ↗</a>}</div>}):<p>No source is attached.</p>}</div>
+    <div className="connection-source-list"><h2>Sources</h2>{sourceEvidence.length?sourceEvidence.map(item=>{const href=safeExternalUrl(item.sourceUrl);return <div className="card" key={item.id}><p>{displayOpportunityText(item.claim)}</p><small>{item.verification} · observed {item.observedAt.toISOString().slice(0,10)}</small>{href&&<a className="source" href={href} target="_blank" rel="noreferrer">Open source ↗</a>}</div>}):<p>{privileged?'No source is attached.':'Source details are available in the authorized workspace.'}</p>}</div>
     <div className="card"><p>Taken from public sources. Trycove has not confirmed that this works or that anyone agreed to it.</p><Link className="source" href={`/projects/${opportunity.projectA}`}>{consumer?.name} profile →</Link>{opportunity.projectB&&<><br/><Link className="source" href={`/projects/${opportunity.projectB}`}>{provider?.name} profile →</Link></>}</div>
    </aside>}
   </div>

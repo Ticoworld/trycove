@@ -27,7 +27,8 @@ export default async function TrialsPage() {
       {room.request&&<p className="trial-ticket-note">{requestOriginLabel(room.request)}</p>}
       {!room.request&&room.problemMap&&<p className="trial-ticket-note">Public source request. Product team participation has not been confirmed.</p>}
     </div></div>
-    <div className="trial-ticket-stub"><Link className="trial-organic" href={`/trials/rooms/${encodeURIComponent(room.id)}`}>View trial</Link></div>
+    <div className="trial-ticket-stub"><Link className="trial-organic" href={`/trials/rooms/${encodeURIComponent(room.id)}`}
+      aria-label={`View trial for ${room.application.name}`}>View trial</Link></div>
   </article>)}</div>:<div className="trial-catalog-empty"><h2>No trials are open right now.</h2>
     <p>Explore products while new testing opportunities are prepared.</p><Link className="trial-organic" href="/projects">Explore products</Link>
   </div>}

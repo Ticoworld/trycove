@@ -20,7 +20,7 @@ export function SiteNav({ variant = 'default' }: { variant?: 'default' | 'home' 
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (menu.current) menu.current.open = false; }, [path]);
   const navLinks = links.map(([href, label]) => (
-    <Link href={href} key={href} aria-current={path === href || path.startsWith(`${href}/`) ? 'page' : undefined}>
+    <Link href={href} key={href} onClick={() => { if (menu.current) menu.current.open = false; }} aria-current={path === href || path.startsWith(`${href}/`) ? 'page' : undefined}>
       {label}
     </Link>
   ));

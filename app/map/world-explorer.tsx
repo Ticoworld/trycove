@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import {useSearchParams} from 'next/navigation';
 
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {CSSProperties} from 'react';
@@ -28,12 +29,13 @@ function reasonLabel(reason:ClassificationEvidence){switch(reason.kind){case 'di
 export function MapExplorer({domains,products}:Props){
 
  const reducedMotion=useReducedMotion();
+ const locationSearch=useSearchParams()?.toString()??'';
  const panelRef=useRef<HTMLElement>(null);
  const [visibleResults,setVisibleResults]=useState(5);const [region,setRegion]=useState('');const [project,setProject]=useState('');const [query,setQuery]=useState('');const [browse,setBrowse]=useState(false);const [mobile,setMobile]=useState(false);const [fullMap,setFullMap]=useState(false);
 
  useEffect(()=>{const media=window.matchMedia('(max-width: 800px)');const sync=()=>setMobile(media.matches);sync();media.addEventListener('change',sync);return()=>media.removeEventListener('change',sync)},[]);
 
- useEffect(()=>{const sync=()=>{const p=new URLSearchParams(window.location.search);const slug=p.get('region')??'';setRegion(slug);setProject(p.get('project')??'');setFullMap(p.get('view')==='world');setQuery('');setBrowse(false)};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync)},[domains]);
+ useEffect(()=>{const sync=()=>{const p=new URLSearchParams(window.location.search);const slug=p.get('region')??'';setRegion(slug);setProject(p.get('project')??'');setFullMap(p.get('view')==='world');setQuery('');setBrowse(false)};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync)},[locationSearch]);
 
  useEffect(()=>{const panel=panelRef.current;if(!panel)return;panel.scrollTop=0;panel.querySelector<HTMLElement>(".map-results")?.scrollTo({top:0});panel.querySelector<HTMLElement>(".map-list")?.scrollTo({top:0})},[region,project,browse]);
 

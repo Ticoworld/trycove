@@ -2,6 +2,8 @@
 
 Trycove helps CKB products find collaborators, test real integrations and shipped apps, and record what happened: **Find → Connect or Try → Follow Through.** Imported descriptions and issue requests remain upstream claims; source analysis and synthetic trial results are not runtime compatibility, human participation or adoption.
 
+The [product audit](docs/product-audit-2026-12-16.md) records journey coverage, navigation fixes and remaining dependencies.
+
 ## Run
 
 Node 20.9+ and pnpm 11 are required. From this directory:

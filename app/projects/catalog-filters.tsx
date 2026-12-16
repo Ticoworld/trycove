@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect, useRef, useState, useTransition} from 'react';
-import {useRouter} from 'next/navigation';
+import {useRouter, useSearchParams} from 'next/navigation';
 import {Select} from 'radix-ui';
 
 type Option = {value: string; label: string};
@@ -41,19 +41,29 @@ export function CatalogFilters({productCategories, needCategories, productCatego
   const [filters, setFilters] = useState<Filters>({q: query, category: productCategory, needCategory});
   const latest = useRef(filters);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestedSearch = useRef<string | null>(null);
+  const locationSearch = useSearchParams()?.toString() ?? '';
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
     function restore() {
       if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      requestedSearch.current = null;
       const params = new URLSearchParams(window.location.search);
       const restored = {q: params.get('q') ?? '', category: params.get('category') ?? '', needCategory: params.get('needCategory') ?? ''};
       latest.current = restored;
       setFilters(restored);
     }
+    // Router updates can arrive after a user has already typed more text.
+    // Preserve the optimistic input for our own navigation.
+    if (requestedSearch.current === locationSearch) requestedSearch.current = null;
+    else restore();
     window.addEventListener('popstate', restore);
-    return () => {window.removeEventListener('popstate', restore); if (timer.current) clearTimeout(timer.current)};
-  }, []);
+    return () => window.removeEventListener('popstate', restore);
+  }, [locationSearch]);
+
+  useEffect(() => () => {if (timer.current) clearTimeout(timer.current)}, []);
 
   function navigate(next: Filters, method: 'push' | 'replace') {
     const params = new URLSearchParams(window.location.search);
@@ -64,6 +74,7 @@ export function CatalogFilters({productCategories, needCategories, productCatego
     const queryString = params.toString();
     const target = `/projects${queryString ? `?${queryString}` : ''}`;
     if (target === `${window.location.pathname}${window.location.search}`) return;
+    requestedSearch.current = queryString;
     startTransition(() => router[method](target, {scroll: false}));
   }
 

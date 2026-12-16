@@ -25,4 +25,6 @@ The production build completed. The test suite passed 173 checks and skipped two
 
 On 16 December 2026, the hosted branch preview completed GitHub OAuth and returned to the signed-in workspace. The preview uses the existing managed OAuth provider and an isolated application database. The production backup branch was created before migration `0028`. Production deploy `6b21f5a1f436bc570a47a147` includes the fix for a cookie refresh attempted during Server Component rendering.
 
-Production browser verification created and published a disposable product and trial, started a guest session, then unpublished the product. The original guest could still reload the private session. Public search and the trial URL no longer exposed fixture content. Positive repository verification with a linked repository remains unverified. Next can stream an unavailable screen with HTTP 200 and no-index metadata.
+Production browser verification created and published a disposable product and trial, started a guest session, then unpublished the product. The original guest could still reload the private session. Public search and the trial URL no longer exposed fixture content. Next can stream an unavailable screen with HTTP 200 and no-index metadata.
+
+The closure run verified the GitHub personal-repository path on the isolated hosted preview. A private draft linked to `Ticoworld/trycove` moved from Waiting for verification to Repository verified using the signed-in GitHub identity. The organization default-branch challenge remains unqualified in a hosted browser.

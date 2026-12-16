@@ -4,7 +4,7 @@
 
 The product contract is **Explore → Connect → Try → Results**. The original vision also names a missing-piece radar, DAO promise-to-proof review, optional AI assistance, multiplayer playgrounds and optional CKBoost campaigns. [TC-01](TC-01.md) and the [product contract](TRYCOVE_PRODUCT_CONTRACT.md) distinguish implemented behavior from longer-term ideas.
 
-The qualified production code is `24367ac`, documented in the [funding register](funding-dependency-register.md). The audit started from `5a2b44f`, whose changes from that code are documentation only. The production deployment, database, workflow configuration and existing funding slots were left unchanged. No paid infrastructure, schema migration or TC-06 implementation was introduced.
+The preceding qualified production code was `24367ac`, documented in the [funding register](funding-dependency-register.md). The audit started from `5a2b44f`, whose changes from that code were documentation only. The audit release left the database, workflow configuration and existing funding slots unchanged. No paid infrastructure, schema migration or TC-06 implementation was introduced.
 
 The live pass covered the main public routes, representative product and trial detail pages, navigation, and the signed-in product workspace. A 390 CSS-pixel viewport pass checked the main routes and a mobile menu. Browser measurements found no horizontal overflow on the sampled pages. Protected and token-based routes were reviewed in source and through existing tests and qualification records. This audit did not create production accounts, payments, sessions, reports or endorsements. A viewport check does not establish physical-device wallet support.
 
@@ -63,4 +63,10 @@ See the [engineering closure](TC-01-through-TC-05-closure.md) and [funding regis
 
 The full regression suite passed 189 tests in 47 files, including the existing isolated PostgreSQL checks. TypeScript and the Next.js production build passed. A local production build connected to the verification database confirmed Map, catalog and Results resets, Passport Overview, the discovery study link and the 390-pixel mobile menu. The navigation tests also cover newer catalog input during an in-flight search.
 
-This audit does not claim a production deployment of these fixes.
+## Production release
+
+The audit was fast-forwarded to `main` as `8ff88fe`. [Netlify production deploy](https://app.netlify.com/sites/trycove/deploys/6b2266671fd84ba95b593c7f) published successfully on 16 December 2026. The prior deploy `6b22582aa0533dd34715d750` is the rollback reference.
+
+Read-only production browser checks covered the Fiber catalog entry and reset, Map selection and reset, Passport Evidence and Overview, the capability study link, Results tabs and mobile menu closure. The same journeys were checked at 390 CSS pixels with no horizontal overflow on the sampled pages. No production sessions, payments or reports were submitted.
+
+The [Playground operations workflow](https://github.com/Ticoworld/trycove/actions/workflows/playground-operations.yml) returned no scheduled runs when checked after 10:17 UTC on 16 December. The three latest funding qualification runs were manual dispatches. Scheduled execution remains unverified. The dependency table above and the [funding register](funding-dependency-register.md) remain the consolidated handoff for external evidence and recovery.

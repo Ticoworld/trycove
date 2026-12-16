@@ -50,7 +50,8 @@ async function main() {
     const room=await readPublicTrialPack(pool.packId,tx);
     if(room?.pack.state!=='published'||room.pack.publishedVersion!==pool.packVersion) return;
     const cutoff=new Date(Date.now()-24*60*60*1000);
-    const [session]=await tx.select().from(guidedTrialSessions).where(and(eq(guidedTrialSessions.id,reservations[0].sessionId),gt(guidedTrialSessions.startedAt,cutoff)));
+    const [session]=await tx.select({completedAt:guidedTrialSessions.completedAt}).from(guidedTrialSessions)
+      .where(and(eq(guidedTrialSessions.id,reservations[0].sessionId),gt(guidedTrialSessions.startedAt,cutoff)));
     const allocation=reservations[0];
     if(!session||session.completedAt) throw new Error('The oldest reservation is no longer eligible. Review it in the funding panel.');
     const balance=await pudgeBalance(pool.address);

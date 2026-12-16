@@ -3,6 +3,7 @@
 import {lockProjectPermission,requireUser} from '../../../lib/authorization';
 import {db} from '../../../lib/db';
 import {redirect} from 'next/navigation';
+import {revalidatePath} from 'next/cache';
 import {z} from 'zod';
 import {hasOrganizerSession} from '../../../lib/organizer-auth';
 import {DraftSchema,trialSlug} from '../../../lib/trials/room-definitions';
@@ -12,7 +13,7 @@ import {authorizationAudit} from '../../../lib/schema';
 
 const page = '/organizer/trial-packs';
 
-export type DraftActionState = {kind:'idle'|'error'|'success';message:string;href?:string};
+export type DraftActionState = {kind:'idle'|'error';message:string};
 const draftMessages = new Set([
   'A trial already uses this link name. Change the link name and try again.',
   'This trial is no longer available. Return to trial management and reopen it.',
@@ -23,6 +24,8 @@ const draftMessages = new Set([
 ]);
 
 export async function saveDraft(_previous: DraftActionState, form: FormData): Promise<DraftActionState> {
+  let destination: string;
+  let productId: string;
   try {
     const raw = z.string().max(150_000).parse(form.get('definition'));
     let draft = DraftSchema.parse(JSON.parse(raw));
@@ -43,7 +46,8 @@ export async function saveDraft(_previous: DraftActionState, form: FormData): Pr
       await tx.insert(authorizationAudit).values({actorId:user.id,projectId:productId,action,detail:draft.id});
     } : undefined, {mode,requestContext:builderContext?'product-workspace':'organizer'});
     const project = builderContext || user ? '&project=' + encodeURIComponent(draft.productId) + (builderContext?'&workflow=builder':'') : '';
-    return {kind:'success',message:'Draft saved. Opening your review…',href:`${page}?room=${saved.id}${project}&notice=saved`};
+    productId = draft.productId;
+    destination = `${page}?room=${saved.id}${project}&notice=saved&draft=${saved.latestVersion}`;
   } catch (error) {
     if (error instanceof z.ZodError) {
       return {kind:'error',message:'Some trial details are missing or invalid. Check the required fields in each step, then try again.'};
@@ -52,6 +56,9 @@ export async function saveDraft(_previous: DraftActionState, form: FormData): Pr
       ? error.message
       : 'Trycove could not save this draft. Your entries are still here; check your connection and try again.'};
   }
+  revalidatePath(page);
+  revalidatePath('/builder/'+encodeURIComponent(productId));
+  redirect(destination);
 }
 
 export async function changeState(form: FormData) {
@@ -73,5 +80,9 @@ export async function changeState(form: FormData) {
       ? error.message : 'Reload and review the room before changing its state.';
     redirect(`${page}?room=${id}${scope}&error=${encodeURIComponent(message)}`);
   }
+  revalidatePath(page);
+  if(project) revalidatePath('/builder/'+encodeURIComponent(project));
+  revalidatePath('/trials');
+  revalidatePath('/trials/rooms/'+id);
   redirect(`${page}?room=${id}${scope}&notice=updated`);
 }

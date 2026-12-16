@@ -1,7 +1,6 @@
 'use client';
 
-import {useActionState, useEffect, useRef, useState} from 'react';
-import {useRouter} from 'next/navigation';
+import {useActionState, useRef, useState} from 'react';
 import type {z} from 'zod';
 import {DraftSchema} from '../../../lib/trials/room-definitions';
 import {saveDraft, type DraftActionState} from './actions';
@@ -40,14 +39,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
   const [declared, setDeclared] = useState(initial.request.kind === 'builder-declared' ? initial.request.text : '');
   const [sourceId, setSourceId] = useState(initial.request.kind === 'externally-sourced' ? initial.request.evidenceId : 0);
   const [sourced, setSourced] = useState(initial.request.kind === 'externally-sourced');
-  const [result, submit, pending] = useActionState(async (previous: DraftActionState, form: FormData) => {
-    try {
-      return await saveDraft(previous, form);
-    } catch {
-      return {kind:'error',message:'Trycove could not reach the server. Your entries are still here; check your connection and try again.'} as DraftActionState;
-    }
-  }, initialResult);
-  const router = useRouter();
+  const [result, submit, pending] = useActionState(saveDraft, initialResult);
   const formRef = useRef<HTMLFormElement>(null);
   const accessDetails = useRef<HTMLDetailsElement>(null);
   const sections = ['Set up the trial', 'Add testing steps', 'Review and publish'];
@@ -58,10 +50,6 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
     request: sourced ? {kind:'externally-sourced' as const,evidenceId:sourceId} : {kind:'builder-declared' as const,text:declared},
     tasks: draft.tasks.map(task => ({...task,expected:task.expected?.trim()||undefined,observe:nonempty(task.observe),guide:nonempty(task.guide ?? [])})),
   };
-
-  useEffect(() => {
-    if (result.kind === 'success' && result.href) router.push(result.href);
-  }, [result, router]);
 
   function next() {
     const section = formRef.current?.querySelector<HTMLElement>(`[data-step="${step}"]`);
@@ -344,7 +332,6 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
         {step===2&&<button key="save" type="submit" className="button" disabled={pending||importing}>{pending?'Saving draft…':'Save draft and review'}</button>}
       </div>
       {pending && <span role="status" aria-live="polite">Saving your trial draft…</span>}
-      {result.kind==='success' && <span role="status">{result.message}</span>}
     </div>
 
     {!editing && <details className="trial-import">

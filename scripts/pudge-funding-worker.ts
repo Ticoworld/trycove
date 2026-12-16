@@ -25,7 +25,14 @@ async function main() {
     if(!pool||pool.closedAt||source.toString()!==pool.address) throw new Error('The signer must match the open dedicated Pudge pool.');
     const reservations=await tx.select().from(pudgeAllocations).where(and(eq(pudgeAllocations.poolId,pool.id),eq(pudgeAllocations.state,'reserved'))).orderBy(asc(pudgeAllocations.reservedAt));
     const pending=reservations.find(allocation=>allocation.signedPayout);
-    if(!pending&&(Date.now()>=config.expiresAt.getTime()||!reservations.length)) return;
+    if(!pending&&Date.now()>=config.expiresAt.getTime()) {
+      console.log('Pudge pool signing window expired.');
+      return;
+    }
+    if(!pending&&!reservations.length) {
+      console.log('No Pudge payouts are reserved.');
+      return;
+    }
     await checkPudge();
     if(pending?.signedPayout) {
       const payment=Transaction.fromBytes(pending.signedPayout);
@@ -48,7 +55,10 @@ async function main() {
     }
 
     const room=await readPublicTrialPack(pool.packId,tx);
-    if(room?.pack.state!=='published'||room.pack.publishedVersion!==pool.packVersion) return;
+    if(room?.pack.state!=='published'||room.pack.publishedVersion!==pool.packVersion) {
+      console.log('Pudge pool trial version is no longer accepting automatic payouts.');
+      return;
+    }
     const cutoff=new Date(Date.now()-24*60*60*1000);
     const [session]=await tx.select({completedAt:guidedTrialSessions.completedAt}).from(guidedTrialSessions)
       .where(and(eq(guidedTrialSessions.id,reservations[0].sessionId),gt(guidedTrialSessions.startedAt,cutoff)));

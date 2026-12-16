@@ -1,14 +1,16 @@
 import type { Metadata } from 'next';
 
-export function publicPageMetadata(title: string, description: string): Metadata {
+export function publicPageMetadata(title: string, description: string, path?: string): Metadata {
   return {
     title,
     description,
+    ...(path && {alternates: {canonical: path}, twitter: {card: 'summary_large_image', title, description, images: ['/opengraph-image']}}),
     openGraph: {
       type: 'website',
       siteName: 'Trycove',
       title,
       description,
+      url: path,
       images: [{
         url: '/opengraph-image',
         width: 1200,

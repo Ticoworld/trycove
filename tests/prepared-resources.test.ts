@@ -22,6 +22,8 @@ describe('prepared trial resources',()=>{
    await client.exec(await readFile('migrations/0025_playground_application.sql','utf8'));
    await client.exec(await readFile('migrations/0026_trial_resource_claim_limits.sql','utf8'));
    await client.exec(await readFile('migrations/0027_shared_resource_launch_urls.sql','utf8'));
+   await client.exec(await readFile('migrations/0018_identity.sql','utf8'));
+   await client.exec(await readFile('migrations/0028_builder_registry.sql','utf8'));
    await client.exec("INSERT INTO projects(id,name,description,source_url,revision,observed_at) VALUES ('p','Product','','https://example.com','r',now())");
    const database=drizzle(client,{schema}) as unknown as typeof db;
    const throttleNow=new Date('2026-11-27T12:00:00.000Z'),throttleSecret='claim-throttle-secret-'.padEnd(40,'x');

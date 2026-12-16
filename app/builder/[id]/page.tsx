@@ -5,8 +5,13 @@ import {and,asc,desc,eq,inArray,isNull} from 'drizzle-orm';
 import {authenticatedUser,checkProjectPermission} from '../../../lib/authorization';
 import {db} from '../../../lib/db';
 import {declarations} from '../../../lib/declarations';
-import {followUps,handoffReports,historicalFeedback,preparedResources,projects,trialPacks} from '../../../lib/schema';
-import {readPackVersion} from '../../../lib/trials/trial-packs';
+import {followUps,handoffReports,historicalFeedback,ownershipClaims,preparedResources,projects} from '../../../lib/schema';
+import {ActionForm} from '../../account/action-form';
+import {claimAction} from '../../account/feedback';
+import {PendingButton} from '../../organizer/trial-packs/pending-button';
+import {ProductFields} from '../product-fields';
+import {updateProductAction} from '../registry-actions';
+import {listTrialDrafts} from '../../../lib/trials/trial-packs';
 import {ORGANIZER_REQUEST_VERIFICATION} from '../../../lib/trials/room-definitions';
 import {BuilderFeedbackReply,ProductNeedForm} from './builder-forms';
 import {PreparedResourcesPanel} from './prepared-resources-panel';
@@ -41,19 +46,20 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
   const [{id},user]=await Promise.all([params,authenticatedUser()]);
   if(!user)redirect('/account');
   try{await checkProjectPermission(db,user.id,id,'edit')}catch{notFound()}
-  const [[product],items,reports,historical]=await Promise.all([
-    db.select({name:projects.name}).from(projects).where(eq(projects.id,id)),
+  const [[product],items,reports,historical,roomVersions]=await Promise.all([
+    db.select().from(projects).where(eq(projects.id,id)),
     declarations(id),
     db.select({id:handoffReports.id,token:handoffReports.shareToken,createdAt:handoffReports.createdAt,content:handoffReports.content})
       .from(handoffReports).where(and(eq(handoffReports.projectId,id),eq(handoffReports.kind,'feedback'),isNull(handoffReports.revokedAt)))
       .orderBy(desc(handoffReports.createdAt)),
     db.select().from(historicalFeedback).where(eq(historicalFeedback.projectId,id)).orderBy(desc(historicalFeedback.importedAt)),
+    listTrialDrafts([id]),
   ]);
   if(!product)notFound();
-  const packs=await db.select().from(trialPacks);
-  const roomVersions=await Promise.all(packs.map(async pack=>({pack,definition:await readPackVersion(pack.id,pack.latestVersion),
-    published:pack.publishedVersion?await readPackVersion(pack.id,pack.publishedVersion):null})));
-  const productRooms=roomVersions.filter(room=>room.definition.product.id===id).sort((a,b)=>b.pack.latestVersion-a.pack.latestVersion);
+  const owner=await checkProjectPermission(db,user.id,id,'publish').then(()=>true,()=>false);
+  const [verified]=product.registryState&&product.repository?await db.select({id:ownershipClaims.id}).from(ownershipClaims)
+    .where(and(eq(ownershipClaims.projectId,id),eq(ownershipClaims.repository,product.repository),eq(ownershipClaims.status,'approved'))).limit(1):[];
+  const productRooms=roomVersions.sort((a,b)=>b.pack.latestVersion-a.pack.latestVersion);
   const resourceRooms=productRooms.filter(room=>!!room.definition.preparedResource||!!room.published?.preparedResource);
   const resourceRows=resourceRooms.length?await db.select().from(preparedResources).where(inArray(preparedResources.packId,resourceRooms.map(room=>room.pack.id))):[];
   const responses=reports.length?await db.select({id:followUps.id,reportId:followUps.handoffReportId,note:followUps.note,createdAt:followUps.createdAt})
@@ -72,9 +78,31 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
       <div className="builder-primary-actions">
         <Link className="button" href={trialManagement}>Create a trial</Link>
         <a className="button secondary" href="#builder-feedback">Go to feedback</a>
-        <Link className="builder-text-link" href={'/projects/'+encodeURIComponent(id)}>Open Product Passport</Link>
+        {(!product.registryState||product.registryState==='published')&&<Link className="builder-text-link" href={'/projects/'+encodeURIComponent(id)}>Open Product Passport</Link>}
       </div>
     </div>
+
+    {product.registryState&&<section className="card stack">
+      <h2>Product listing</h2>
+      <p>{product.moderationHidden?'Hidden by an organizer.':product.registryState==='draft'?'Private draft. Publish to appear in Explore and the Problem Map.':'Published in Explore and the Problem Map.'}</p>
+      {owner&&!product.moderationHidden&&<>
+        <ActionForm key={product.observedAt.toISOString()} action={updateProductAction} className="stack">
+          <input type="hidden" name="projectId" value={id}/>
+          <input type="hidden" name="operation" value={product.registryState==='published'?'save':'publish'}/>
+          <ProductFields product={product}/>
+          <PendingButton label={product.registryState==='published'?'Save listing changes':'Publish product'} pendingLabel="Saving…"/>
+        </ActionForm>
+        {product.registryState==='published'&&<ActionForm action={updateProductAction}>
+          <input type="hidden" name="projectId" value={id}/><input type="hidden" name="operation" value="unpublish"/>
+          <p>Unpublishing hides this listing and its trials from new visitors. Existing private sessions retain their links.</p>
+          <PendingButton label="Unpublish product" pendingLabel="Unpublishing…" secondary/>
+        </ActionForm>}
+        {verified?<p>Repository ownership verified.</p>:product.repository&&<ActionForm action={claimAction}>
+          <input type="hidden" name="projectId" value={id}/>
+          <PendingButton label="Verify repository ownership (optional)" pendingLabel="Checking repository…" secondary/>
+        </ActionForm>}
+      </>}
+    </section>}
 
     <section className="builder-section" aria-labelledby="builder-trials-heading">
       <div className="builder-section-heading"><div><h2 id="builder-trials-heading">Your trials</h2>

@@ -2,7 +2,7 @@ import {pgTable,text,timestamp,serial,integer,index,uniqueIndex,boolean,uuid,pri
 export const preparedResources=pgTable('prepared_resources',{id:text('id').primaryKey(),packId:text('pack_id').notNull(),packVersion:integer('pack_version').notNull(),label:text('label').notNull(),kind:text('kind').notNull(),launchUrl:text('launch_url').notNull(),enabled:boolean('enabled').notNull().default(true),providerReady:boolean('provider_ready').notNull().default(false),retired:boolean('retired').notNull().default(false),assignedSessionId:text('assigned_session_id'),expiresAt:timestamp('expires_at',{withTimezone:true})});
 export const trialResourceClaimLimits=pgTable('trial_resource_claim_limits',{bucketKey:text('bucket_key').primaryKey(),windowStartedAt:timestamp('window_started_at',{withTimezone:true}).notNull(),attempts:integer('attempts').notNull()},t=>[index('trial_resource_claim_limits_window_idx').on(t.windowStartedAt)]);
 export const playgroundHandoffs=pgTable('playground_handoffs',{digest:text('digest').primaryKey(),resourceId:text('resource_id').notNull(),sessionId:text('session_id').notNull(),applicationOrigin:text('application_origin').notNull(),applicationId:text('application_id').notNull().default('legacy'),expiresAt:timestamp('expires_at',{withTimezone:true}).notNull(),consumedAt:timestamp('consumed_at',{withTimezone:true})});
-export const projects=pgTable('projects',{id:text('id').primaryKey(),name:text('name').notNull(),description:text('description').notNull(),website:text('website'),repository:text('repository'),sourceUrl:text('source_url').notNull(),revision:text('revision').notNull(),observedAt:timestamp('observed_at',{withTimezone:true}).notNull()});
+export const projects=pgTable('projects',{id:text('id').primaryKey(),name:text('name').notNull(),description:text('description').notNull(),website:text('website'),repository:text('repository'),sourceUrl:text('source_url').notNull(),revision:text('revision').notNull(),observedAt:timestamp('observed_at',{withTimezone:true}).notNull(),registryState:text('registry_state',{enum:['draft','published']}),moderationHidden:boolean('moderation_hidden').notNull().default(false)});
 export const projectRepositories=pgTable('project_repositories',{id:text('id').primaryKey(),projectId:text('project_id').notNull().references(()=>projects.id),repository:text('repository').notNull(),role:text('role').notNull(),sourceUrl:text('source_url').notNull(),revision:text('revision').notNull(),verification:text('verification').notNull(),observedAt:timestamp('observed_at',{withTimezone:true}).notNull()});
 export const opportunities=pgTable('opportunities',{id:text('id').primaryKey(),projectA:text('project_a').notNull().references(()=>projects.id),projectB:text('project_b').references(()=>projects.id),kind:text('kind').notNull(),problem:text('problem').notNull(),reasoning:text('reasoning').notNull(),requirements:text('requirements').notNull(),experiment:text('experiment').notNull(),status:text('status').notNull()});
 export const connectionOperations=pgTable('connection_operations',{opportunityId:text('opportunity_id').primaryKey().references(()=>opportunities.id),nextAction:text('next_action').notNull().default(''),responsibleUserId:uuid('responsible_user_id').references(()=>appUsers.id),dueDate:date('due_date'),watchlist:boolean('watchlist').notNull().default(false),progress:text('progress').notNull().default('open'),publication:text('publication').notNull().default('private'),reviewedBy:uuid('reviewed_by').references(()=>appUsers.id),reviewedAt:timestamp('reviewed_at',{withTimezone:true}),publicTitle:text('public_title'),publicSummary:text('public_summary'),publicSourceUrl:text('public_source_url'),publicKind:text('public_kind')});
@@ -34,6 +34,7 @@ export const trialPacks = pgTable('trial_packs', {
   state: text('state', {enum: ['draft','published','paused','closed']}).notNull(),
   latestVersion: integer('latest_version').notNull(),
   publishedVersion: integer('published_version'),
+  moderationHidden: boolean('moderation_hidden').notNull().default(false),
 });
 export const trialPackVersions = pgTable('trial_pack_versions', {
   packId: text('pack_id').notNull().references(() => trialPacks.id),
@@ -72,6 +73,17 @@ export const authorizationAudit = pgTable('authorization_audit', {
   action: text('action').notNull(),
   detail: text('detail').notNull(),
   createdAt: timestamp('created_at', {withTimezone: true}).notNull().defaultNow(),
+});
+
+export const listingReports = pgTable('listing_reports', {
+  id: uuid('id').primaryKey(),
+  reporterId: uuid('reporter_id').notNull().references(() => appUsers.id),
+  projectId: text('project_id').notNull().references(() => projects.id),
+  trialId: text('trial_id').references(() => trialPacks.id),
+  reason: text('reason', {enum: ['spam','impersonation','unsafe-link','other']}).notNull(),
+  detail: text('detail').notNull(),
+  createdAt: timestamp('created_at', {withTimezone:true}).notNull().defaultNow(),
+  reviewedAt: timestamp('reviewed_at', {withTimezone:true}),
 });
 
 export const projectDeclarations = pgTable('project_declarations', {

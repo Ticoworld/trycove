@@ -1,8 +1,9 @@
 'use server';
 
 import {linkedGitHubId} from '../../lib/neon-auth';
+import {checkRecentActivity} from '../../lib/builder-registry';
 import {randomUUID} from 'node:crypto';
-import {and, eq, gt} from 'drizzle-orm';
+import {and, eq, gt, or} from 'drizzle-orm';
 import {redirect} from 'next/navigation';
 import {z} from 'zod';
 import {requireOrganizer, requireProjectPermission, requireUser} from '../../lib/authorization';
@@ -37,35 +38,53 @@ async function authority(projectId: string) {
   if (!repository || repository.fork || repository.private || repository.full_name.toLowerCase() !== name.toLowerCase()) {
     return {project, repository: null};
   }
-  const records = await db.select({id: projects.id, repository: projects.repository}).from(projects);
-  const aliases = records.filter(row => row.repository?.match(repoPath)?.[1]?.replace(/\.git$/i, '').toLowerCase() === name.toLowerCase());
+  const records = await db.select({repository: projects.repository, state: projects.registryState}).from(projects);
+  const aliases = records.filter(row => !row.state &&
+    row.repository?.match(repoPath)?.[1]?.replace(/\.git$/i, '').toLowerCase() === name.toLowerCase());
+  if (project.registryState) return {project, repository: aliases.length === 0 ? repository : null};
   return {project, repository: aliases.length === 1 ? repository : null};
 }
 
 export async function startClaim(form: FormData) {
   const user = await requireUser();
   const projectId = z.string().min(1).max(200).parse(form.get('projectId'));
+  const [listing] = await db.select({state: projects.registryState}).from(projects).where(eq(projects.id, projectId));
+  if (listing?.state) await requireProjectPermission(projectId, 'membership');
   const {project, repository} = await authority(projectId);
   const githubId = await linkedGitHubId().catch(() => undefined);
   const method = repository && githubId
     ? repository.owner.type === 'Organization' ? 'organization' : String(repository.owner.id) === githubId ? 'personal' : 'review'
     : 'review';
   const id = randomUUID();
-  await db.insert(ownershipClaims).values({
-    id, projectId, userId: user.id, repository: project.repository ?? project.sourceUrl, method,
-    status: 'pending', expiresAt: new Date(Date.now() + (method === 'review' ? 7 * 86400000 : 1800000)),
-    evidence: JSON.stringify({repositoryId: repository?.id, githubId, source: project.sourceUrl}),
+  await db.transaction(async tx => {
+    await checkRecentActivity(tx, user.id, 'ownership-requested', 10);
+    const [current] = await tx.select().from(projects).where(eq(projects.id, projectId)).for('update');
+    if (current.repository !== project.repository) throw new Error('Repository changed. Try again.');
+    if (current.registryState && (!current.repository || current.moderationHidden)) throw new Error('Repository verification is unavailable.');
+    const [active] = await tx.select({id: ownershipClaims.id}).from(ownershipClaims).where(and(
+      eq(ownershipClaims.projectId, projectId), eq(ownershipClaims.userId, user.id),
+      or(eq(ownershipClaims.status, 'approved'), and(eq(ownershipClaims.status, 'pending'), gt(ownershipClaims.expiresAt, new Date()))),
+    ));
+    if (active) throw new Error('An active request already exists. Check your account.');
+    await tx.insert(ownershipClaims).values({
+      id, projectId, userId: user.id, repository: project.repository ?? project.sourceUrl, method,
+      status: 'pending', expiresAt: new Date(Date.now() + (method === 'review' ? 7 * 86400000 : 1800000)),
+      evidence: JSON.stringify({repositoryId: repository?.id, githubId, source: project.sourceUrl}),
+    });
+    await tx.insert(authorizationAudit).values({actorId: user.id, projectId, action: 'ownership-requested', detail: id});
   });
   redirect('/account?claim=' + id + '&notice=claim');
 }
 
 async function decide(claim: typeof ownershipClaims.$inferSelect, actorId: string, status: 'approved' | 'rejected', detail: string, review: boolean) {
   await db.transaction(async tx => {
-    await tx.select({id: projects.id}).from(projects).where(eq(projects.id, claim.projectId)).for('update');
+    const [project] = await tx.select().from(projects).where(eq(projects.id, claim.projectId)).for('update');
     const owner = await tx.select().from(projectMemberships).where(and(
       eq(projectMemberships.projectId, claim.projectId), eq(projectMemberships.role, 'owner'),
     ));
-    if (status === 'approved' && owner.length > 0) {
+    if (status === 'approved' && project.registryState && (project.repository !== claim.repository ||
+      !owner.some(row => row.userId === claim.userId))) throw new Error('The listing or its owner changed.');
+    if (status === 'approved' && !project.registryState && owner.length > 0) {
       throw new Error('This project already has an owner. An organizer must resolve the existing claim first.');
     }
     const now = new Date();
@@ -74,7 +93,7 @@ async function decide(claim: typeof ownershipClaims.$inferSelect, actorId: strin
     }).where(and(eq(ownershipClaims.id, claim.id), eq(ownershipClaims.status, 'pending'),
       gt(ownershipClaims.expiresAt, now))).returning();
     if (!updated) throw new Error('Claim is no longer pending.');
-    if (status === 'approved') await tx.insert(projectMemberships).values({
+    if (status === 'approved' && !project.registryState) await tx.insert(projectMemberships).values({
       projectId: claim.projectId, userId: claim.userId, role: 'owner',
     }).onConflictDoUpdate({target: [projectMemberships.projectId, projectMemberships.userId], set: {role: 'owner'}});
     await tx.insert(authorizationAudit).values({
@@ -156,11 +175,11 @@ export async function revokeClaim(form: FormData) {
   await db.transaction(async tx => {
     const [claim] = await tx.select().from(ownershipClaims).where(eq(ownershipClaims.id, id));
     if (!claim) throw new Error('Claim is unavailable.');
-    await tx.select({id: projects.id}).from(projects).where(eq(projects.id, claim.projectId)).for('update');
+    const [project] = await tx.select().from(projects).where(eq(projects.id, claim.projectId)).for('update');
     const [updated] = await tx.update(ownershipClaims).set({status: 'revoked', reviewerId: actor.id, decidedAt: new Date()})
       .where(and(eq(ownershipClaims.id, id), eq(ownershipClaims.status, 'approved'))).returning();
     if (!updated) throw new Error('Claim is no longer approved.');
-    await tx.delete(projectMemberships).where(eq(projectMemberships.projectId, claim.projectId));
+    if (!project.registryState) await tx.delete(projectMemberships).where(eq(projectMemberships.projectId, claim.projectId));
     await tx.update(ownershipClaims).set({status: 'revoked', reviewerId: actor.id, decidedAt: new Date()})
       .where(and(eq(ownershipClaims.projectId, claim.projectId), eq(ownershipClaims.status, 'approved')));
     await tx.insert(authorizationAudit).values({

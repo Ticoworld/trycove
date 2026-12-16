@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
-import {readTrialPack} from '../../../../lib/trials/trial-packs';
+import {readPublicTrialPack} from '../../../../lib/trials/trial-packs';
+import {ReportListing} from '../../../components/report-listing';
 import {requestOriginLabel} from '../../../../lib/trials/room-definitions';
 import {GuidedTrialStart} from './start-client';
 import {trialLogos} from '../../trial-media';
@@ -13,13 +14,14 @@ import {publicPageMetadata} from '../../../metadata';
 export const dynamic='force-dynamic';
 
 export async function generateMetadata({params}:{params:Promise<{packId:string}>}){
-  const room=await readTrialPack((await params).packId);
-  if(!room||room.pack.state!=='published')return publicPageMetadata('Guided application trial','Review the details and requirements for a published guided application trial.');
-  return publicPageMetadata(`Try ${room.definition.product.name}`,room.definition.description||`Explore the published guided trial for ${room.definition.product.name} on Trycove.`);
+  const {packId}=await params;
+  const room=await readPublicTrialPack(packId);
+  if(!room||room.pack.state!=='published')return {title:'Guided application trial',robots:{index:false,follow:false}};
+  return publicPageMetadata(`${room.definition.application.name} guided trial`,room.definition.description||`Explore the guided trial for ${room.definition.product.name} on Trycove.`,`/trials/rooms/${encodeURIComponent(packId)}`);
 }
 
 export default async function GuidedTrialPage({params}:{params:Promise<{packId:string}>}) {
-  const room=await readTrialPack((await params).packId);
+  const room=await readPublicTrialPack((await params).packId);
   if(!room)notFound();
   const {pack,definition}=room;
   const logos=await trialLogos([definition.product.id]);
@@ -45,6 +47,7 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
       {pack.state!=='published'&&<p className="trial-enrollment-note" role="status">{pack.state==='paused'?'New tester sign-ups are paused.':'This trial is not accepting new testers right now.'}</p>}
       {!available&&<p className="trial-enrollment-note" role="status">A required product or source record is unavailable, so Trycove cannot start a session right now.</p>}
       <GuidedTrialStart packId={definition.id} enrollmentOpen={pack.state==='published'&&available}/>
+      {pack.state==='published'&&available&&<ReportListing projectId={definition.product.id} trialId={definition.id}/>}
     </div><aside className="invitation-path"><h2>Testing steps</h2><ol>{definition.tasks.map((task,index)=><li key={task.id}><span>{index+1}</span><strong>{task.title}</strong></li>)}</ol></aside></div>
   </div>;
 }

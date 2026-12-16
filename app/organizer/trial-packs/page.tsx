@@ -5,9 +5,9 @@ import {notFound,redirect} from 'next/navigation';
 import Link from 'next/link';
 import {db} from '../../../lib/db';
 import {asc,eq} from 'drizzle-orm';
-import {evidence,opportunities,projects,trialPacks} from '../../../lib/schema';
+import {evidence,opportunities,projects} from '../../../lib/schema';
 import {hasOrganizerSession} from '../../../lib/organizer-auth';
-import {readPackVersion} from '../../../lib/trials/trial-packs';
+import {listTrialDrafts} from '../../../lib/trials/trial-packs';
 import {DraftActionState,changeState} from './actions';
 import {TrialPackEditor,type Draft} from './editor';
 import {PendingButton} from './pending-button';
@@ -58,8 +58,8 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
     try{await checkProjectPermission(db,user.id,project,'publish');canPublish=true}catch{canPublish=false}
   }
 
-  const [allPacks,allProducts,sources]=await Promise.all([
-    db.select().from(trialPacks).orderBy(trialPacks.id),
+  const [visible,allProducts,sources]=await Promise.all([
+    listTrialDrafts(project?[project]:undefined),
     db.select({id:projects.id,name:projects.name,website:projects.website}).from(projects).orderBy(asc(projects.name)),
     db.select({id:evidence.id,productId:opportunities.projectA,claim:evidence.claim,url:evidence.sourceUrl,revision:evidence.revision,opportunityId:opportunities.id})
       .from(evidence).innerJoin(opportunities,eq(evidence.opportunityId,opportunities.id))
@@ -68,8 +68,6 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
   const scopedProduct=project?allProducts.find(item=>item.id===project):undefined;
   if(project&&!scopedProduct)notFound();
   const products=project?allProducts.filter(item=>item.id===project):organizer?allProducts:[];
-  const versions=await Promise.all(allPacks.map(async pack=>({pack,definition:await readPackVersion(pack.id,pack.latestVersion)})));
-  const visible=versions.filter(item=>!project||item.definition.product.id===project);
   const packs=visible.map(item=>item.pack);
   const selected= packs.find(item=>item.id===room);
   if(room&&!selected)notFound();

@@ -13,8 +13,8 @@ const safeUrl=(v:unknown)=>{const raw=str(v);try{const u=new URL(raw);return u.p
 export default async function SharedHandoffPage({params}:{params:Promise<{token:string}>}){
  const {token}=await params;const handoff=await readPublicHandoff(token);if(!handoff)notFound();const c=handoff.content;const feedback=handoff.kind==='feedback';
  const project=obj(c.project),request=obj(c.request),consumer=obj(c.consumer),provider=obj(c.provider),revisions=obj(c.sourceRevision);
- const tasks=Array.isArray(c.tasks)?c.tasks.map(x=>obj(x)).map(x=>({task:str(x.task),outcome:str(x.outcome),note:str(x.note)})):[];
- const blockers=Array.isArray(c.blockers)?c.blockers.map(x=>obj(x)).map(x=>({task:str(x.task),outcome:str(x.outcome),note:str(x.note)})):[];
+ const tasks=Array.isArray(c.tasks)?c.tasks.map(x=>obj(x)).map(x=>({task:str(x.task),outcome:str(x.outcome),note:str(x.note),expected:str(x.expected),failureEvidence:str(x.failureEvidence)})):[];
+ const blockers=Array.isArray(c.blockers)?c.blockers.map(x=>obj(x)).map(x=>({task:str(x.task),outcome:str(x.outcome),note:str(x.note),expected:str(x.expected),failureEvidence:str(x.failureEvidence)})):[];
  const evidence=Array.isArray(c.evidence)?c.evidence.map(x=>obj(x)).map(x=>({claim:str(x.claim),url:safeUrl(x.url),revision:str(x.revision),verification:str(x.verification)})):[];
  const unknowns=Array.isArray(c.unknowns)?c.unknowns.map(str):[];const limitations=Array.isArray(c.limitations)?c.limitations.map(str):[];
  const prerequisites=Array.isArray(c.prerequisites)?c.prerequisites.map(str).join(' · '):str(c.prerequisites);
@@ -25,7 +25,7 @@ export default async function SharedHandoffPage({params}:{params:Promise<{token:
   <header className="evidence-intro"><h1>{heading}</h1><p className="evidence-context">{feedback?'Tester-approved feedback':'Connection brief'}</p><svg className="report-stamp" viewBox="0 0 120 120" aria-hidden="true"><path d="M29 23h67v78H29z" fill="#fffaf0" stroke="#29263b" strokeWidth="3"/><path d="M16 13h67v78H16z" fill="#f8cb61" stroke="#29263b" strokeWidth="3"/><path d="M29 32h40M29 43h33M29 54h40" stroke="#29263b" strokeWidth="3" strokeLinecap="round"/><circle cx="75" cy="78" r="13" fill="#fb907d" stroke="#29263b" strokeWidth="3"/><path d="m70 78 4 4 7-9" fill="none" stroke="#29263b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg></header>
   {feedback?<>
    <p className="lead">Self-reported observations about {str(project.name)}.</p>
-   <section className="report-tasks"><h2>Recorded tasks</h2><ol>{tasks.map((task,i)=><li key={i}><strong>{task.task} · {task.outcome}</strong>{task.note&&<p>{task.note}</p>}</li>)}</ol></section>
+   <section className="report-tasks"><h2>Recorded tasks</h2>{str(obj(c.taskSet).version)&&<p>Trial version {str(obj(c.taskSet).version)}</p>}<ol>{tasks.map((task,i)=><li key={i}><strong>{task.task} · {task.outcome}</strong>{task.expected&&<p><strong>Expected</strong> {task.expected}</p>}{task.note&&<p><strong>Actual</strong> {task.note}</p>}{task.failureEvidence&&<p><strong>Failure evidence</strong> {task.failureEvidence}</p>}</li>)}</ol></section>
   </>:<>
    <p className="lead">A proposed connection based on documented sources.</p>
    <section><h2>People to connect</h2><p>Consumer: <strong>{str(consumer.name)}</strong>{consumerUrl&&<> · <a href={consumerUrl} rel="noreferrer">Visit website</a></>}</p><p>Potential provider: <strong>{str(provider.name)}</strong>{providerUrl&&<> · <a href={providerUrl} rel="noreferrer">Visit website</a></>}</p></section>

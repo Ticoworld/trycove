@@ -56,7 +56,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
   const payload = {...draft,
     prerequisites: nonempty(draft.prerequisites), safety: nonempty(draft.safety),
     request: sourced ? {kind:'externally-sourced' as const,evidenceId:sourceId} : {kind:'builder-declared' as const,text:declared},
-    tasks: draft.tasks.map(task => ({...task,observe:nonempty(task.observe),guide:nonempty(task.guide ?? [])})),
+    tasks: draft.tasks.map(task => ({...task,expected:task.expected?.trim()||undefined,observe:nonempty(task.observe),guide:nonempty(task.guide ?? [])})),
   };
 
   useEffect(() => {
@@ -230,6 +230,9 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
         <label>What should a tester do?
           <textarea required rows={3} maxLength={2000} value={task.instructions} placeholder="Write short, direct instructions. A read-only task is fine."
             onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,instructions:event.target.value}:item))}/>
+        </label>
+        <label>Expected result (optional)
+          <textarea rows={2} maxLength={2000} value={task.expected??''} placeholder="Describe what should happen when this step works." onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,expected:event.target.value}:item))}/>
         </label>
         <label>What would be useful for the tester to notice or report?
           <textarea required rows={2} maxLength={2000} value={task.observe.join('\n')} placeholder={'Use one point per line, such as:\nWas the information easy to find?\nWas anything confusing?'}

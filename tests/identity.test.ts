@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({getUser: vi.fn(), db: {current: null as unknown
 vi.mock('../lib/db', () => ({get db() {return mocks.db.current;}}));
 vi.mock('../lib/neon-auth', () => ({
   authConfigured: () => true,
-  serverAuth: () => ({getSession: mocks.getUser}),
+  readAuthSession: async () => {const {data,error}=await mocks.getUser();return error?null:data.user;},
 }));
 
 it('isolates project roles across authenticated accounts and rejects anonymous access', async () => {

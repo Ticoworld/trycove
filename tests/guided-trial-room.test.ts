@@ -16,6 +16,7 @@ async function migrate(instance: PGlite) {
   for (const file of migrationFiles) await instance.exec(await readFile(file, 'utf8'));
   await instance.exec(await readFile('migrations/0018_identity.sql','utf8'));
   await instance.exec(await readFile('migrations/0028_builder_registry.sql','utf8'));
+  await instance.exec(await readFile('migrations/0029_structured_trial_evidence.sql','utf8'));
 }
 
 async function addOwlPilotFixture(instance: PGlite) {

@@ -19,18 +19,23 @@ import {CopyLinkButton} from '../../trials/copy-link-button';
 
 export const dynamic='force-dynamic';
 
-type SummaryTask={task:string;outcome:string;note?:string};
-function reportTasks(content:string):SummaryTask[] {
+type SummaryTask={task:string;outcome:string;note?:string;expected?:string;failureEvidence?:string};
+function reportTasks(content:string):{tasks:SummaryTask[]; trial?:string} {
   try {
-    const parsed=JSON.parse(content) as {tasks?:unknown};
-    if(!Array.isArray(parsed.tasks))return [];
-    return parsed.tasks.flatMap(value=>{
+    const parsed=JSON.parse(content) as {tasks?:unknown;taskSet?:{id?:unknown;version?:unknown}};
+    if(!Array.isArray(parsed.tasks))return {tasks:[]};
+    const tasks=parsed.tasks.flatMap(value=>{
       if(!value||typeof value!=='object')return [];
       const item=value as Record<string,unknown>;
       if(typeof item.task!=='string'||typeof item.outcome!=='string')return [];
-      return [{task:item.task,outcome:item.outcome,...typeof item.note==='string'?{note:item.note}:{}}];
+      return [{task:item.task,outcome:item.outcome,
+        note:typeof item.note==='string'?item.note:undefined,
+        expected:typeof item.expected==='string'?item.expected:undefined,
+        failureEvidence:typeof item.failureEvidence==='string'?item.failureEvidence:undefined}];
     });
-  } catch {return []}
+    const {id,version}=parsed.taskSet??{};
+    return {tasks,trial:typeof id==='string'&&typeof version==='string'?id+' v'+version:undefined};
+  } catch {return {tasks:[]}}
 }
 function declarationLabel(kind:string) {
   return kind==='testing-need'?'Testing request':kind==='product-need'?'Product need':'Capability';
@@ -145,14 +150,17 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
       </div>
       {!reports.length&&!historical.length&&<div className="builder-empty"><h3>No shared feedback yet</h3><p>Publish a trial and invite testers. A tester can choose which notes to share after their session.</p></div>}
       {!!reports.length&&<div className="builder-feedback-list">{reports.map(report=>{
-        const tasks=reportTasks(report.content);
+        const {tasks,trial}=reportTasks(report.content);
         const reportResponses=responses.filter(response=>response.reportId===report.id);
         return <article className="builder-feedback-card" key={report.id}>
-          <div className="builder-feedback-header"><div><span className="feedback-source-tag">Tester-shared observation</span><h3>Trial report · {report.createdAt.toISOString().slice(0,10)}</h3></div>
+          <div className="builder-feedback-header"><div><span className="feedback-source-tag">Tester-shared observation</span><h3>Trial report · {report.createdAt.toISOString().slice(0,10)}</h3>{trial&&<p>{trial}</p>}</div>
             <Link className="builder-text-link" href={'/share/'+report.token}>Read full report ↗</Link>
           </div>
           {tasks.length?<ol className="builder-feedback-outcomes">{tasks.map((task,index)=><li key={index}>
-            <strong>{task.task}</strong><span>{task.outcome}</span>{task.note&&<p>{task.note}</p>}
+            <strong>{task.task}</strong><span>{task.outcome}</span>
+            {task.expected&&<p><strong>Expected</strong> {task.expected}</p>}
+            {task.note&&<p><strong>Actual</strong> {task.note}</p>}
+            {task.failureEvidence&&<p><strong>Failure evidence</strong> {task.failureEvidence}</p>}
           </li>)}</ol>:<p>The report details are not available. Open the full report to review the tester-approved copy.</p>}
           <p className="builder-feedback-evidence">These are self-reported observations. Tester identity and participation have not been independently verified.</p>
           {!!reportResponses.length&&<div className="builder-response-history"><h4>Replies saved in this workspace</h4><ol>{reportResponses.map(reply=><li key={reply.id}>

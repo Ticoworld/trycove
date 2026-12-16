@@ -21,6 +21,7 @@ export const trialSlug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);
 const launch = z.object({name: text, url: https});
 const task = z.object({
   id: trialSlug, title: text, instructions: text, observe: z.array(text).min(1).max(12),
+  expected: text.optional(),
   guide: z.array(text).max(12).optional(),
   launch: launch.optional(),
 });

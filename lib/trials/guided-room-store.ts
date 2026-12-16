@@ -31,7 +31,9 @@ export type SessionReceipt = {
     title: string;
     status: GuidedTrialStatus | 'not_recorded';
     latestNote: string | null;
-    history: Array<{status: GuidedTrialStatus; note: string; observedAt: string}>;
+    expected?: string;
+    failureEvidence?: string;
+    history: Array<{status: GuidedTrialStatus; note: string; failureEvidence?: string; observedAt: string}>;
   }>;
   limitations: string[];
   createdAt: string;
@@ -59,6 +61,7 @@ function makeReceipt(input: {
     const history = input.events.filter((event) => event.taskId === task.id).map((event) => ({
       status: event.status as GuidedTrialStatus,
       note: event.note,
+      ...(event.failureEvidence && {failureEvidence:event.failureEvidence}),
       observedAt: iso(event.observedAt),
     }));
     const latest = history.at(-1);
@@ -67,6 +70,8 @@ function makeReceipt(input: {
       title: task.title,
       status: latest?.status ?? 'not_recorded' as const,
       latestNote: latest?.note || null,
+      ...(task.expected && {expected:task.expected}),
+      ...(latest?.failureEvidence && {failureEvidence:latest.failureEvidence}),
       history,
     };
   });
@@ -160,7 +165,7 @@ export function createGuidedTrialStore(database: GuidedTrialDatabase = db) {
       });
     },
 
-    async recordStep(input: {sessionId: string; packId?: string; accessToken: string; taskId: string; status: GuidedTrialStatus; note: string}) {
+    async recordStep(input: {sessionId: string; packId?: string; accessToken: string; taskId: string; status: GuidedTrialStatus; note: string; failureEvidence?: string}) {
       const now = new Date();
       return database.transaction(async (tx) => {
         const session = await authorize(tx, input.sessionId, input.accessToken);
@@ -169,8 +174,12 @@ export function createGuidedTrialStore(database: GuidedTrialDatabase = db) {
         const definition = sha256(session.definitionSnapshot) === session.definitionSha256 ? parseDefinition(session.definitionSnapshot) : null;
         if (!definition || !definition.tasks.some((task) => task.id === input.taskId)) return {ok: false as const, reason: 'invalid-task' as const};
         const note = input.note.trim();
-        if (note.length > 1200) return {ok: false as const, reason: 'invalid-note' as const};
-        await tx.insert(guidedTrialStepEvents).values({sessionId: session.id, taskId: input.taskId, status: input.status, note, observedAt: now});
+        const failureEvidence = input.failureEvidence?.trim() ?? '';
+        if (note.length > 1200 || failureEvidence.length > 1200 ||
+          (failureEvidence && input.status !== 'failed' && input.status !== 'stuck')) {
+          return {ok: false as const, reason: 'invalid-note' as const};
+        }
+        await tx.insert(guidedTrialStepEvents).values({sessionId: session.id, taskId: input.taskId, status: input.status, note, failureEvidence, observedAt: now});
         const updatedSession = {...session, updatedAt: now};
         await tx.update(guidedTrialSessions).set({updatedAt: now}).where(eq(guidedTrialSessions.id, session.id));
         const events = await tx.select().from(guidedTrialStepEvents).where(eq(guidedTrialStepEvents.sessionId, session.id)).orderBy(asc(guidedTrialStepEvents.id));

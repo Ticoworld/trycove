@@ -65,8 +65,9 @@ export async function saveGuidedTrialStep(formData: FormData) {
   const parsedStatus = GuidedTrialStatusSchema.safeParse(field(formData, 'status'));
   const taskId = field(formData, 'taskId');
   const note = field(formData, 'note');
-  if (!parsedStatus.success || note.length > 1200) throw new Error('Choose an outcome and keep notes under 1,200 characters.');
-  const result = await guidedTrialStore.recordStep({sessionId, packId, accessToken: token, taskId, status: parsedStatus.data, note});
+  const failureEvidence = field(formData, 'failureEvidence');
+  if (!parsedStatus.success || note.length > 1200 || failureEvidence.length > 1200) throw new Error('Choose an outcome and keep each observation under 1,200 characters.');
+  const result = await guidedTrialStore.recordStep({sessionId, packId, accessToken: token, taskId, status: parsedStatus.data, note, failureEvidence});
   if (!result.ok) {
     if (result.reason === 'unavailable') notFound();
     throw new Error(result.reason === 'finished' ? 'This session is finished and read-only.' : 'The task or note is invalid.');

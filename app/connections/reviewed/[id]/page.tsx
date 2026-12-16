@@ -4,11 +4,18 @@ import {Fraunces,Geist} from 'next/font/google';
 import {publicConnectionCopies} from '../../../../lib/public-connections';
 import {validHttpsUrl} from '../../../../lib/handoffs';
 import {EvidenceDialog} from '../../../projects/[id]/evidence-dialog';
+import {publicPageMetadata} from '../../../metadata';
 import '../../../opportunities/connections.css';
 
 const display=Fraunces({subsets:['latin'],style:['normal','italic'],variable:'--connection-display',display:'swap'});
 const ui=Geist({subsets:['latin'],variable:'--connection-ui',display:'swap'});
 export const dynamic='force-dynamic';
+
+export async function generateMetadata({params}:{params:Promise<{id:string}>}){
+ const {id}=await params;
+ const copy=(await publicConnectionCopies()).find(row=>row.opportunity_id===id);
+ return copy?publicPageMetadata(copy.public_title,copy.public_summary):publicPageMetadata('CKB project connection','Review source-backed information about a documented project need or possible connection.');
+}
 
 export default async function Reviewed({params}:{params:Promise<{id:string}>}) {
  const {id}=await params;

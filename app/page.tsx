@@ -3,11 +3,17 @@ import {Fraunces, Geist} from 'next/font/google';
 import {listPublishedTrials} from '../lib/trials/trial-packs';
 import './home.css';
 import {HomeMotion} from './home-motion';
+import {BuilderArtwork as BuilderComic, FeedbackArtwork, TestingSequenceArtwork} from './home-comics';
 import {SiteHeader} from './components/site-header';
+import {publicPageMetadata} from './metadata';
 
 const display = Fraunces({subsets:['latin'], style:['normal','italic'], variable:'--home-display', display:'swap'});
 const interfaceFont = Geist({subsets:['latin'], variable:'--home-ui', display:'swap'});
 export const dynamic = 'force-dynamic';
+export const metadata = publicPageMetadata(
+  'Discover, connect and test CKB projects',
+  'Find useful apps, explore collaborations and try guided application tests across CKB.',
+);
 
 
 
@@ -21,7 +27,10 @@ function World(){return <div className="world"><svg viewBox="0 0 900 720" role="
 
 function CategoryIndex(){
  const entries=[['Payments','/map?region=payments-checkout'],['Trade & swap','/map?region=trading-markets'],['Fiber','/map?region=payments-checkout'],['Build apps','/map?region=developer-tools'],['Wallets','/map?region=accounts-identity'],['Chain data','/map?region=chain-data-indexing']];
- return <nav className="category-index home-inner" aria-label="Browse by purpose"><span className="category-heading">Browse by purpose</span><div className="category-links">{entries.map(([label,href],index)=><Link href={href} key={label} aria-label={label==='Fiber'?'Fiber in the Payments and Fiber group':label==='Payments'?'Payments in the Payments and Fiber group':undefined}><i className={`category-mark mark-${index}`} aria-hidden="true"/>{label}</Link>)}</div></nav>
+ return <nav className="category-index home-inner" aria-label="Browse by purpose">
+  <div className="category-intro"><span className="category-heading">Browse by purpose</span><small className="category-note">Payments and Fiber share one map area.</small></div>
+  <div className="category-links">{entries.map(([label,href],index)=><Link href={href} key={label} aria-label={label==='Fiber'?'Fiber in the Payments and Fiber group':label==='Payments'?'Payments in the Payments and Fiber group':undefined}><i className={`category-mark mark-${index}`} aria-hidden="true"/>{label}</Link>)}</div>
+ </nav>
 }
 
 function Comic(){return <div className="comic" role="img" aria-label="Conceptual illustration: a maker assembles a turquoise payment component. Another builder has a gap in a checkout and receives the component. The second builder tries it, then sends a note about friction back to the maker. This is an imagined example, not a recorded test.">
@@ -30,14 +39,37 @@ function Comic(){return <div className="comic" role="img" aria-label="Conceptual
  <svg className="comic-attempt" viewBox="0 0 350 360" aria-hidden="true"><path fill="#b7a8ef" stroke="#29263b" strokeWidth="4" d="M3 3h319q25 0 25 25v329H3z"/><path d="M35 39h259v155H35z" fill="#fff8e8" stroke="#29263b" strokeWidth="4"/><path d="M55 61h104v11H55zm0 23h78v9H55z" fill="#d9d2c6"/><path d="M166 91h104v54H166z" fill="#81d4e4" stroke="#29263b" strokeWidth="4"/><path d="M236 101h19v12h-19z" fill="#fb907d" stroke="#29263b" strokeWidth="3"/><path d="M117 173q7-32 18-38 9-4 13 5l3 16q6-21 17-17 6 3 2 16l-3 14q11-16 20-9 5 5-2 14l-25 29-37-3z" fill="#e9ae94" stroke="#29263b" strokeWidth="4"/><g className="comic-feedback"><g transform="rotate(5 245 260)"><path d="M154 210h169v118H154z" fill="#fff8e8" stroke="#29263b" strokeWidth="4"/><text x="170" y="242" className="comic-label note-label">Payment</text><text x="170" y="266" className="comic-label note-label">got stuck</text><circle cx="284" cy="278" r="15" fill="none" stroke="#e96d5a" strokeWidth="4"/><path d="M282 270v10m0 7v1" stroke="#e96d5a" strokeWidth="4"/></g></g><g className="comic-return"><path d="M28 283q42-15 92-3" fill="none" stroke="#29263b" strokeWidth="4" strokeDasharray="4 9"/><path d="M29 273l-10 11 14 9" fill="none" stroke="#29263b" strokeWidth="4"/></g></svg>
  </div>}
 
-function Invitation(){return <section className="invitation"><div className="invitation-inner home-inner"><div className="invitation-copy"><h2>Find where<br/>it fits.</h2><Link href="/opportunities">Explore connections</Link></div><svg viewBox="0 0 720 380" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g stroke="#29263b" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"><path className="invitation-path" d="M40 218C125 139 203 160 288 192" fill="none" strokeDasharray="4 14"/><path d="M73 118l151-37 67 48-151 40z" fill="#fff8e8"/><path d="M92 128l132-32 47 33-132 35z" fill="#81d4e4"/><path d="M206 109l27-7 17 12-27 7z" fill="#fb907d"/><path d="M344 44h319v267H344z" fill="#fff8e8"/><path d="M344 80h319M366 62h7m16 0h7m16 0h7" fill="none"/><path d="M374 106h119v14H374zm0 28h89v10h-89z" fill="#ded4c5" stroke="none"/><path d="M478 161h146v89H478z" fill="#f8f4e9" strokeDasharray="8 8"/><g className="invitation-piece"><path d="M377 217l62-17 36 25-61 17z" fill="#81d4e4"/><path d="M430 210l13-3 9 6-13 3z" fill="#fb907d"/></g><path d="M444 226h32" fill="none" strokeDasharray="4 9"/></g></svg></div></section>}
-
+function Invitation(){return <section className="invitation"><div className="invitation-inner home-inner"><div className="invitation-copy"><h2>Feedback that helps builders</h2><p>Trial notes stay private unless someone chooses to include them in a report. Builders can review shared feedback and record follow-up.</p><Link href="/results">View testing reports</Link></div><FeedbackArtwork/></div></section>}
 export default async function Home(){
  const rooms=await listPublishedTrials();
- return <div className={`home ${display.variable} ${interfaceFont.variable}`}><HomeMotion/><SiteHeader/><section className="home-hero home-inner"><div className="home-copy"><h1>It&apos;s built.<br/><em>Now what?</em></h1><div className="home-actions"><Link className="home-primary" href="/projects">Explore projects</Link><Link className="home-secondary" href="/trials">Find a trial</Link></div></div><World/></section>
- <CategoryIndex/>
- <section className="home-story" aria-label="A fictional illustrated story"><div className="home-inner story-inner"><h2>Built by one. Needed by another.</h2><Comic/></div></section>
- <section className="home-discover"><div className="home-inner"><div className="discover-title"><h2>Try something</h2><Link href="/trials">All trials</Link></div>{rooms.length?<div className="room-list">{rooms.slice(0,3).map(room=><div className="ticket-wrap" key={room.id}><Link className="ticket" href={`/trials/rooms/${encodeURIComponent(room.id)}`}><div className="ticket-body"><span>Published trial room</span><h3>{room.product.name}</h3><p>{room.description}</p><small>{room.application.network} · {room.tasks.length} {room.tasks.length===1?'task':'tasks'}</small></div><div className="ticket-stub">Explore trial</div></Link></div>)}</div>:<div className="home-empty"><p>No trial rooms are currently open.</p><Link href="/projects">Browse projects</Link></div>}</div></section>
- <Invitation/>
- <footer className="home-footer"><div className="home-footer-inner home-inner"><Link className="home-brand" href="/">trycove<span>●</span></Link><nav aria-label="Footer"><Link href="/projects">Projects</Link><Link href="/opportunities">Connections</Link><Link href="/trials">Trials</Link><Link href="/about">About</Link></nav></div></footer></div>
+ return <div className={"home " + display.variable + " " + interfaceFont.variable}><HomeMotion/><SiteHeader/>
+  <section className="home-hero home-inner">
+   <div className="home-copy">
+    <h1>Discover,<br/>connect and test<br/><em>CKB projects</em></h1>
+    <p className="home-lead">Find useful apps, explore collaborations and try guided application tests across CKB.</p>
+    <div className="home-actions"><Link className="home-primary" href="/projects">Explore projects</Link><Link className="home-secondary" href="/trials">Test an app</Link></div>
+    <nav className="home-quick-links" aria-label="More ways to explore"><Link href="/opportunities">Find collaborators</Link><Link href="/account">Get your app tested</Link></nav>
+   </div>
+   <World/>
+  </section>
+  <CategoryIndex/>
+  <section className="home-story" aria-label="Illustrative example of two projects that could work together">
+   <div className="home-inner story-inner"><h2>Find projects to work with</h2><Comic/><p className="story-disclaimer">Illustrative example. No integration or test is shown.</p><Link className="story-link section-action" href="/opportunities">Explore connections</Link></div>
+  </section>
+  <section className="home-discover">
+   <div className="home-inner discover-inner">
+    <h2>How testing works</h2>
+    <ol className="trial-steps">
+     <li><span className="step-art"><TestingSequenceArtwork step={1}/></span><span className="step-number">1</span><div><strong>Choose an app</strong><p>Check its network and requirements.</p></div></li>
+     <li><span className="step-art"><TestingSequenceArtwork step={2}/></span><span className="step-number">2</span><div><strong>Follow the tasks</strong><p>Use the app as you go.</p></div></li>
+     <li><span className="step-art"><TestingSequenceArtwork step={3}/></span><span className="step-number">3</span><div><strong>Record what happened</strong><p>Choose any feedback you want to share.</p></div></li>
+    </ol>
+    <div className="discover-title"><h3>Apps you can test</h3><Link className="section-action" href="/trials">View all trials</Link></div>
+    {rooms.length?<div className="room-list">{rooms.slice(0,3).map(room=><div className="ticket-wrap" key={room.id}><Link className="ticket" href={"/trials/rooms/" + encodeURIComponent(room.id)}><div className="ticket-body"><h4>{room.product.name}</h4><p>{room.description}</p><small>{room.application.network} · {room.tasks.length} {room.tasks.length===1?'task':'tasks'}</small><span className="ticket-action">View trial</span></div></Link></div>)}</div>:<div className="home-empty"><p>No trials are open right now.</p><Link className="section-action" href="/projects">Browse projects</Link></div>}
+   </div>
+  </section>
+  <section className="builder-invitation"><div className="home-inner builder-inner"><BuilderComic/><div className="builder-copy"><h2>Get your app tested</h2><p>Prepare guided tasks and share a trial. People choose whether to take part and what feedback to send.</p><Link href="/account">Create a trial</Link></div></div></section>
+  <Invitation/>
+  <footer className="home-footer"><div className="home-footer-inner home-inner"><Link className="home-brand" href="/">trycove<span>●</span></Link><nav aria-label="Footer"><Link href="/projects">Projects</Link><Link href="/opportunities">Connections</Link><Link href="/trials">Guided trials</Link><Link href="/about">About</Link></nav></div></footer>
+ </div>
 }

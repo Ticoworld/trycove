@@ -5,7 +5,7 @@ import {db} from '../db';
 import {guidedTrialReceipts, guidedTrialSessions, guidedTrialStepEvents} from '../schema';
 import type {GuidedTrialDefinition, GuidedTrialStatus} from './room-definitions';
 import {DefinitionSchema} from './room-definitions';
-import {readTrialPack} from './trial-packs';
+import {readPublicTrialPack} from './trial-packs';
 import {GUIDED_TRIAL_ACCESS_MAX_AGE_SECONDS} from './room-auth';
 
 export const GuidedTrialStatusSchema = z.enum(['completed', 'failed', 'stuck', 'skipped']);
@@ -131,7 +131,7 @@ export function createGuidedTrialStore(database: GuidedTrialDatabase = db) {
   return {
     async createSession(packId: string, selfReported: boolean) {
       return database.transaction(async tx => {
-        const room = await readTrialPack(packId, tx, true);
+        const room = await readPublicTrialPack(packId, tx, true);
         const definition = room?.pack.state === 'published' ? room.definition : null;
         if (!definition || selfReported !== true) throw new Error('A valid guided trial and self-report acknowledgement are required.');
         const sessionId = randomBytes(18).toString('base64url');

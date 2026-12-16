@@ -7,6 +7,8 @@ import {z} from 'zod';
 import {hasOrganizerSession} from '../../../lib/organizer-auth';
 import {DraftSchema,trialSlug} from '../../../lib/trials/room-definitions';
 import {saveTrialDraft, setTrialPackState} from '../../../lib/trials/trial-packs';
+import {checkRecentActivity} from '../../../lib/builder-registry';
+import {authorizationAudit} from '../../../lib/schema';
 
 const page = '/organizer/trial-packs';
 
@@ -17,6 +19,7 @@ const draftMessages = new Set([
   'This trial is closed and can no longer be edited.',
   'Choose evidence from a testing request for this product.',
   'A trial keeps its original product.',
+  'Daily limit reached. Try again tomorrow.',
 ]);
 
 export async function saveDraft(_previous: DraftActionState, form: FormData): Promise<DraftActionState> {
@@ -34,7 +37,10 @@ export async function saveDraft(_previous: DraftActionState, form: FormData): Pr
       draft = {...draft, request:{kind:'builder-declared',text:draft.request.text}};
     }
     const saved = await saveTrialDraft(draft, db, user ? async (tx, productId) => {
+      const action = mode === 'create' ? 'trial-draft-created' : 'trial-draft-edited';
+      await checkRecentActivity(tx, user.id, action, mode === 'create' ? 10 : 60);
       await lockProjectPermission(tx,user.id,productId,'edit');
+      await tx.insert(authorizationAudit).values({actorId:user.id,projectId:productId,action,detail:draft.id});
     } : undefined, {mode,requestContext:builderContext?'product-workspace':'organizer'});
     const project = builderContext || user ? '&project=' + encodeURIComponent(draft.productId) + (builderContext?'&workflow=builder':'') : '';
     return {kind:'success',message:'Draft saved. Opening your review…',href:`${page}?room=${saved.id}${project}&notice=saved`};
@@ -61,8 +67,11 @@ export async function changeState(form: FormData) {
       if (productId !== project) throw new Error('Project permission is required.');
       await lockProjectPermission(tx,user.id,productId,'publish');
     } : undefined);
-  } catch {
-    redirect(`${page}?room=${id}${scope}&error=Reload%20and%20review%20the%20room%20before%20changing%20its%20state.`);
+  } catch (error) {
+    const allowed = ['Publish the product listing before publishing its trials.', 'This trial has been hidden by an organizer.', 'This product has been hidden by an organizer.'];
+    const message = error instanceof Error && allowed.includes(error.message)
+      ? error.message : 'Reload and review the room before changing its state.';
+    redirect(`${page}?room=${id}${scope}&error=${encodeURIComponent(message)}`);
   }
   redirect(`${page}?room=${id}${scope}&notice=updated`);
 }

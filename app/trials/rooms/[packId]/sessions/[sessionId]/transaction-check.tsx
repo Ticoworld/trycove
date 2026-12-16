@@ -12,5 +12,8 @@ export function TransactionCheck({packId,sessionId}:{packId:string;sessionId:str
       <button disabled={pending}>{pending?'Checking…':'Check transaction'}</button>
     </form>
     {result&&<p role="status">{result.message}{result.hash&&<> <a href={'https://pudge.explorer.nervos.org/transaction/'+result.hash} target="_blank" rel="noreferrer">View on Pudge Explorer</a></>}</p>}
+    {result?.hash&&<p>{result.expectedAction==='matched'?'Expected action verified. The transaction contains the configured ordinary CKB output.'
+      :result.expectedAction==='mismatch'?'Expected action mismatch. The configured recipient and amount were absent.'
+      :'Expected action was not evaluated. A confirmed transaction and a configured output rule are required.'}</p>}
   </details>;
 }

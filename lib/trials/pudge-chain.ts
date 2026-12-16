@@ -55,15 +55,20 @@ export async function pudgeBalance(address:string) {
   return objects.reduce((total, cell) => total + (cell.output.type===null && cell.output_data==='0x' ? cell.output.capacity : 0n), 0n);
 }
 
-export async function inspectPudgeTransaction(hash:string) {
+export async function inspectPudgeTransaction(hash:string, expected?:{address:string;shannons:string}) {
   await checkPudge();
   const value = await rpc('get_transaction',[txHash.parse(hash)]);
   if (value === null) return {status:'unknown',confirmations:0};
-  const {tx_status:receipt} = transaction.parse(value);
+  const {tx_status:receipt,transaction:tx} = transaction.parse(value);
   if (receipt.status!=='committed' || receipt.block_number==null) return {status:receipt.status,confirmations:0};
   const tip=quantity.parse(await rpc('get_tip_block_number',[]));
   if (tip<receipt.block_number) throw new Error('Pudge confirmation is unavailable.');
-  return {status:receipt.status,confirmations:Number(tip-receipt.block_number+1n)};
+  const destination=expected?await lock(expected.address):null;
+  const expectedAction=expected&&destination&&tx
+    ? tx.outputs.some((cell,index)=>cell.type===null && tx.outputs_data[index]==='0x' &&
+      cell.capacity===BigInt(expected.shannons) && sameLock(cell.lock,destination)) ? 'matched' : 'mismatch'
+    : 'unchecked';
+  return {status:receipt.status,confirmations:Number(tip-receipt.block_number+1n),expectedAction};
 }
 
 export async function verifyPudgeTransfer(input:{hash:string; index:number; from:string; to:string; after:Date; amount?:bigint}) {

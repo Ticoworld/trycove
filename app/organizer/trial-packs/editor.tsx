@@ -300,7 +300,15 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
             <option value="available">Available</option><option value="intermittent">Intermittent</option><option value="unavailable">Unavailable</option>
           </select></label>
           <label><input type="checkbox" checked={draft.readiness.pudge}
-            onChange={event=>update('readiness',{...draft.readiness!,pudge:event.target.checked})}/> Uses Pudge testnet</label>
+            onChange={event=>update('readiness',{...draft.readiness!,pudge:event.target.checked,expectedTransfer:undefined})}/> Uses Pudge testnet</label>
+          {draft.readiness.pudge&&<label><input type="checkbox" checked={!!draft.readiness.expectedTransfer}
+            onChange={event=>update('readiness',{...draft.readiness!,expectedTransfer:event.target.checked?{address:'',shannons:''}:undefined})}/> Verify an expected CKB output</label>}
+          {draft.readiness.expectedTransfer&&<>
+            <label>Expected Pudge recipient <input required value={draft.readiness.expectedTransfer.address}
+              onChange={event=>update('readiness',{...draft.readiness!,expectedTransfer:{...draft.readiness!.expectedTransfer!,address:event.target.value.trim()}})}/></label>
+            <label>Expected amount (shannons) <input required inputMode="numeric" value={draft.readiness.expectedTransfer.shannons}
+              onChange={event=>update('readiness',{...draft.readiness!,expectedTransfer:{...draft.readiness!.expectedTransfer!,shannons:event.target.value.trim()}})}/></label>
+          </>}
         </fieldset>}
       </details>
 

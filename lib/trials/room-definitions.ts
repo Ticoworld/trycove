@@ -33,6 +33,10 @@ const fields = z.object({
     walletName: z.string().trim().min(1).max(100).optional(),
     availability: z.enum(['available','intermittent','unavailable']),
     pudge: z.boolean(),
+    expectedTransfer: z.object({
+      address:z.string().regex(/^ckt1[0-9a-z]{20,250}$/),
+      shannons:z.string().regex(/^[1-9][0-9]{0,18}$/),
+    }).optional(),
   }).optional(),
   preparedResource: z.object({
     description: text,

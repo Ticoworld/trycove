@@ -5,7 +5,7 @@ import {inspectPudgeTransaction,txHash} from '../../../../../../lib/trials/pudge
 import {guidedTrialStore} from '../../../../../../lib/trials/guided-room-store';
 import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../../../lib/trials/room-auth';
 
-type Result = {message:string; hash?:string};
+type Result = {message:string; hash?:string; expectedAction?:string};
 
 export async function checkSessionTransaction(packId:string,sessionId:string,_:Result|null,form:FormData):Promise<Result> {
   const parsed=txHash.safeParse(form.get('hash'));
@@ -14,8 +14,10 @@ export async function checkSessionTransaction(packId:string,sessionId:string,_:R
   const session=token ? await guidedTrialStore.loadSession(sessionId,token) : null;
   if (!session || session.session.packId!==packId || !session.definition.readiness?.pudge) return {message:'Pudge verification is unavailable for this session.'};
   try {
-    const {status,confirmations}=await inspectPudgeTransaction(parsed.data);
-    return {hash:parsed.data,message:status==='committed'
+    const result=await inspectPudgeTransaction(parsed.data,session.definition.readiness.expectedTransfer);
+    const {status,confirmations}=result;
+    const expectedAction='expectedAction' in result?result.expectedAction:undefined;
+    return {hash:parsed.data,expectedAction,message:status==='committed'
       ? `Committed on Pudge with ${confirmations} confirmations.`
       : status==='unknown'?'No matching transaction returned by the Pudge node.'
       : `The Pudge node reports ${status}.`};

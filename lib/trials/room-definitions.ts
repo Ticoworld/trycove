@@ -84,3 +84,7 @@ export const DefinitionSchema = fields.extend({
 }).superRefine(guideLimit);
 export type GuidedTrialDefinition = z.infer<typeof DefinitionSchema>;
 export type GuidedTrialStatus = 'completed' | 'failed' | 'stuck' | 'skipped';
+
+export function isPudgeTrial(definition: GuidedTrialDefinition) {
+  return definition.readiness?.pudge ?? /^(?:CKB\s+)?Pudge(?:\s+testnet)?$/i.test(definition.application.network.trim());
+}

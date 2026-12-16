@@ -1,0 +1,67 @@
+import {randomUUID} from 'node:crypto';
+import {readdir, readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {drizzle} from 'drizzle-orm/pglite';
+import {expect,it,vi} from 'vitest';
+import * as schema from '../lib/schema';
+import {createGuidedTrialStore} from '../lib/trials/guided-room-store';
+import {saveTrialDraft,setTrialPackState} from '../lib/trials/trial-packs';
+import {createPudgePool,managePudgePool,reservePudge} from '../lib/trials/pudge-funding';
+import type {db} from '../lib/db';
+
+const fixture=vi.hoisted(()=>({database:null as unknown,balance:vi.fn(),verify:vi.fn()}));
+vi.mock('../lib/db',()=>({get db(){return fixture.database;}}));
+vi.mock('../lib/trials/pudge-chain',()=>({
+  pudgeAddress:async (address:string)=>address, pudgeBalance:fixture.balance,
+  verifyPudgeTransfer:fixture.verify,SHANNONS:100_000_000n,
+}));
+
+it('authorizes and caps allocations, reconciles proofs, and closes before recovery',async()=>{
+  const pg=new PGlite();
+  try {
+    for (const name of (await readdir('migrations')).filter(name=>name.endsWith('.sql')).sort()) {
+      await pg.exec(await readFile('migrations/'+name,'utf8'));
+    }
+    const database=drizzle(pg,{schema}) as unknown as typeof db;
+    fixture.database=database;
+    const [owner,tester,second,third]=Array.from({length:4},()=>randomUUID());
+    const projectId='funding-fixture',packId='funding-trial';
+    await database.insert(schema.appUsers).values([owner,tester,second,third].map(id=>({id})));
+    await database.insert(schema.projects).values({id:projectId,name:'Funding fixture',description:'Fixture',sourceUrl:'',
+      revision:'fixture',observedAt:new Date(),registryState:'published'});
+    await database.insert(schema.projectMemberships).values({projectId,userId:owner,role:'owner'});
+    await saveTrialDraft({id:packId,productId:projectId,description:'Fixture trial',
+      application:{name:'Fixture',url:'https://example.org',network:'Pudge',version:'fixture'},
+      request:{kind:'builder-declared',text:'Fixture test'},tasks:[{id:'one',title:'Check',instructions:'Check',observe:['Observe']}],
+      safety:['Fixture only'],prerequisites:[]},database);
+    await setTrialPackState(packId,1,'published',database);
+    const config={projectId,packId,version:1,address:'pool',recoveryAddress:'recovery',budgetCkb:122,allocationCkb:61};
+    await expect(createPudgePool({...config,userId:tester})).rejects.toThrow('permission');
+    await createPudgePool({...config,userId:owner});
+    const [pool]=await database.select().from(schema.pudgePools);
+    const store=createGuidedTrialStore(database);
+    const a=await store.createSession(packId,true),b=await store.createSession(packId,true),c=await store.createSession(packId,true);
+    fixture.balance.mockResolvedValue(122n*100_000_000n);
+    const first={sessionId:a.sessionId,token:a.accessToken,userId:tester,address:'tester-one'};
+    await expect(reservePudge({...first,token:'invalid'})).rejects.toThrow('active session');
+    await Promise.all([reservePudge(first),reservePudge(first)]);
+    await reservePudge({sessionId:b.sessionId,token:b.accessToken,userId:second,address:'tester-two'});
+    await expect(reservePudge({sessionId:c.sessionId,token:c.accessToken,userId:third,address:'tester-three'})).rejects.toThrow('cap');
+    const manage={projectId,userId:owner,poolId:pool.id,sessionId:a.sessionId,hash:'payout',index:0};
+    await expect(managePudgePool({...manage,operation:'close'})).rejects.toThrow('pending');
+    fixture.verify.mockRejectedValueOnce(new Error('invalid proof'));
+    await expect(managePudgePool({...manage,operation:'pay'})).rejects.toThrow('invalid proof');
+    fixture.verify.mockResolvedValue(undefined);
+    await managePudgePool({...manage,operation:'pay'});
+    await managePudgePool({...manage,sessionId:b.sessionId,operation:'cancel'});
+    await managePudgePool({...manage,operation:'close'});
+    fixture.balance.mockResolvedValue(1n);
+    await expect(managePudgePool({...manage,hash:'sweep',operation:'recover'})).rejects.toThrow('remain');
+    fixture.balance.mockResolvedValue(0n);
+    await managePudgePool({...manage,hash:'sweep',operation:'recover'});
+    expect((await database.select().from(schema.pudgePools))[0].recoveryTx).toBe('sweep');
+    expect((await database.select().from(schema.pudgeAllocations)).map(row=>row.state).sort()).toEqual(['cancelled','paid']);
+  } finally {
+    await pg.close();
+  }
+},30000);

@@ -21,7 +21,7 @@ export async function PudgeRequest({packId,sessionId,version,userId,finished}:{
       : finished||pool.closedAt?<p>Funding requests are closed for this session.</p>
       : !userId?<p><Link href="/account" target="_blank">Sign in in a new tab</Link> and reload this session to request funds.</p>
       : <ActionForm className="stack" action={requestPudge.bind(null,packId,sessionId)}>
-        <p>Request {pool.allocationCkb} testnet CKB. Use a receiving address from your wallet on Pudge.</p>
+        <p>Request {pool.allocationCkb} testnet CKB using your Pudge wallet address. The application may require additional testnet CKB for fees or cell capacity.</p>
         <label>Pudge receiving address <input name="address" placeholder="ckt1…" required maxLength={254}/></label>
         <button>Request testnet CKB</button>
       </ActionForm>}

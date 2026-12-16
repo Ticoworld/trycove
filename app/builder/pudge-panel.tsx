@@ -13,7 +13,8 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
   const eligible=rooms.filter(room=>room.version&&!pools.some(pool=>pool.packId===room.id&&pool.packVersion===room.version));
   return <section className="card stack">
     <h2>Pudge funding</h2>
-    <p>Use a dedicated Pudge wallet address for this trial version. Enter transaction hashes for wallet-approved payouts and recovery transfers. Automatic payouts appear here after reconciliation.</p>
+    <p>Create a pool for a published trial version using a dedicated Pudge wallet. Testers can reserve funds as soon as the pool has enough indexed CKB.</p>
+    <p>Sign manual payouts in your wallet and verify each transaction here. Hosted signing requires operator enrollment using the pool ID.</p>
     {eligible.map(room=><details key={room.id}><summary>Set up funding for {room.label}</summary>
       <ActionForm className="stack" action={configurePool.bind(null,projectId)}>
         <input type="hidden" name="packId" value={room.id}/><input type="hidden" name="version" value={room.version??''}/>
@@ -21,7 +22,7 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
         <label>Pudge recovery address <input name="recoveryAddress" required maxLength={254}/></label>
         <label>Total allocation limit (CKB) <input type="number" name="budget" min={61} max={100000} required/></label>
         <label>Per tester (CKB) <input type="number" name="allocation" min={61} max={100000} required/></label>
-        <button>Create funding pool</button>
+        <button>Create pool for manual payouts</button>
       </ActionForm></details>)}
     {pools.map(pool=>{
       const rows=allocations.filter(row=>row.poolId===pool.id);
@@ -30,6 +31,7 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
       const action=managePool.bind(null,projectId,pool.id);
       return <details key={pool.id} className="card"><summary>{pool.packId} v{pool.packVersion} · {pool.recoveryTx?'Recovered':pool.closedAt?'Closed':'Open'}</summary>
         <p>{paid} paid · {reserved} reserved · {pool.budgetCkb} CKB limit</p>
+        <p>Pool ID <code style={{overflowWrap:'anywhere'}}>{pool.id}</code></p>
         <p>Pool address <code style={{overflowWrap:'anywhere'}}>{pool.address}</code></p>
         <p>Recovery address <code style={{overflowWrap:'anywhere'}}>{pool.recoveryAddress}</code></p>
         {pool.recoveryTx?<p>Confirmed recovery <Link href={explorer+pool.recoveryTx}>View Pudge transaction</Link></p>:<PoolBalance address={pool.address}/>}

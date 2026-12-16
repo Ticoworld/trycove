@@ -1,5 +1,19 @@
 # Trycove playground operations
 
+## Funded QuotaCell product trial
+
+The production Trycove 61 CKB payout was consumed in a consolidation transaction that created the delegate's fee cell. QuotaCell's current payment builder requires the delegate cell to retain at least 61 CKB after paying its fee, so the trial supplemented the payout with existing Pudge funds. The owner separately created a dedicated Pocket and supplied 195 CKB of protected capacity. The locally signed QuotaCell delegate payment committed on Pudge. It paid the approved recipient 61 CKB, retained 134 CKB of protected capacity and incremented both shared and Delegate 1 usage to 61 CKB. QuotaCell's hosted public view showed the active Pocket, the 61 CKB payment and the 61-of-122 CKB allowance. Trycove confirmed the transaction and saved four observed results for the report preview. The signed action used QuotaCell's transaction builder and wallet-signing boundary with testnet keys. Browser-extension and physical-device signing remain separate qualifications. [Trycove payout](https://pudge.explorer.nervos.org/transaction/0x48c32d40a48866607b8b3d0c3266849ed51dc289c0fa546c229fc1aeab341c0f) · [Delegate fee cell](https://pudge.explorer.nervos.org/transaction/0x28a1b2b3870ac02b172d0a736bb72311f4e6a1c794a1114d7c5c8597bd59fbd5) · [Funded Pocket](https://quotacell.netlify.app/app?pocket=0x11ebc22bb4a10e86ecab95d48f6688f1ac1b7f5f928e21f1ec7f6620e754412f) · [Committed delegate payment](https://pudge.explorer.nervos.org/transaction/0x331bb485b1466198328d0a9a08740cbf169c68cface2f3c9de98f9f0b8fd6ca0)
+
+## Outstanding dependencies
+
+| Dependency | Current boundary |
+| --- | --- |
+| Builder-managed funding | Product owners can create a manual pool for a published trial, set its cap and receiving and recovery addresses, and reconcile wallet-approved payouts. Hosted signing requires operator enrollment of a dedicated signer, a pool-scoped database role, and the GitHub signing window. The builder panel exposes the pool ID and identifies the manual setup explicitly. |
+| Pudge capacity and authority | Product operations can require a funded Pocket, preauthorized delegate and separate fee capacity. The live trial used the existing payout as an input and supplied additional testnet capacity. |
+| Scheduled jobs | GitHub had no `schedule` runs for the worker or encrypted backups when checked on 16 December 2026. Hosted manually dispatched runs remain qualified. |
+| Wallets and GitHub ownership | Physical device signing requires a handset and compatible wallet. Hosted organization verification requires an authorized proof on a public organization repository's default branch. |
+| Recovery and virtual environments | The validated encrypted release covers application data. Keep the private recovery key separately and restore managed authentication through its provider. TC-06 remains deferred. |
+
 ## Production qualification on 16 December 2026
 
 The QuotaCell public app feedback trial has a dedicated Pudge pool capped at 122 CKB, with 61 CKB per allocation. The signing window runs through 23 December 2026 at 07:37 WAT. The production funding role is scoped to this pool. A signed-in mobile-width session requested funding and displayed the confirmed payout after the hosted worker journaled, broadcast and reconciled it. One allocation remains funded as of this qualification. An earlier isolated hosted pool was closed, swept to its saved recovery address, and verified to contain zero ordinary CKB. [Production trial](https://trycove.netlify.app/trials/rooms/quotacell-pudge-feedback) · [Production payout run](https://github.com/Ticoworld/trycove/actions/runs/49737685177) · [Production payout](https://pudge.explorer.nervos.org/transaction/0x48c32d40a48866607b8b3d0c3266849ed51dc289c0fa546c229fc1aeab341c0f) · [Verified recovery sweep](https://pudge.explorer.nervos.org/transaction/0x3cd2002bda72c02dab5aa4ab0559388ced748cb0cc36f8de04f58cf836920eb7)

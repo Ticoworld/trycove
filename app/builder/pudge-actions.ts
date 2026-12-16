@@ -4,7 +4,7 @@ import {cookies} from 'next/headers';
 import {revalidatePath} from 'next/cache';
 import {z} from 'zod';
 import {requireUser} from '../../lib/authorization';
-import {createPudgePool,managePudgePool,pudgeFundingEnabled,reservePudge} from '../../lib/trials/pudge-funding';
+import {createPudgePool,enrollHostedPudgePool,managePudgePool,pudgeFundingEnabled,reservePudge} from '../../lib/trials/pudge-funding';
 import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../lib/trials/room-auth';
 import {txHash} from '../../lib/trials/pudge-chain';
 import {trialSlug} from '../../lib/trials/room-definitions';
@@ -46,7 +46,7 @@ export async function managePool(projectId:string, poolId:string, _:string, form
   if (!pudgeFundingEnabled()) return 'Pudge funding is unavailable.';
   try {
     const user = await requireUser();
-    const operation=z.enum(['pay','cancel','close','recover']).parse(form.get('operation'));
+    const operation=z.enum(['pay','cancel','close','recover','revoke']).parse(form.get('operation'));
     await managePudgePool({projectId,poolId,userId:user.id,operation,
       sessionId:operation==='pay'||operation==='cancel'?sessionKey.parse(form.get('sessionId')):'',
       hash:operation==='pay'||operation==='recover'?txHash.parse(form.get('transaction')):'',
@@ -66,4 +66,21 @@ export async function requestPudge(packId:string, sessionId:string, _:string, fo
     revalidatePath(`/trials/rooms/${trialSlug.parse(packId)}/sessions/${sessionId}`);
     return '';
   } catch (error) {return message(error);}
+}
+
+export async function configureHostedPool(projectId:string, _:string, form:FormData) {
+  if (!pudgeFundingEnabled()) return 'Pudge funding is unavailable.';
+  try {
+    const user=await requireUser();
+    if (form.get('consent')!=='yes') return 'Confirm the hosted payout limits first.';
+    await enrollHostedPudgePool({projectId,userId:user.id,packId:trialSlug.parse(form.get('packId')),
+      version:z.coerce.number().int().positive().parse(form.get('version')),budgetCkb:ckb.parse(form.get('budget')),
+      allocationCkb:ckb.parse(form.get('allocation'))});
+    revalidatePath('/builder/'+encodeURIComponent(projectId));
+    return '';
+  } catch (error) {
+    if (error instanceof Error && ['Hosted enrollment is unavailable or outside the approved limits.',
+      'The dedicated balance must cover the budget and stay within one CKB of it.'].includes(error.message)) return error.message;
+    return message(error);
+  }
 }

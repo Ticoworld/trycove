@@ -33,6 +33,12 @@ const fields = z.object({
     walletName: z.string().trim().min(1).max(100).optional(),
     availability: z.enum(['available','intermittent','unavailable']),
     pudge: z.boolean(),
+    pudgePreparation: z.object({
+      spendCkb: z.number().int().min(0).max(100000),
+      reserveCkb: z.number().int().min(0).max(100000),
+      feeCkb: z.number().int().min(0).max(100000),
+      instructions: z.string().trim().min(1).max(1000).optional(),
+    }).optional(),
     expectedTransfer: z.object({
       address:z.string().regex(/^ckt1[0-9a-z]{20,250}$/),
       shannons:z.string().regex(/^[1-9][0-9]{0,18}$/),
@@ -84,6 +90,10 @@ export const DefinitionSchema = fields.extend({
 }).superRefine(guideLimit);
 export type GuidedTrialDefinition = z.infer<typeof DefinitionSchema>;
 export type GuidedTrialStatus = 'completed' | 'failed' | 'stuck' | 'skipped';
+
+export function pudgePreparationTotal(preparation: NonNullable<NonNullable<GuidedTrialDefinition['readiness']>['pudgePreparation']>) {
+  return preparation.spendCkb + preparation.reserveCkb + preparation.feeCkb;
+}
 
 export function isPudgeTrial(definition: GuidedTrialDefinition) {
   return definition.readiness?.pudge ?? /^(?:CKB\s+)?Pudge(?:\s+testnet)?$/i.test(definition.application.network.trim());

@@ -51,3 +51,19 @@ jobs:
           unset SIGNER_KEY
           node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({poolId:process.env.POOL_ID,expiresAt:process.env.EXPIRES_AT,signerKeyFile:process.argv[2]}))' "$worker_dir/config.json" "$worker_dir/signer"
           timeout 90s pnpm exec tsx scripts/pudge-funding-worker.ts "$worker_dir/config.json"
+      - name: Process an optional second dedicated payout pool
+        env:
+          DATABASE_URL: ${{ secrets.TRYCOVE_PUDGE_SLOT2_DATABASE_URL }}
+          SIGNER_KEY: ${{ secrets.TRYCOVE_PUDGE_SLOT2_SIGNER }}
+          POOL_ID: ${{ vars.TRYCOVE_PUDGE_SLOT2_POOL }}
+          EXPIRES_AT: ${{ vars.TRYCOVE_PUDGE_SLOT2_EXPIRY }}
+        run: |
+          if [[ -z "$SIGNER_KEY" ]]; then exit 0; fi
+          test -n "$DATABASE_URL" && test -n "$POOL_ID" && test -n "$EXPIRES_AT"
+          umask 077
+          worker_dir=$(mktemp -d)
+          trap 'rm -rf "$worker_dir"' EXIT
+          printf '%s' "$SIGNER_KEY" > "$worker_dir/signer"
+          unset SIGNER_KEY
+          node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({poolId:process.env.POOL_ID,expiresAt:process.env.EXPIRES_AT,signerKeyFile:process.argv[2]}))' "$worker_dir/config.json" "$worker_dir/signer"
+          timeout 90s pnpm exec tsx scripts/pudge-funding-worker.ts "$worker_dir/config.json"

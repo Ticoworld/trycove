@@ -287,8 +287,22 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
             onChange={event=>update('readiness',{...draft.readiness!,availability:event.target.value as NonNullable<Draft['readiness']>['availability']})}>
             <option value="available">Available</option><option value="intermittent">Intermittent</option><option value="unavailable">Unavailable</option>
           </select></label>
-          <label><input type="checkbox" checked={draft.readiness.pudge}
-            onChange={event=>update('readiness',{...draft.readiness!,pudge:event.target.checked,expectedTransfer:undefined})}/> Uses Pudge testnet</label>
+            <label><input type="checkbox" checked={draft.readiness.pudge}
+              onChange={event=>update('readiness',{...draft.readiness!,pudge:event.target.checked,expectedTransfer:undefined,pudgePreparation:undefined})}/> Uses Pudge testnet</label>
+            {draft.readiness.pudge&&<>
+              <label><input type="checkbox" checked={!!draft.readiness.pudgePreparation}
+                onChange={event=>update('readiness',{...draft.readiness!,pudgePreparation:event.target.checked
+                  ? {spendCkb:0,reserveCkb:0,feeCkb:0}:undefined})}/> Add application funding guidance</label>
+              {draft.readiness.pudgePreparation&&<fieldset className="stack"><legend>Estimated CKB per tester</legend>
+                <small>Include any capacity the app locks or requires the wallet to retain. Use whole CKB estimates.</small>
+                {([['spendCkb','Transaction amount'],['reserveCkb','Capacity to retain'],['feeCkb','Fee allowance']] as const).map(([key,label])=><label key={key}>{label}
+                  <input type="number" min={0} max={100000} step={1} required value={draft.readiness!.pudgePreparation![key]}
+                    onChange={event=>update('readiness',{...draft.readiness!,pudgePreparation:{...draft.readiness!.pudgePreparation!,[key]:Number(event.target.value)}})}/>
+                </label>)}
+                <label>Wallet preparation instructions (optional)<textarea maxLength={1000} value={draft.readiness.pudgePreparation.instructions??''}
+                  onChange={event=>update('readiness',{...draft.readiness!,pudgePreparation:{...draft.readiness!.pudgePreparation!,instructions:event.target.value.trim()?event.target.value:undefined}})}/></label>
+              </fieldset>}
+            </>}
           {draft.readiness.pudge&&<label><input type="checkbox" checked={!!draft.readiness.expectedTransfer}
             onChange={event=>update('readiness',{...draft.readiness!,expectedTransfer:event.target.checked?{address:'',shannons:''}:undefined})}/> Verify an expected CKB output</label>}
           {draft.readiness.expectedTransfer&&<>

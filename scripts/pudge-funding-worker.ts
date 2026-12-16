@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {Address,ClientPublicTestnet,SignerCkbPrivateKey,Transaction,hexFrom} from '@ckb-ccc/core';
-import {and,asc,eq,gt} from 'drizzle-orm';
+import {and,asc,eq,gt,isNull} from 'drizzle-orm';
 import {z} from 'zod';
 import {db} from '../lib/db';
 import {guidedTrialSessions,pudgeAllocations,pudgePools} from '../lib/schema';
@@ -60,10 +60,15 @@ async function main() {
       return;
     }
     const cutoff=new Date(Date.now()-24*60*60*1000);
-    const [session]=await tx.select({completedAt:guidedTrialSessions.completedAt}).from(guidedTrialSessions)
-      .where(and(eq(guidedTrialSessions.id,reservations[0].sessionId),gt(guidedTrialSessions.startedAt,cutoff)));
-    const allocation=reservations[0];
-    if(!session||session.completedAt) throw new Error('The oldest reservation is no longer eligible. Review it in the funding panel.');
+    const [allocation]=await tx.select({sessionId:pudgeAllocations.sessionId,address:pudgeAllocations.address,amountCkb:pudgeAllocations.amountCkb})
+      .from(pudgeAllocations).innerJoin(guidedTrialSessions,eq(guidedTrialSessions.id,pudgeAllocations.sessionId))
+      .where(and(eq(pudgeAllocations.poolId,pool.id),eq(pudgeAllocations.state,'reserved'),
+        gt(guidedTrialSessions.startedAt,cutoff),isNull(guidedTrialSessions.completedAt)))
+      .orderBy(asc(pudgeAllocations.reservedAt)).limit(1);
+    if(!allocation) {
+      console.log('Reserved payouts need builder review because their sessions are no longer eligible.');
+      return;
+    }
     const balance=await pudgeBalance(pool.address);
     if(balance>BigInt(pool.budgetCkb)*SHANNONS+SHANNONS) throw new Error('Dedicated balance exceeds the pool budget plus one CKB for fees.');
 

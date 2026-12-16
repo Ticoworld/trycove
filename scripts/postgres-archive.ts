@@ -11,14 +11,14 @@ async function main() {
   const [operation,archivePath]=process.argv.slice(2);
   const keyPath=process.env.TRYCOVE_BACKUP_KEY_FILE;
   const databaseUrl=process.env.TRYCOVE_ARCHIVE_DATABASE_URL;
-  if(!archivePath||!keyPath||!databaseUrl||!['backup','restore'].includes(operation)) {
-    throw new Error('Set TRYCOVE_BACKUP_KEY_FILE and TRYCOVE_ARCHIVE_DATABASE_URL, then choose backup or restore and an archive path.');
+  if(!archivePath||!keyPath||!databaseUrl||!['backup','restore','restore-cms'].includes(operation)) {
+    throw new Error('Set TRYCOVE_BACKUP_KEY_FILE and TRYCOVE_ARCHIVE_DATABASE_URL, then choose backup, restore or restore-cms and an archive path.');
   }
   const database=new URL(databaseUrl);
   if(!['postgres:','postgresql:'].includes(database.protocol)||database.hostname.includes('-pooler')) throw new Error('Use a direct PostgreSQL connection.');
-  if(operation==='restore'&&!['127.0.0.1','localhost','[::1]'].includes(database.hostname)) throw new Error('Restore requires an empty local rehearsal database.');
-  const key=await readFile(keyPath);
-  if(key.length!==32) throw new Error('The backup key must contain exactly 32 random bytes.');
+  if(operation!=='backup'&&!['127.0.0.1','localhost','[::1]'].includes(database.hostname)) throw new Error('Restore requires an empty local rehearsal database.');
+  const key=operation==='restore-cms'?null:await readFile(keyPath);
+  if(key&&key.length!==32) throw new Error('The backup key must contain exactly 32 random bytes.');
   const directory=await mkdtemp(join(tmpdir(),'trycove-pg-'));
   const dump=join(directory,'app.dump');
   const archive=resolve(archivePath);
@@ -28,7 +28,7 @@ async function main() {
     PGDATABASE:decodeURIComponent(database.pathname.slice(1)),PGSSLMODE:operation==='backup'?'verify-full':'disable',
     PGSSLROOTCERT:operation==='backup'?(process.env.PGSSLROOTCERT||'system'):undefined,PSQL_PAGER:''};
   try {
-    if(operation==='backup') {
+    if(operation==='backup'&&key) {
       execFileSync(binary('pg_dump'),['--no-password','--format=custom','--schema=public','--no-owner','--no-acl','--file',dump],{env,stdio:['ignore','ignore','inherit']});
       const iv=randomBytes(12);
       const cipher=createCipheriv('aes-256-gcm',key,iv);
@@ -37,13 +37,18 @@ async function main() {
       await mkdir(dirname(archive),{recursive:true});
       await writeFile(archive,Buffer.concat([signature,iv,cipher.getAuthTag(),ciphertext]),{flag:'wx',mode:0o600});
     } else {
-      const encrypted=await readFile(archive);
-      if(!encrypted.subarray(0,signature.length).equals(signature)) throw new Error('Unknown backup format.');
-      const prefix=signature.length;
-      const decipher=createDecipheriv('aes-256-gcm',key,encrypted.subarray(prefix,prefix+12));
-      decipher.setAAD(signature);
-      decipher.setAuthTag(encrypted.subarray(prefix+12,prefix+28));
-      await writeFile(dump,Buffer.concat([decipher.update(encrypted.subarray(prefix+28)),decipher.final()]),{mode:0o600});
+      if(key) {
+        const encrypted=await readFile(archive);
+        if(!encrypted.subarray(0,signature.length).equals(signature)) throw new Error('Unknown backup format.');
+        const prefix=signature.length;
+        const decipher=createDecipheriv('aes-256-gcm',key,encrypted.subarray(prefix,prefix+12));
+        decipher.setAAD(signature);
+        decipher.setAuthTag(encrypted.subarray(prefix+12,prefix+28));
+        await writeFile(dump,Buffer.concat([decipher.update(encrypted.subarray(prefix+28)),decipher.final()]),{mode:0o600});
+      } else {
+        execFileSync(process.env.TRYCOVE_OPENSSL_BIN||'openssl',['cms','-decrypt','-binary','-inform','DER',
+          '-in',archive,'-inkey',resolve(keyPath),'-out',dump],{stdio:['ignore','ignore','inherit']});
+      }
       const client=new Client({connectionString:databaseUrl});
       await client.connect();
       try {

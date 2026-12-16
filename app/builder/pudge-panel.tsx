@@ -13,7 +13,7 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
   const eligible=rooms.filter(room=>room.version&&!pools.some(pool=>pool.packId===room.id&&pool.packVersion===room.version));
   return <section className="card stack">
     <h2>Pudge funding</h2>
-    <p>Use a dedicated Pudge wallet address for this trial version. Send payouts and recovery transfers in your wallet, then enter their transaction hashes here.</p>
+    <p>Use a dedicated Pudge wallet address for this trial version. Enter transaction hashes for wallet-approved payouts and recovery transfers. Automatic payouts appear here after reconciliation.</p>
     {eligible.map(room=><details key={room.id}><summary>Set up funding for {room.label}</summary>
       <ActionForm className="stack" action={configurePool.bind(null,projectId)}>
         <input type="hidden" name="packId" value={room.id}/><input type="hidden" name="version" value={room.version??''}/>
@@ -36,7 +36,8 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
         {!pool.closedAt&&rows.map(row=><div className="stack" key={row.sessionId}>
           <p>{row.amountCkb} CKB · {row.state} · <code style={{overflowWrap:'anywhere'}}>{row.address}</code></p>
           {row.payoutTx&&<Link href={explorer+row.payoutTx}>View Pudge payout</Link>}
-          {row.state==='reserved'&&<>
+          {row.state==='reserved'&&row.signedPayout&&<p>Automatic payout pending reconciliation.</p>}
+          {row.state==='reserved'&&!row.signedPayout&&<>
             <ActionForm className="stack" action={action}>
               <input type="hidden" name="operation" value="pay"/><input type="hidden" name="sessionId" value={row.sessionId}/>
               <label>Payout transaction hash <input name="transaction" required maxLength={66}/></label>

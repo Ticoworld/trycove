@@ -117,6 +117,7 @@ export const pudgeAllocations = pgTable('pudge_allocations', {
   reservedAt: timestamp('reserved_at', {withTimezone:true}).notNull().defaultNow(),
   state: text('state', {enum:['reserved','paid','cancelled']}).notNull(),
   payoutTx: text('payout_tx'),
+  signedPayout: text('signed_payout'),
   outputIndex: integer('output_index').notNull().default(0),
 });
 

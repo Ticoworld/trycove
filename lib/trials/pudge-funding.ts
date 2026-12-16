@@ -76,6 +76,7 @@ export async function managePudgePool(input:{projectId:string;userId:string;pool
     const [allocation] = await tx.select().from(pudgeAllocations).where(and(
       eq(pudgeAllocations.sessionId,input.sessionId),eq(pudgeAllocations.poolId,pool.id)));
     if (!allocation || allocation.state!=='reserved') throw new Error('That reservation is unavailable.');
+    if (allocation.signedPayout) throw new Error('The automatic payout must reconcile before this reservation can change.');
     if (input.operation==='pay') await verifyPudgeTransfer({hash:input.hash,index:input.index,
       from:pool.address,to:allocation.address,after:allocation.reservedAt,amount:BigInt(allocation.amountCkb)*SHANNONS});
     await tx.update(pudgeAllocations).set(input.operation==='pay'

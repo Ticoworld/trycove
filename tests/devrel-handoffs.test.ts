@@ -13,6 +13,7 @@ import {readPackVersion, saveTrialDraft, setTrialPackState} from '../lib/trials/
 import {eq} from 'drizzle-orm';
 
 vi.mock('../lib/neon-auth', () => ({authConfigured: () => false}));
+vi.mock('next/cache', () => ({revalidatePath: vi.fn()}));
 vi.mock('../lib/organizer-auth', async importOriginal => ({...await importOriginal<typeof import('../lib/organizer-auth')>(), hasOrganizerSession: vi.fn()}));
 import {hasOrganizerSession} from '../lib/organizer-auth';
 
@@ -89,8 +90,7 @@ describe('TC-03 handoff records',()=>{
    vi.mocked(hasOrganizerSession).mockResolvedValue(false);
    expect(await saveDraft({kind:'idle',message:''},draftForm)).toMatchObject({kind:'error'});
    vi.mocked(hasOrganizerSession).mockResolvedValue(true);
-   const savedDraft=await saveDraft({kind:'idle',message:''},draftForm);
-   expect(savedDraft).toMatchObject({kind:'success',href:expect.stringContaining('room=second-room')});
+   await expect(saveDraft({kind:'idle',message:''},draftForm)).rejects.toMatchObject({digest:expect.stringContaining('room=second-room&notice=saved&draft=1')});
    const pack = {id:draft.id};
    expect((await readPackVersion(pack.id, 1, testDb)).request).toMatchObject({...draft.request,verification:'Entered by a Trycove organizer. Builder participation has not been confirmed.'});
    const collision=await saveDraft({kind:'idle',message:''},draftForm);

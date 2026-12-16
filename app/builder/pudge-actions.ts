@@ -21,6 +21,7 @@ const safeErrors = new Set([
   'Pudge output does not match the reservation.', 'Use only ordinary CKB cells from the dedicated pool address.',
   'Recovery requires a single sweep output to the saved recovery address.', 'Ordinary CKB cells remain at the pool address.',
   'Enter a Pudge address starting with ckt1.', 'Pudge RPC unavailable.',
+  'The automatic payout must reconcile before this reservation can change.',
 ]);
 
 function message(error:unknown) {

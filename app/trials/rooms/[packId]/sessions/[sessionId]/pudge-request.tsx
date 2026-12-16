@@ -15,7 +15,7 @@ export async function PudgeRequest({packId,sessionId,version,userId,finished}:{
     <h2>Pudge testnet funding</h2>
     {allocation?<p>{allocation.amountCkb} CKB · {allocation.state==='paid'
       ? <Link href={'https://pudge.explorer.nervos.org/transaction/'+allocation.payoutTx}>View confirmed payout</Link>
-      : allocation.state==='reserved'?'Reserved. The builder sends the payout.':'Cancelled'}</p>
+      : allocation.state==='reserved'?(allocation.signedPayout?'Automatic payout pending confirmation.':'Reserved. Awaiting payout.'):'Cancelled'}</p>
       : finished||pool.closedAt?<p>Funding requests are closed for this session.</p>
       : !userId?<p><Link href="/account" target="_blank">Sign in in a new tab</Link> and reload this session to request funds.</p>
       : <ActionForm className="stack" action={requestPudge.bind(null,packId,sessionId)}>

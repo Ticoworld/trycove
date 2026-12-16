@@ -3,8 +3,8 @@ import {z} from 'zod';
 
 export const SHANNONS = 100_000_000n;
 const genesis = '0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606';
-const url = 'https://testnet.ckbapp.dev/';
-const client = new ClientPublicTestnet({url});
+export const PUDGE_RPC_URL = 'https://testnet.ckbapp.dev/';
+const client = new ClientPublicTestnet({url:PUDGE_RPC_URL});
 export const txHash = z.string().toLowerCase().regex(/^0x[0-9a-f]{64}$/);
 const quantity = z.string().regex(/^0x[0-9a-f]+$/).transform(BigInt);
 const script = z.object({code_hash:txHash, hash_type:z.string(), args:z.string()});
@@ -19,7 +19,7 @@ const transaction = z.object({
 });
 
 async function rpc(method:string, params:unknown[]) {
-  const result = await fetch(url, {
+  const result = await fetch(PUDGE_RPC_URL, {
     method:'POST', redirect:'error', cache:'no-store', signal:AbortSignal.timeout(6000),
     headers:{'Content-Type':'application/json'}, body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),
   });
@@ -42,7 +42,7 @@ async function lock(address:string) {
 function sameLock(a:z.infer<typeof script>, b:z.infer<typeof script>) {
   return a.code_hash===b.code_hash && a.hash_type===b.hash_type && a.args===b.args;
 }
-async function checkPudge() {
+export async function checkPudge() {
   if (await rpc('get_block_hash',['0x0']) !== genesis) throw new Error('Pudge identity could not be verified.');
 }
 

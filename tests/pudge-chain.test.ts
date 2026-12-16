@@ -1,6 +1,6 @@
 import {Address, ClientPublicTestnet} from '@ckb-ccc/core';
 import {afterEach, expect, it, vi} from 'vitest';
-import {pudgeAddress, pudgeBalance, SHANNONS, verifyPudgeTransfer} from '../lib/trials/pudge-chain';
+import {inspectPudgeTransaction, pudgeAddress, pudgeBalance, SHANNONS, verifyPudgeTransfer} from '../lib/trials/pudge-chain';
 
 const client = new ClientPublicTestnet();
 const codeHash = '0x'+'ab'.repeat(32);
@@ -45,6 +45,7 @@ it('uses canonical Pudge addresses and counts ordinary live capacity',async()=>{
 it('requires confirmation, dedicated inputs and the reserved amount before accepting proof',async()=>{
   const proof={hash,index:0,from:address('01'),to:address('02'),after:new Date(1000),amount:61n*SHANNONS};
   rpc();
+  expect(await inspectPudgeTransaction(hash)).toEqual({status:'committed',confirmations:6});
   await expect(verifyPudgeTransfer(proof)).resolves.toBeUndefined();
   await expect(verifyPudgeTransfer({...proof,after:new Date(6000)})).rejects.toThrow('predates');
   await expect(verifyPudgeTransfer({...proof,amount:62n*SHANNONS})).rejects.toThrow('output');

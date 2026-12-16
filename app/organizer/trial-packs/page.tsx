@@ -79,7 +79,7 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
     request:(definition.request?.kind==='externally-sourced'||(!definition.request&&definition.problemMap))
       ?{kind:'externally-sourced',evidenceId:source?.id??0}
       :{kind:'builder-declared',text:definition.request?.text??''},
-    application:definition.application,preparedResource:definition.preparedResource,prerequisites:definition.prerequisites??[],
+    application:definition.application,preparedResource:definition.preparedResource,readiness:definition.readiness,prerequisites:definition.prerequisites??[],
     safety:definition.safety,tasks:definition.tasks,testingMode:definition.testingMode,
   };
   const routeScope=project?`?project=${encodeURIComponent(project)}${builderContext?'&workflow=builder':''}`:'';

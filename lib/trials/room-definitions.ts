@@ -27,6 +27,13 @@ const task = z.object({
 });
 const fields = z.object({
   testingMode: z.literal('browser_guided').default('browser_guided'),
+  readiness: z.object({
+    devices: z.array(z.enum(['desktop','mobile'])).min(1).max(2),
+    wallet: z.enum(['none','browser-extension','mobile-wallet','provider-identity']),
+    walletName: z.string().trim().min(1).max(100).optional(),
+    availability: z.enum(['available','intermittent','unavailable']),
+    pudge: z.boolean(),
+  }).optional(),
   preparedResource: z.object({
     description: text,
     allocationMinutes: z.number().int().min(1).max(10080),

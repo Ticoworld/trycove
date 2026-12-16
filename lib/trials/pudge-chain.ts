@@ -55,6 +55,17 @@ export async function pudgeBalance(address:string) {
   return objects.reduce((total, cell) => total + (cell.output.type===null && cell.output_data==='0x' ? cell.output.capacity : 0n), 0n);
 }
 
+export async function inspectPudgeTransaction(hash:string) {
+  await checkPudge();
+  const value = await rpc('get_transaction',[txHash.parse(hash)]);
+  if (value === null) return {status:'unknown',confirmations:0};
+  const {tx_status:receipt} = transaction.parse(value);
+  if (receipt.status!=='committed' || receipt.block_number==null) return {status:receipt.status,confirmations:0};
+  const tip=quantity.parse(await rpc('get_tip_block_number',[]));
+  if (tip<receipt.block_number) throw new Error('Pudge confirmation is unavailable.');
+  return {status:receipt.status,confirmations:Number(tip-receipt.block_number+1n)};
+}
+
 export async function verifyPudgeTransfer(input:{hash:string; index:number; from:string; to:string; after:Date; amount?:bigint}) {
   await checkPudge();
   const [from,to,tip,receipt] = await Promise.all([

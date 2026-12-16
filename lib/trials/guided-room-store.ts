@@ -139,6 +139,7 @@ export function createGuidedTrialStore(database: GuidedTrialDatabase = db) {
         const room = await readPublicTrialPack(packId, tx, true);
         const definition = room?.pack.state === 'published' ? room.definition : null;
         if (!definition || selfReported !== true) throw new Error('A valid guided trial and self-report acknowledgement are required.');
+        if (definition.readiness?.availability === 'unavailable') throw new Error('The builder marked the application unavailable.');
         const sessionId = randomBytes(18).toString('base64url');
         const accessToken = randomBytes(32).toString('base64url');
         const now = new Date();

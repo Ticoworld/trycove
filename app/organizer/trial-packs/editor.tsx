@@ -278,6 +278,32 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
         </label>
       </details>
 
+      <details>
+        <summary>Application availability and device requirements</summary>
+        <label><input type="checkbox" checked={!!draft.readiness} onChange={event=>update('readiness',event.target.checked
+          ? {devices:['desktop'],wallet:'none',availability:'available',pudge:false} : undefined)}/> Add readiness details</label>
+        {draft.readiness&&<fieldset className="stack">
+          <legend>Builder-reported readiness</legend>
+          <label>Supported devices <select value={draft.readiness.devices.length===2?'both':draft.readiness.devices[0]}
+            onChange={event=>update('readiness',{...draft.readiness!,devices:event.target.value==='both'?['desktop','mobile']:[event.target.value as 'desktop'|'mobile']})}>
+            <option value="desktop">Desktop</option><option value="mobile">Mobile</option><option value="both">Desktop and mobile</option>
+          </select></label>
+          <label>Wallet requirement <select value={draft.readiness.wallet}
+            onChange={event=>update('readiness',{...draft.readiness!,wallet:event.target.value as NonNullable<Draft['readiness']>['wallet']})}>
+            <option value="none">No wallet</option><option value="browser-extension">Browser extension</option>
+            <option value="mobile-wallet">Mobile wallet</option><option value="provider-identity">Managed test identity</option>
+          </select></label>
+          <label>Wallet name (optional) <input maxLength={100} value={draft.readiness.walletName??''}
+            onChange={event=>update('readiness',{...draft.readiness!,walletName:event.target.value.trim()?event.target.value:undefined})}/></label>
+          <label>Application availability <select value={draft.readiness.availability}
+            onChange={event=>update('readiness',{...draft.readiness!,availability:event.target.value as NonNullable<Draft['readiness']>['availability']})}>
+            <option value="available">Available</option><option value="intermittent">Intermittent</option><option value="unavailable">Unavailable</option>
+          </select></label>
+          <label><input type="checkbox" checked={draft.readiness.pudge}
+            onChange={event=>update('readiness',{...draft.readiness!,pudge:event.target.checked})}/> Uses Pudge testnet</label>
+        </fieldset>}
+      </details>
+
       <details ref={accessDetails} className="trial-advanced-access">
         <summary>Advanced: optional managed test access</summary>
         <p>Most trials use the public app directly. Use managed access only when a tester needs a time-limited environment or identity. Keep credentials with the provider.</p>

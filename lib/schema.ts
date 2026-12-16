@@ -86,6 +86,30 @@ export const listingReports = pgTable('listing_reports', {
   reviewedAt: timestamp('reviewed_at', {withTimezone:true}),
 });
 
+export const pudgePools = pgTable('pudge_pools', {
+  id: uuid('id').primaryKey(),
+  packId: text('pack_id').notNull(),
+  packVersion: integer('pack_version').notNull(),
+  address: text('address').notNull(),
+  recoveryAddress: text('recovery_address').notNull(),
+  budgetCkb: integer('budget_ckb').notNull(),
+  allocationCkb: integer('allocation_ckb').notNull(),
+  closedAt: timestamp('closed_at', {withTimezone:true}),
+  recoveryTx: text('recovery_tx'),
+});
+
+export const pudgeAllocations = pgTable('pudge_allocations', {
+  sessionId: text('session_id').primaryKey().references(() => guidedTrialSessions.id),
+  poolId: uuid('pool_id').notNull().references(() => pudgePools.id),
+  testerId: uuid('tester_id').notNull().references(() => appUsers.id),
+  address: text('address').notNull(),
+  amountCkb: integer('amount_ckb').notNull(),
+  reservedAt: timestamp('reserved_at', {withTimezone:true}).notNull().defaultNow(),
+  state: text('state', {enum:['reserved','paid','cancelled']}).notNull(),
+  payoutTx: text('payout_tx'),
+  outputIndex: integer('output_index').notNull().default(0),
+});
+
 export const projectDeclarations = pgTable('project_declarations', {
   id: uuid('id').primaryKey(),
   projectId: text('project_id').notNull().references(() => projects.id),

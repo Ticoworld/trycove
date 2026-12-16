@@ -15,6 +15,8 @@ import {listTrialDrafts} from '../../../lib/trials/trial-packs';
 import {ORGANIZER_REQUEST_VERIFICATION} from '../../../lib/trials/room-definitions';
 import {BuilderFeedbackReply,ProductNeedForm} from './builder-forms';
 import {PreparedResourcesPanel} from './prepared-resources-panel';
+import {PudgePools} from '../pudge-panel';
+import {pudgeFundingEnabled} from '../../../lib/trials/pudge-funding';
 import {CopyLinkButton} from '../../trials/copy-link-button';
 
 export const dynamic='force-dynamic';
@@ -109,6 +111,9 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
       </>}
     </section>}
 
+    {owner&&pudgeFundingEnabled()&&<PudgePools projectId={id} rooms={productRooms.map(({pack,definition})=>({
+      id:pack.id,version:pack.state==='published'?pack.publishedVersion:null,label:definition.application.name,
+    }))}/>}
     <section className="builder-section" aria-labelledby="builder-trials-heading">
       <div className="builder-section-heading"><div><h2 id="builder-trials-heading">Your trials</h2>
         <p>{productRooms.length?`${liveCount} live · ${draftCount} drafted · ${pausedCount} paused`: 'Your first saved trial will appear here.'}</p></div>

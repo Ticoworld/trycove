@@ -58,6 +58,7 @@
     "trial:semantics": "tsx scripts/run-semantic-record.ts"
   },
   "dependencies": {
+    "@ckb-ccc/core": "^1.25.0",
     "@electric-sql/pglite": "0.5.16",
     "@neon/auth": "0.8.2",
     "class-variance-authority": "^0.7.1",

@@ -34,10 +34,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${display.variable} ${ui.variable}`}>
       <body>
+        <a href="#main-content" className="skip-to-content">Skip to content</a>
         <header>
           <SiteNav />
         </header>
-        <main className="shell">{children}</main>
+        <main id="main-content" tabIndex={-1} className="shell">{children}</main>
         <footer className="shell site-footer">
           <strong>trycove<span>●</span></strong>
           <p>Find CKB products, explore possible connections, and try real applications.</p>

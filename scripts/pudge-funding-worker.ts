@@ -12,11 +12,10 @@ const configSchema=z.object({poolId:z.uuid(),expiresAt:z.iso.datetime().transfor
 const feeCap=1_000_000n;
 
 async function main() {
-  if(!process.env.DATABASE_URL||!process.argv[2]) throw new Error('Set DATABASE_URL and supply the local worker configuration path.');
+  if(!process.env.DATABASE_URL||!process.argv[2]) throw new Error('Set DATABASE_URL and supply the worker configuration path.');
   const config=configSchema.parse(JSON.parse(await readFile(process.argv[2],'utf8')));
   const key=(await readFile(config.signerKeyFile,'utf8')).trim();
   if(!/^0x[0-9a-fA-F]{64}$/.test(key)) throw new Error('Invalid local Pudge signer file.');
-  await checkPudge();
   const client=new ClientPublicTestnet({url:PUDGE_RPC_URL, fallbacks:[]});
   const signer=new SignerCkbPrivateKey(client,key);
   const source=await signer.getRecommendedAddressObj();
@@ -26,6 +25,8 @@ async function main() {
     if(!pool||pool.closedAt||source.toString()!==pool.address) throw new Error('The signer must match the open dedicated Pudge pool.');
     const reservations=await tx.select().from(pudgeAllocations).where(and(eq(pudgeAllocations.poolId,pool.id),eq(pudgeAllocations.state,'reserved'))).orderBy(asc(pudgeAllocations.reservedAt));
     const pending=reservations.find(allocation=>allocation.signedPayout);
+    if(!pending&&(Date.now()>=config.expiresAt.getTime()||!reservations.length)) return;
+    await checkPudge();
     if(pending?.signedPayout) {
       const payment=Transaction.fromBytes(pending.signedPayout);
       const hash=payment.hash();
@@ -46,7 +47,6 @@ async function main() {
       return;
     }
 
-    if(Date.now()>=config.expiresAt.getTime()||!reservations.length) return;
     const room=await readPublicTrialPack(pool.packId,tx);
     if(room?.pack.state!=='published'||room.pack.publishedVersion!==pool.packVersion) return;
     const cutoff=new Date(Date.now()-24*60*60*1000);

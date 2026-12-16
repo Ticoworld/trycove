@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 import styles from './site-nav.module.css';
 
 const links = [
@@ -16,6 +17,13 @@ const links = [
 
 export function SiteNav({ variant = 'default' }: { variant?: 'default' | 'home' }) {
   const path = usePathname();
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (menu.current) menu.current.open = false; }, [path]);
+  const navLinks = links.map(([href, label]) => (
+    <Link href={href} key={href} aria-current={path === href || path.startsWith(`${href}/`) ? 'page' : undefined}>
+      {label}
+    </Link>
+  ));
 
   return (
     <nav
@@ -26,28 +34,17 @@ export function SiteNav({ variant = 'default' }: { variant?: 'default' | 'home' 
         trycove<span aria-hidden="true">●</span>
       </Link>
       <div className={styles.links}>
-        {links.map(([href, label]) => (
-          <Link
-            href={href}
-            key={href}
-            aria-current={path === href || path.startsWith(`${href}/`) ? 'page' : undefined}
-          >
-            {label}
-          </Link>
-        ))}
+        {navLinks}
       </div>
-      <details className={styles.menu}>
-        <summary aria-label="Open navigation menu">Menu <span aria-hidden="true">☰</span></summary>
+      <details ref={menu} className={styles.menu} onKeyDown={event => {
+        if (event.key === 'Escape' && event.currentTarget.open) {
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }
+      }}>
+        <summary>Menu <span aria-hidden="true">☰</span></summary>
         <div className={styles.menuLinks}>
-          {links.map(([href, label]) => (
-            <Link
-              href={href}
-              key={href}
-              aria-current={path === href || path.startsWith(`${href}/`) ? 'page' : undefined}
-            >
-              {label}
-            </Link>
-          ))}
+          {navLinks}
         </div>
       </details>
     </nav>

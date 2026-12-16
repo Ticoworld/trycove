@@ -22,7 +22,7 @@ export async function createCoordinatedTrial(project:string,_:string,form:FormDa
   redirect('/trials/coordinated/'+id);
 }
 
-export async function updateCoordinatedTrial(id:string,role:0|1,kind:'join'|'ready'|'record'|'observe',_:string,form:FormData) {
+export async function updateCoordinatedTrial(id:string,role:0|1,kind:'join'|'ready'|'record',_:string,form:FormData) {
   if(process.env.TRYCOVE_COORDINATED_TRIALS!=='1') return 'Coordinated trials are unavailable.';
   try {
     z.uuid().parse(id);

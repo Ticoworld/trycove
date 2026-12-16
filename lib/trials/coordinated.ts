@@ -81,9 +81,10 @@ export async function changeCoordination(id:string,user:string,event:Event) {
     if(now-run.createdAt.getTime()>7*86400_000) throw new Error('This coordinated session has expired.');
     if(event.kind==='observe'){
       if((run.organizerId!==user && !state.roles.some(role=>role?.user===user))||!state.observerHash||!state.releaseAt||
-        now<state.releaseAt||(state.observerResult&&now-state.observerResult.observedAt<15_000)) return;
-      const result=await inspectPudgeTransaction(state.observerHash);
-      state.observerResult={status:result.status,confirmations:result.confirmations,observedAt:now};
+        now<state.releaseAt||state.observerResult?.status==='committed'||
+        (state.observerResult&&now-state.observerResult.observedAt<15_000)) return;
+      const result=await inspectPudgeTransaction(state.observerHash).catch(()=>({status:'unavailable',confirmations:0}));
+      state.observerResult={status:result.status,confirmations:result.confirmations,observedAt:Date.now()};
       await tx.update(coordinatedTrials).set({state}).where(eq(coordinatedTrials.id,id));
       return;
     }

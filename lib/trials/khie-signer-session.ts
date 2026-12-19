@@ -381,6 +381,10 @@ async function createKhieSignerNode(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
+  if (typeof (Promise as PromiseConstructor & {withResolvers?: unknown}).withResolvers !== "function") {
+    await import("core-js/es/promise/with-resolvers.js");
+  }
+  signal.throwIfAborted();
   const [
     { noise },
     { yamux },
@@ -405,6 +409,7 @@ async function createKhieSignerNode(
   try {
     node = await createLibp2p<KhieSignerServices>({
       addresses: { listen: ["/p2p-circuit", "/webrtc"] },
+      peerStore: { maxAddressAge: Infinity },
       transports: [webSockets(), webRTC(), circuitRelayTransport()],
       connectionEncrypters: [noise()],
       streamMuxers: [yamux()],

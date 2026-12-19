@@ -59,7 +59,8 @@ export function PlaygroundLaunch({packId,sessionId,launchUrl,label,provision=fal
   try {
    const result=await beginPlayground(form);
    if(!waitingForActivation.current)return;
-   if(result?.blocked){fail(result.blocked);return;}
+   const blocked=typeof result==='object'&&result!==null&&'blocked' in result ? (result as {blocked?:string}).blocked : undefined;
+   if(blocked){fail(blocked);return;}
    if(!result||result.launchUrl!==launchUrl||result.origin!==new URL(launchUrl).origin){fail('Trycove could not prepare application access. Retry this trial session.');return;}
    if(Date.parse(result.expiresAt)<=Date.now()){fail('The access ticket expired before the application connected. Retry to prepare access again.');return;}
    ticket.current=result;guide.current={guide:result.guide,returnPath:result.returnPath};deliver();

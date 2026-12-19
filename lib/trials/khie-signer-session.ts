@@ -102,6 +102,7 @@ export class KhieSignerSession {
       this.resources.relayController = controller;
       await previous?.stop();
       await controller.connect();
+      await this.syncEndpoint(node);
       return true;
     } catch (cause) {
       if (

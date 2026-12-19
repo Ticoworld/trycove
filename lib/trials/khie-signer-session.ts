@@ -381,10 +381,6 @@ async function createKhieSignerNode(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
-  if (typeof (Promise as PromiseConstructor & {withResolvers?: unknown}).withResolvers !== "function") {
-    await import("core-js/es/promise/with-resolvers.js");
-  }
-  signal.throwIfAborted();
   const [
     { noise },
     { yamux },

@@ -1,11 +1,13 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {beginPlayground} from './actions';
 
 type LaunchPhase='idle'|'preparing'|'connecting'|'confirmed'|'failed';
-type LaunchResult=NonNullable<Awaited<ReturnType<typeof beginPlayground>>>;
+type LaunchResult=Extract<Awaited<ReturnType<typeof beginPlayground>>,{token:string}>;
+const subscribeToHydration=()=>()=>{};
 
-export function PlaygroundLaunch({packId,sessionId,launchUrl,label}:{packId:string;sessionId:string;launchUrl:string;label:string}) {
+export function PlaygroundLaunch({packId,sessionId,launchUrl,label,provision=false}:{packId:string;sessionId:string;launchUrl:string;label:string;provision?:boolean}) {
+ const hydrated=useSyncExternalStore(subscribeToHydration,()=>true,()=>false);
  const [phase,setPhase]=useState<LaunchPhase>('idle');
  const [error,setError]=useState('');
  const target=useRef<Window|null>(null);
@@ -53,16 +55,18 @@ export function PlaygroundLaunch({packId,sessionId,launchUrl,label}:{packId:stri
   closedCheck.current=setInterval(()=>{if(popup.closed)fail('The application window closed before access was confirmed. Reopen it with Resume access.');},500);
   if(reuse)try{reuse.location.assign(targetUrl.href);}catch{fail('The existing application window could not be reused. Retry access from this trial session.');return;}
   const form=new FormData();form.set('packId',packId);form.set('sessionId',sessionId);
+  if(provision)form.set('provision','1');
   try {
    const result=await beginPlayground(form);
    if(!waitingForActivation.current)return;
+   if(result?.blocked){fail(result.blocked);return;}
    if(!result||result.launchUrl!==launchUrl||result.origin!==new URL(launchUrl).origin){fail('Trycove could not prepare application access. Retry this trial session.');return;}
    if(Date.parse(result.expiresAt)<=Date.now()){fail('The access ticket expired before the application connected. Retry to prepare access again.');return;}
    ticket.current=result;guide.current={guide:result.guide,returnPath:result.returnPath};deliver();
   }catch{if(waitingForActivation.current)fail('Trycove could not prepare application access. Check the connection and retry.');}
  }
  const buttonLabel=phase==='preparing'?'Preparing access…':phase==='connecting'?'Connecting to application…':phase==='confirmed'?'Resume access':phase==='failed'&&error.includes('blocked')?'Retry connection':label;
- return <><button type="button" className="studio-launch" onClick={open} disabled={phase==='preparing'||phase==='connecting'}>{buttonLabel}</button>
+ return <><button type="button" className="studio-launch" onClick={open} disabled={!hydrated||phase==='preparing'||phase==='connecting'}>{buttonLabel}</button>
   {phase==='confirmed'&&<p role="status">Access confirmed. Follow the guide in the application. Return here to record task outcomes and feedback. If access is lost, use Resume access.</p>}
   {phase==='failed'&&<p role="alert">{error} <button type="button" className="studio-launch" onClick={open}>Retry or resume access</button></p>}
   {phase==='preparing'&&<p role="status">Preparing your authorized trial access…</p>}

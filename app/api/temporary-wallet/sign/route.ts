@@ -14,6 +14,11 @@ import {temporaryWalletRequests} from '../../../../lib/schema';
 const requestSchema=z.object({packId:z.string().min(1).max(100),sessionId:z.string().min(16).max(40),sessionToken:z.string().min(0).max(200),resourceId:z.string().min(1).max(200),operation:z.enum(['sign','message']).default('sign'),transaction:z.record(z.string(),z.unknown()).optional(),message:z.unknown().optional()});
 function keyFor(resourceId:string){try{const value=JSON.parse(process.env.TRYCOVE_TEMPORARY_WALLET_KEYS??'{}');const key=value?.[resourceId];return typeof key==='string'&&/^0x[0-9a-f]{64}$/i.test(key)?key as `0x${string}`:null}catch{return null}}
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value,(_,v)=>typeof v==='bigint'?`0x${v.toString(16)}`:v)).digest('hex');
+function sessionSpendLimit(){
+ const configured=Number(process.env.TRYCOVE_TEMPORARY_WALLET_MAX_CKB??'61');
+ const ckb=Number.isFinite(configured)?Math.min(61,Math.max(1,Math.floor(configured))):61;
+ return BigInt(ckb)*100_000_000n;
+}
 export async function POST(request:Request){
  try{
   const body=requestSchema.parse(await request.json());
@@ -30,9 +35,13 @@ export async function POST(request:Request){
   if(priorSessionRequests.some(row=>row.state==='completed'||row.state==='signing'))return NextResponse.json({error:'The temporary wallet allowance has already been reserved for this session.'},{status:409});
   const [existing]=await db.select().from(temporaryWalletRequests).where(eq(temporaryWalletRequests.requestKey,requestKey));
   if(existing){if(existing.state==='completed'&&existing.signedTransaction)return NextResponse.json({transaction:JSON.parse(existing.signedTransaction),replayed:true});return NextResponse.json({error:'A matching signing request is already in progress or was rejected.'},{status:409});}
-  await db.insert(temporaryWalletRequests).values({id:randomUUID(),resourceId:resource.id,sessionId:body.sessionId,requestKey,transactionDigest,state:'signing'});
   try {
-    const signed=await signTemporaryWalletTransaction({resourceId:resource.id,privateKey:key,transaction:body.transaction as never,policy:{expiresAt:resource.expiresAt,maxSpendShannons:100_000_000n,maxFeeShannons:1_000_000n}});
+    await db.insert(temporaryWalletRequests).values({id:randomUUID(),resourceId:resource.id,sessionId:body.sessionId,requestKey,transactionDigest,state:'signing'});
+  } catch {
+    return NextResponse.json({error:'A signing request is already reserved for this session.'},{status:409});
+  }
+  try {
+    const signed=await signTemporaryWalletTransaction({resourceId:resource.id,privateKey:key,transaction:body.transaction as never,policy:{expiresAt:resource.expiresAt,maxSpendShannons:sessionSpendLimit(),maxFeeShannons:1_000_000n}});
     const serialized=JSON.stringify(signed,(_,v)=>typeof v==='bigint'?`0x${v.toString(16)}`:v);
     await db.update(temporaryWalletRequests).set({state:'completed',signedTransaction:serialized,completedAt:new Date()}).where(eq(temporaryWalletRequests.requestKey,requestKey));
     return NextResponse.json({transaction:signed});

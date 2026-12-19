@@ -103,7 +103,7 @@ export class KhieSignerSession {
       this.resources.relayController = controller;
       await previous?.stop();
       await controller.connect();
-      await node.transportManager.listen([multiaddr(address).encapsulate("/p2p-circuit")]);
+      await (node as any).components.transportManager.listen([multiaddr(address).encapsulate("/p2p-circuit")]);
       await this.syncEndpoint(node);
       return true;
     } catch (cause) {

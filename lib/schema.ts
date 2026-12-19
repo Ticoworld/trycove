@@ -1,8 +1,9 @@
-import {pgTable,text,timestamp,serial,integer,index,uniqueIndex,boolean,uuid,primaryKey,date} from 'drizzle-orm/pg-core';
+import {pgTable,text,timestamp,serial,integer,index,uniqueIndex,boolean,uuid,primaryKey,date,jsonb} from 'drizzle-orm/pg-core';
 export const preparedResources=pgTable('prepared_resources',{id:text('id').primaryKey(),packId:text('pack_id').notNull(),packVersion:integer('pack_version').notNull(),label:text('label').notNull(),kind:text('kind').notNull(),launchUrl:text('launch_url').notNull(),enabled:boolean('enabled').notNull().default(true),providerReady:boolean('provider_ready').notNull().default(false),retired:boolean('retired').notNull().default(false),assignedSessionId:text('assigned_session_id'),expiresAt:timestamp('expires_at',{withTimezone:true})});
+export const temporaryWalletRequests=pgTable('temporary_wallet_requests',{id:uuid('id').primaryKey(),resourceId:text('resource_id').notNull().references(()=>preparedResources.id),sessionId:text('session_id').notNull().references(()=>guidedTrialSessions.id),requestKey:text('request_key').notNull().unique(),transactionDigest:text('transaction_digest').notNull(),state:text('state').notNull().default('signing'),signedTransaction:text('signed_transaction'),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),completedAt:timestamp('completed_at',{withTimezone:true})});
 export const trialResourceClaimLimits=pgTable('trial_resource_claim_limits',{bucketKey:text('bucket_key').primaryKey(),windowStartedAt:timestamp('window_started_at',{withTimezone:true}).notNull(),attempts:integer('attempts').notNull()},t=>[index('trial_resource_claim_limits_window_idx').on(t.windowStartedAt)]);
 export const playgroundHandoffs=pgTable('playground_handoffs',{digest:text('digest').primaryKey(),resourceId:text('resource_id').notNull(),sessionId:text('session_id').notNull(),applicationOrigin:text('application_origin').notNull(),applicationId:text('application_id').notNull().default('legacy'),expiresAt:timestamp('expires_at',{withTimezone:true}).notNull(),consumedAt:timestamp('consumed_at',{withTimezone:true})});
-export const projects=pgTable('projects',{id:text('id').primaryKey(),name:text('name').notNull(),description:text('description').notNull(),website:text('website'),repository:text('repository'),sourceUrl:text('source_url').notNull(),revision:text('revision').notNull(),observedAt:timestamp('observed_at',{withTimezone:true}).notNull()});
+export const projects=pgTable('projects',{id:text('id').primaryKey(),name:text('name').notNull(),description:text('description').notNull(),website:text('website'),repository:text('repository'),sourceUrl:text('source_url').notNull(),revision:text('revision').notNull(),observedAt:timestamp('observed_at',{withTimezone:true}).notNull(),registryState:text('registry_state',{enum:['draft','published']}),moderationHidden:boolean('moderation_hidden').notNull().default(false)});
 export const projectRepositories=pgTable('project_repositories',{id:text('id').primaryKey(),projectId:text('project_id').notNull().references(()=>projects.id),repository:text('repository').notNull(),role:text('role').notNull(),sourceUrl:text('source_url').notNull(),revision:text('revision').notNull(),verification:text('verification').notNull(),observedAt:timestamp('observed_at',{withTimezone:true}).notNull()});
 export const opportunities=pgTable('opportunities',{id:text('id').primaryKey(),projectA:text('project_a').notNull().references(()=>projects.id),projectB:text('project_b').references(()=>projects.id),kind:text('kind').notNull(),problem:text('problem').notNull(),reasoning:text('reasoning').notNull(),requirements:text('requirements').notNull(),experiment:text('experiment').notNull(),status:text('status').notNull()});
 export const connectionOperations=pgTable('connection_operations',{opportunityId:text('opportunity_id').primaryKey().references(()=>opportunities.id),nextAction:text('next_action').notNull().default(''),responsibleUserId:uuid('responsible_user_id').references(()=>appUsers.id),dueDate:date('due_date'),watchlist:boolean('watchlist').notNull().default(false),progress:text('progress').notNull().default('open'),publication:text('publication').notNull().default('private'),reviewedBy:uuid('reviewed_by').references(()=>appUsers.id),reviewedAt:timestamp('reviewed_at',{withTimezone:true}),publicTitle:text('public_title'),publicSummary:text('public_summary'),publicSourceUrl:text('public_source_url'),publicKind:text('public_kind')});
@@ -24,7 +25,7 @@ export const opportunityQualificationReviews=pgTable('opportunity_qualification_
 export const opportunityPriorWorkReconciliations=pgTable('opportunity_prior_work_reconciliations',{id:text('id').primaryKey(),opportunityId:text('opportunity_id').notNull().references(()=>opportunities.id,{onDelete:'restrict'}),inputSnapshotSha256:text('input_snapshot_sha256').notNull(),actionReadiness:text('action_readiness').notNull(),report:text('report').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull()},t=>[uniqueIndex('opportunity_prior_work_snapshot_unique').on(t.opportunityId,t.inputSnapshotSha256),index('opportunity_prior_work_created_idx').on(t.opportunityId,t.createdAt)]);
 export const externalSourceSnapshots=pgTable('external_source_snapshots',{id:text('id').primaryKey(),source:text('source').notNull(),key:text('key').notNull(),requestedUrl:text('requested_url').notNull(),canonicalUrl:text('canonical_url'),sourceRevision:text('source_revision'),etag:text('etag'),contentSha256:text('content_sha256'),status:text('status').notNull(),raw:text('raw'),error:text('error'),checkedAt:timestamp('checked_at',{withTimezone:true}).notNull(),fetchedAt:timestamp('fetched_at',{withTimezone:true})},t=>[index('external_source_snapshots_source_key_idx').on(t.source,t.key,t.checkedAt),index('external_source_snapshots_hash_idx').on(t.contentSha256)]);
 export const guidedTrialSessions=pgTable('guided_trial_sessions',{id:text('id').primaryKey(),packId:text('pack_id').notNull(),productId:text('product_id').notNull().references(()=>projects.id,{onDelete:'restrict'}),problemMapSlug:text('problem_map_slug').notNull(),problemMapOpportunityId:text('problem_map_opportunity_id').references(()=>opportunities.id,{onDelete:'restrict'}),definitionVersion:text('definition_version').notNull(),definitionSha256:text('definition_sha256').notNull(),definitionSnapshot:text('definition_snapshot').notNull(),accessTokenSha256:text('access_token_sha256').notNull(),selfReportedAt:timestamp('self_reported_at',{withTimezone:true}).notNull(),startedAt:timestamp('started_at',{withTimezone:true}).notNull(),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull(),completedAt:timestamp('completed_at',{withTimezone:true})},t=>[index('guided_trial_sessions_product_idx').on(t.productId,t.startedAt),index('guided_trial_sessions_pack_idx').on(t.packId,t.startedAt)]);
-export const guidedTrialStepEvents=pgTable('guided_trial_step_events',{id:serial('id').primaryKey(),sessionId:text('session_id').notNull().references(()=>guidedTrialSessions.id,{onDelete:'cascade'}),taskId:text('task_id').notNull(),status:text('status').notNull(),note:text('note').notNull().default(''),observedAt:timestamp('observed_at',{withTimezone:true}).notNull()},t=>[index('guided_trial_step_events_session_idx').on(t.sessionId,t.id)]);
+export const guidedTrialStepEvents=pgTable('guided_trial_step_events',{id:serial('id').primaryKey(),sessionId:text('session_id').notNull().references(()=>guidedTrialSessions.id,{onDelete:'cascade'}),taskId:text('task_id').notNull(),status:text('status').notNull(),note:text('note').notNull().default(''),failureEvidence:text('failure_evidence').notNull().default(''),observedAt:timestamp('observed_at',{withTimezone:true}).notNull()},t=>[index('guided_trial_step_events_session_idx').on(t.sessionId,t.id)]);
 export const guidedTrialReceipts=pgTable('guided_trial_receipts',{id:text('id').primaryKey(),sessionId:text('session_id').notNull().references(()=>guidedTrialSessions.id,{onDelete:'cascade'}),version:integer('version').notNull(),receiptSha256:text('receipt_sha256').notNull(),receipt:text('receipt').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull()},t=>[uniqueIndex('guided_trial_receipts_session_version_unique').on(t.sessionId,t.version),index('guided_trial_receipts_session_created_idx').on(t.sessionId,t.createdAt)]);
 export const handoffReports=pgTable('handoff_reports',{id:text('id').primaryKey(),kind:text('kind').notNull(),tokenSha256:text('token_sha256').notNull(),shareToken:text('share_token').notNull(),projectId:text('project_id').notNull().references(()=>projects.id,{onDelete:'restrict'}),opportunityId:text('opportunity_id').references(()=>opportunities.id,{onDelete:'restrict'}),sessionId:text('session_id').references(()=>guidedTrialSessions.id,{onDelete:'restrict'}),content:text('content').notNull(),approvedNoteTaskIds:text('approved_note_task_ids').notNull().default('[]'),createdAt:timestamp('created_at',{withTimezone:true}).notNull(),revokedAt:timestamp('revoked_at',{withTimezone:true})},t=>[uniqueIndex('handoff_reports_token_sha256_unique').on(t.tokenSha256),uniqueIndex('handoff_reports_share_token_unique').on(t.shareToken),index('handoff_reports_opportunity_created_idx').on(t.opportunityId,t.createdAt),index('handoff_reports_session_idx').on(t.sessionId)]);
 export const followUps=pgTable('follow_ups',{id:serial('id').primaryKey(),opportunityId:text('opportunity_id').references(()=>opportunities.id),kind:text('kind').notNull(),note:text('note').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),handoffReportId:text('handoff_report_id').references(()=>handoffReports.id,{onDelete:'restrict'}),sourceUrl:text('source_url'),publicNote:boolean('public_note').notNull().default(false)});
@@ -34,6 +35,7 @@ export const trialPacks = pgTable('trial_packs', {
   state: text('state', {enum: ['draft','published','paused','closed']}).notNull(),
   latestVersion: integer('latest_version').notNull(),
   publishedVersion: integer('published_version'),
+  moderationHidden: boolean('moderation_hidden').notNull().default(false),
 });
 export const trialPackVersions = pgTable('trial_pack_versions', {
   packId: text('pack_id').notNull().references(() => trialPacks.id),
@@ -41,6 +43,16 @@ export const trialPackVersions = pgTable('trial_pack_versions', {
   definition: text('definition').notNull(),
   createdAt: timestamp('created_at', {withTimezone:true}).notNull().defaultNow(),
 }, row => [uniqueIndex('trial_pack_versions_key').on(row.packId, row.version)]);
+
+export const coordinatedTrials = pgTable('coordinated_trials', {
+  id:uuid('id').primaryKey(),
+  packId:text('pack_id').notNull(),
+  packVersion:integer('pack_version').notNull(),
+  organizerId:uuid('organizer_id').notNull().references(()=>appUsers.id),
+  scenario:text('scenario',{enum:['crowdcell-pledge','paired-check']}).notNull(),
+  state:jsonb('state').notNull(),
+  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+});
 
 export const appUsers = pgTable('app_users', {
   id: uuid('id').primaryKey(),
@@ -72,6 +84,44 @@ export const authorizationAudit = pgTable('authorization_audit', {
   action: text('action').notNull(),
   detail: text('detail').notNull(),
   createdAt: timestamp('created_at', {withTimezone: true}).notNull().defaultNow(),
+});
+
+export const listingReports = pgTable('listing_reports', {
+  id: uuid('id').primaryKey(),
+  reporterId: uuid('reporter_id').notNull().references(() => appUsers.id),
+  projectId: text('project_id').notNull().references(() => projects.id),
+  trialId: text('trial_id').references(() => trialPacks.id),
+  reason: text('reason', {enum: ['spam','impersonation','unsafe-link','other']}).notNull(),
+  detail: text('detail').notNull(),
+  createdAt: timestamp('created_at', {withTimezone:true}).notNull().defaultNow(),
+  reviewedAt: timestamp('reviewed_at', {withTimezone:true}),
+});
+
+export const pudgePools = pgTable('pudge_pools', {
+  id: uuid('id').primaryKey(),
+  packId: text('pack_id').notNull(),
+  packVersion: integer('pack_version').notNull(),
+  address: text('address').notNull(),
+  recoveryAddress: text('recovery_address').notNull(),
+  budgetCkb: integer('budget_ckb').notNull(),
+  allocationCkb: integer('allocation_ckb').notNull(),
+  hostedExpiresAt: timestamp('hosted_expires_at', {withTimezone:true}),
+  hostedRevokedAt: timestamp('hosted_revoked_at', {withTimezone:true}),
+  closedAt: timestamp('closed_at', {withTimezone:true}),
+  recoveryTx: text('recovery_tx'),
+});
+
+export const pudgeAllocations = pgTable('pudge_allocations', {
+  sessionId: text('session_id').primaryKey().references(() => guidedTrialSessions.id),
+  poolId: uuid('pool_id').notNull().references(() => pudgePools.id),
+  testerId: uuid('tester_id').notNull().references(() => appUsers.id),
+  address: text('address').notNull(),
+  amountCkb: integer('amount_ckb').notNull(),
+  reservedAt: timestamp('reserved_at', {withTimezone:true}).notNull().defaultNow(),
+  state: text('state', {enum:['reserved','paid','cancelled']}).notNull(),
+  payoutTx: text('payout_tx'),
+  signedPayout: text('signed_payout'),
+  outputIndex: integer('output_index').notNull().default(0),
 });
 
 export const projectDeclarations = pgTable('project_declarations', {

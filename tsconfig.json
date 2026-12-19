@@ -34,9 +34,12 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     ".next-production/types/**/*.ts",
-    ".next-production/dev/types/**/*.ts"
+    ".next-production/dev/types/**/*.ts",
+    ".next-pg03a/types/**/*.ts",
+    ".next-pg03a/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "ccc-upstream"
   ]
 }

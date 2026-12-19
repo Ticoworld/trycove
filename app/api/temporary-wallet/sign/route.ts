@@ -1,0 +1,28 @@
+import {NextResponse} from 'next/server';
+import {z} from 'zod';
+import {db} from '../../../../lib/db';
+import {guidedTrialSessions,preparedResources} from '../../../../lib/schema';
+import {and,eq} from 'drizzle-orm';
+import {tokenMatches} from '../../../../lib/trials/guided-room-store';
+import {signTemporaryWalletTransaction} from '../../../../lib/trials/temporary-wallet';
+import {ClientPublicTestnet,SignerCkbPrivateKey} from '@ckb-ccc/core';
+import {cookies} from 'next/headers';
+import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../lib/trials/room-auth';
+
+const requestSchema=z.object({packId:z.string().min(1).max(100),sessionId:z.string().min(16).max(40),sessionToken:z.string().min(0).max(200),resourceId:z.string().min(1).max(200),operation:z.enum(['sign','message']).default('sign'),transaction:z.record(z.string(),z.unknown()).optional(),message:z.unknown().optional()});
+function keyFor(resourceId:string){try{const value=JSON.parse(process.env.TRYCOVE_TEMPORARY_WALLET_KEYS??'{}');const key=value?.[resourceId];return typeof key==='string'&&/^0x[0-9a-f]{64}$/i.test(key)?key as `0x${string}`:null}catch{return null}}
+export async function POST(request:Request){
+ try{
+  const body=requestSchema.parse(await request.json());
+  const cookie=(await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
+  const [session]=await db.select().from(guidedTrialSessions).where(and(eq(guidedTrialSessions.id,body.sessionId),eq(guidedTrialSessions.packId,body.packId)));
+  if(!session||session.completedAt||!tokenMatches(cookie??body.sessionToken,session.accessTokenSha256,session.startedAt))return NextResponse.json({error:'Temporary wallet access is unavailable.'},{status:403});
+  const [resource]=await db.select().from(preparedResources).where(and(eq(preparedResources.id,body.resourceId),eq(preparedResources.assignedSessionId,body.sessionId),eq(preparedResources.kind,'identity')));
+  const key=resource&&keyFor(resource.id);
+  if(!resource||!key||!resource.expiresAt||resource.expiresAt<=new Date())return NextResponse.json({error:'Temporary wallet access has expired.'},{status:403});
+  if(body.operation==='message'){const signer=new SignerCkbPrivateKey(new ClientPublicTestnet(),key);return NextResponse.json({signature:await signer.signMessageRaw(String(body.message??''))});}
+  if(!body.transaction)throw new Error('A transaction is required.');
+  const signed=await signTemporaryWalletTransaction({resourceId:resource.id,privateKey:key,transaction:body.transaction as never,policy:{expiresAt:resource.expiresAt,maxSpendShannons:6_100_000_000n,maxFeeShannons:1_000_000n}});
+  return NextResponse.json({transaction:signed});
+ }catch(error){return NextResponse.json({error:error instanceof Error?error.message:'Temporary wallet signing failed.'},{status:400});}
+}

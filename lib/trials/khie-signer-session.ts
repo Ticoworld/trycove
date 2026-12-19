@@ -10,6 +10,7 @@ import type {
   Peer,
   PeerId,
 } from "@libp2p/interface";
+import { multiaddr } from "@multiformats/multiaddr";
 
 type BrowserJsonRpcComponents = Libp2p.JsonRpcServiceComponents & {
   pairing: Libp2p.PairingService;
@@ -102,6 +103,7 @@ export class KhieSignerSession {
       this.resources.relayController = controller;
       await previous?.stop();
       await controller.connect();
+      await node.transportManager.listen([multiaddr(address).encapsulate("/p2p-circuit")]);
       await this.syncEndpoint(node);
       return true;
     } catch (cause) {

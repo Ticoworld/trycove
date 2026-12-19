@@ -333,6 +333,9 @@ export class KhieSignerSession {
   private async syncEndpoint(node: KhieSignerNode) {
     const updateId = ++this.endpointUpdateId;
     const addresses = node.getMultiaddrs();
+    if (addresses.length === 0) {
+      this.events?.onError?.(new Error("Khie relay connected without an advertised multiaddr"));
+    }
     const endpoint =
       addresses.length === 0
         ? ""

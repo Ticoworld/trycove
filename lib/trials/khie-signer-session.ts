@@ -436,6 +436,9 @@ async function createKhieSignerNode(
         ),
       },
     });
+    if ((node as any).status !== "started") {
+      await node.start();
+    }
     signal.throwIfAborted();
     return node;
   } catch (cause) {

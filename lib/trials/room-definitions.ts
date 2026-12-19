@@ -19,13 +19,42 @@ const https = z.string().url().max(2048).refine(value => {
 });
 export const trialSlug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);
 const launch = z.object({name: text, url: https});
+// PG04B's local receiver needs an origin in the application snapshot.
+const applicationUrl = z.string().url().max(2048).refine(value => {
+  if (https.safeParse(value).success) return true;
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL || process.env.NETLIFY ||
+    process.env.TRYCOVE_PLAYGROUND_LOCAL !== '1') return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' && url.hostname === '127.0.0.1' &&
+      !url.username && !url.password && !url.search && !url.hash;
+  } catch { return false; }
+});
 const task = z.object({
   id: trialSlug, title: text, instructions: text, observe: z.array(text).min(1).max(12),
+  expected: text.optional(),
   guide: z.array(text).max(12).optional(),
   launch: launch.optional(),
 });
 const fields = z.object({
   testingMode: z.literal('browser_guided').default('browser_guided'),
+  readiness: z.object({
+    devices: z.array(z.enum(['desktop','mobile'])).min(1).max(2),
+    wallet: z.enum(['none','browser-extension','mobile-wallet','provider-identity']),
+    walletName: z.string().trim().min(1).max(100).optional(),
+    availability: z.enum(['available','intermittent','unavailable']),
+    pudge: z.boolean(),
+    pudgePreparation: z.object({
+      spendCkb: z.number().int().min(0).max(100000),
+      reserveCkb: z.number().int().min(0).max(100000),
+      feeCkb: z.number().int().min(0).max(100000),
+      instructions: z.string().trim().min(1).max(1000).optional(),
+    }).optional(),
+    expectedTransfer: z.object({
+      address:z.string().regex(/^ckt1[0-9a-z]{20,250}$/),
+      shannons:z.string().regex(/^[1-9][0-9]{0,18}$/),
+    }).optional(),
+  }).optional(),
   preparedResource: z.object({
     description: text,
     allocationMinutes: z.number().int().min(1).max(10080),
@@ -34,6 +63,7 @@ const fields = z.object({
     launchLabel: text.optional(),
   }).optional(),
   application: launch.extend({
+    url: applicationUrl,
     network: text, version: text,
     relatedApps: z.array(launch.extend({role: text})).max(12).default([]),
   }),
@@ -72,3 +102,11 @@ export const DefinitionSchema = fields.extend({
 }).superRefine(guideLimit);
 export type GuidedTrialDefinition = z.infer<typeof DefinitionSchema>;
 export type GuidedTrialStatus = 'completed' | 'failed' | 'stuck' | 'skipped';
+
+export function pudgePreparationTotal(preparation: NonNullable<NonNullable<GuidedTrialDefinition['readiness']>['pudgePreparation']>) {
+  return preparation.spendCkb + preparation.reserveCkb + preparation.feeCkb;
+}
+
+export function isPudgeTrial(definition: GuidedTrialDefinition) {
+  return definition.readiness?.pudge ?? /^(?:CKB\s+)?Pudge(?:\s+testnet)?$/i.test(definition.application.network.trim());
+}

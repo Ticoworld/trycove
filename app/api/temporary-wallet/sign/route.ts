@@ -26,11 +26,13 @@ export async function POST(request:Request){
   if(body.operation==='message'){const signer=new SignerCkbPrivateKey(new ClientPublicTestnet(),key);return NextResponse.json({signature:await signer.signMessageRaw(String(body.message??''))});}
   if(!body.transaction)throw new Error('A transaction is required.');
   const transactionDigest=digest(body.transaction),requestKey=digest([body.sessionId,resource.id,transactionDigest]);
+  const priorSessionRequests=await db.select({id:temporaryWalletRequests.id,state:temporaryWalletRequests.state}).from(temporaryWalletRequests).where(eq(temporaryWalletRequests.sessionId,body.sessionId));
+  if(priorSessionRequests.some(row=>row.state==='completed'||row.state==='signing'))return NextResponse.json({error:'The temporary wallet allowance has already been reserved for this session.'},{status:409});
   const [existing]=await db.select().from(temporaryWalletRequests).where(eq(temporaryWalletRequests.requestKey,requestKey));
   if(existing){if(existing.state==='completed'&&existing.signedTransaction)return NextResponse.json({transaction:JSON.parse(existing.signedTransaction),replayed:true});return NextResponse.json({error:'A matching signing request is already in progress or was rejected.'},{status:409});}
   await db.insert(temporaryWalletRequests).values({id:randomUUID(),resourceId:resource.id,sessionId:body.sessionId,requestKey,transactionDigest,state:'signing'});
   try {
-    const signed=await signTemporaryWalletTransaction({resourceId:resource.id,privateKey:key,transaction:body.transaction as never,policy:{expiresAt:resource.expiresAt,maxSpendShannons:6_100_000_000n,maxFeeShannons:1_000_000n}});
+    const signed=await signTemporaryWalletTransaction({resourceId:resource.id,privateKey:key,transaction:body.transaction as never,policy:{expiresAt:resource.expiresAt,maxSpendShannons:100_000_000n,maxFeeShannons:1_000_000n}});
     const serialized=JSON.stringify(signed,(_,v)=>typeof v==='bigint'?`0x${v.toString(16)}`:v);
     await db.update(temporaryWalletRequests).set({state:'completed',signedTransaction:serialized,completedAt:new Date()}).where(eq(temporaryWalletRequests.requestKey,requestKey));
     return NextResponse.json({transaction:signed});

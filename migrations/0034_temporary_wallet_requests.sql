@@ -10,3 +10,4 @@ CREATE TABLE temporary_wallet_requests (
   completed_at timestamptz
 );
 CREATE INDEX temporary_wallet_requests_resource_idx ON temporary_wallet_requests(resource_id, created_at);
+CREATE UNIQUE INDEX temporary_wallet_requests_session_unique ON temporary_wallet_requests(session_id);

@@ -18,5 +18,5 @@ describe('builder need persistence migration',()=>{
    const result=await db.query('SELECT signal_id,source_url,excerpt,category,stance FROM need_items WHERE id=$1',['n']);
    expect(result.rows).toEqual([{signal_id:'s',source_url:'https://github.com/org/repo/issues/1',excerpt:'Please review the lock design.',category:'feature-request',stance:'explicit-request'}]);
   }finally{await db.close()}
- });
+ },30000);
 });

@@ -59,5 +59,6 @@ export default async function Page({searchParams}:{searchParams:Promise<{q?:stri
     <span className="quiet">Read more</span>
    </Link>)}
   </div>
+  <Link className={`quiet ${styles.study}`} href="/functional-discovery">How we look for matches</Link>
  </>;
 }

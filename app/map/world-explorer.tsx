@@ -2,6 +2,7 @@
 
 import {ExploreSwitch} from '../components/explore-switch';
 import Link from 'next/link';
+import {useSearchParams} from 'next/navigation';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {CSSProperties, KeyboardEvent, PointerEvent, ReactNode} from 'react';
 import {ADRIFT, areaBySlug, COVE_AREAS, floatPosition, mooring, SHEET, toSheet} from '../../lib/chart/cove';
@@ -58,6 +59,7 @@ export function MapExplorer({domains, products, trials = NO_TRIALS, children}: P
   const [visibleResults, setVisibleResults] = useState(5);
   const [region, setRegion] = useState('');
   const [project, setProject] = useState('');
+  const locationSearch = useSearchParams()?.toString() ?? '';
   const [query, setQuery] = useState('');
   const [view, setView] = useState<View>(HOME);
   const [dragging, setDragging] = useState(false);
@@ -110,7 +112,8 @@ export function MapExplorer({domains, products, trials = NO_TRIALS, children}: P
     sync();
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
-  }, [focusOn]);
+    // A link to this same page changes only the address, so follow it.
+  }, [focusOn, locationSearch]);
 
   useEffect(() => {
     panel.current?.scrollTo({top: 0});

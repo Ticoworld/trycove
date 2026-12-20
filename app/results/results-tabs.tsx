@@ -1,4 +1,5 @@
 'use client';
+import {useSearchParams} from 'next/navigation';
 import {useEffect, useState, type MouseEvent, type ReactNode} from 'react';
 import styles from './results.module.css';
 
@@ -10,6 +11,7 @@ const ANCHOR = {feedback: 'product-testing', connections: 'builder-connections',
 export function ResultsTabs({sections, initialView}: {sections: Section[]; initialView: ResultsView}) {
   const known = (wanted: string | null | undefined) => sections.find(section => section.view === wanted)?.view ?? sections[0].view;
   const [view, setView] = useState<ResultsView>(() => known(initialView));
+  const locationSearch = useSearchParams()?.toString() ?? '';
   useEffect(() => {
     const sync = () => {
       const url = new URL(window.location.href);
@@ -24,7 +26,7 @@ export function ResultsTabs({sections, initialView}: {sections: Section[]; initi
       window.removeEventListener('hashchange', sync);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the sections are fixed for one server render
-  }, []);
+  }, [locationSearch]);
   function choose(event: MouseEvent<HTMLAnchorElement>, next: ResultsView) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();

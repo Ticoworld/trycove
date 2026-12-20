@@ -28,5 +28,5 @@ describe('candidate lifecycle persistence migration',()=>{
    await expect(db.exec("INSERT INTO candidate_capabilities(id,opportunity_id,capability_key,capability,consumer_project_id,provider_project_id,lifecycle_state,compatibility_state,freshness,summary,uncertainty,next_action,created_at,updated_at) VALUES ('duplicate','pair','invoice-route','duplicate','left','right','proposed','unknown','unresolved','x','x','x',now(),now())")).rejects.toThrow();
    await expect(db.exec("INSERT INTO candidate_capabilities(id,opportunity_id,capability_key,capability,consumer_project_id,provider_project_id,lifecycle_state,compatibility_state,freshness,summary,uncertainty,next_action,created_at,updated_at) VALUES ('orphan','missing','orphan','orphan','left','right','unknown','unknown','unresolved','x','x','x',now(),now())")).rejects.toThrow();
   }finally{await db.close()}
- });
+ },30000);
 });

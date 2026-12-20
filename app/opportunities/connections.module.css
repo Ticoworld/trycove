@@ -44,3 +44,4 @@
 
 :is(.tie, .found) > :global(.quiet), .tie :global(.quiet) { margin-top: 6px; transition: background-color .15s, color .15s; }
 :is(.tie, .found):is(:hover, :focus-visible) :global(.quiet) { background: #fff; color: #1b2f3c; }
+.study { margin-top: 40px; }

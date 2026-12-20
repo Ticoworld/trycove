@@ -4,6 +4,7 @@ import {cookies,headers} from 'next/headers';
 import {isIP} from 'node:net';
 import {notFound} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
+import {refreshPublicData} from '../../../../../../lib/public-cache';
 import {GuidedTrialStatusSchema, guidedTrialStore} from '../../../../../../lib/trials/guided-room-store';
 import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../../../lib/trials/room-auth';
 import {claimPreparedResource,getPreparedResource} from '../../../../../../lib/trials/prepared-resources';
@@ -135,6 +136,7 @@ export async function changeListingConsent(form: FormData) {
   if (!report) notFound();
   if (form.get('consent') === 'on') await db.insert(feedbackListingConsents).values({reportId}).onConflictDoNothing();
   else await db.delete(feedbackListingConsents).where(eq(feedbackListingConsents.reportId, reportId));
+  refreshPublicData();
   revalidatePath('/results');
   revalidatePath('/trials/rooms/' + loaded.session.packId + '/sessions/' + loaded.session.id);
 }

@@ -1,7 +1,7 @@
-import {cache} from 'react';
 import {and, eq, inArray, isNull, or, sql} from 'drizzle-orm';
 import {alias} from 'drizzle-orm/pg-core';
 import {db} from '../db';
+import {publicData} from '../public-cache';
 import {evidence, opportunities, preparedResources, projects, trialPacks, trialPackVersions} from '../schema';
 import {DefinitionSchema, DraftSchema, ORGANIZER_REQUEST_VERIFICATION, PRODUCT_WORKSPACE_REQUEST_VERIFICATION} from './room-definitions';
 
@@ -49,7 +49,7 @@ export async function listTrialDrafts(projectIds?: string[]) {
   }));
 }
 
-export const listPublishedTrials = cache(async () => {
+export const listPublishedTrials = publicData('published-trials', async () => {
   const rows = await db.select({definition: trialPackVersions.definition, name: projects.name, state: projects.registryState}).from(trialPacks)
     .innerJoin(trialPackVersions, and(eq(trialPacks.id, trialPackVersions.packId),
       eq(trialPacks.publishedVersion, trialPackVersions.version)))

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import {COVE_AREAS, toSheet} from '../lib/chart/cove';
 import {getCoveData, type CoveTrial} from '../lib/chart/data';
 import {db} from '../lib/db';
+import {publicData} from '../lib/public-cache';
 import {feedbackListingConsents, handoffReports} from '../lib/schema';
 import {ChartLayers} from './components/chart-art';
 import {Dive} from './home/dive';
@@ -23,12 +24,12 @@ const pickTrial = (trials: CoveTrial[]): CoveTrial | undefined =>
   [...trials].sort((a, b) => Math.abs(a.steps.length - 3) - Math.abs(b.steps.length - 3) || a.name.localeCompare(b.name))[0];
 
 /** The products somebody has agreed to show a report about in public. */
-async function productsWithReports() {
+const productsWithReports = publicData('products-with-reports', async () => {
   const rows = await db.selectDistinct({id: handoffReports.projectId}).from(handoffReports)
     .innerJoin(feedbackListingConsents, eq(handoffReports.id, feedbackListingConsents.reportId))
     .where(isNull(handoffReports.revokedAt));
   return new Set(rows.map(row => row.id));
-}
+});
 
 export default async function Home() {
   const [{counts, products, trials}, withReports] = await Promise.all([getCoveData(), productsWithReports()]);

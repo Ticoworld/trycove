@@ -4,6 +4,7 @@ import {eq, and, sql} from 'drizzle-orm';
 import {z} from 'zod';
 import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
+import {refreshPublicData} from '../../../lib/public-cache';
 import {db} from '../../../lib/db';
 import {appUsers, connectionOperations, evidence, opportunities, projects, projectRepositories, sourceRecords} from '../../../lib/schema';
 import {authenticatedUser} from '../../../lib/authorization';
@@ -57,6 +58,7 @@ export async function createOpportunity(form: FormData) {
     await tx.insert(evidence).values({opportunityId:id,claim:text(form,'claim'),sourceUrl,revision:String(form.get('revision')||'').trim()||null,observedAt:new Date(),verification:'organizer-recorded source claim; not independently verified'});
     await tx.insert(connectionOperations).values({opportunityId:id});
   });
+  refreshPublicData();
   redirect(`/organizer/connections/${id}`);
 }
 export async function saveOperations(form: FormData) {
@@ -86,5 +88,5 @@ export async function saveOperations(form: FormData) {
   }
   const values={nextAction,responsibleUserId:responsible,dueDate,watchlist:form.has('watchlist'),progress,publication,reviewedBy:publication==='published'?actor!.id:null,reviewedAt:publication==='published'?new Date():null,publicTitle,publicSummary,publicSourceUrl,publicKind};
   await db.insert(connectionOperations).values({opportunityId:id,...values}).onConflictDoUpdate({target:connectionOperations.opportunityId,set:values});
-  revalidatePath('/opportunities');revalidatePath(`/opportunities/${id}`);revalidatePath('/organizer/connections');revalidatePath(`/organizer/connections/${id}`);
+  refreshPublicData();revalidatePath('/opportunities');revalidatePath(`/opportunities/${id}`);revalidatePath('/organizer/connections');revalidatePath(`/organizer/connections/${id}`);
 }

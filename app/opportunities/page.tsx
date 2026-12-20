@@ -2,6 +2,7 @@ import {displayOpportunityText} from './display-text';
 import Link from 'next/link';
 import {desc,inArray} from 'drizzle-orm';
 import {db} from '../../lib/db';
+import {publicData} from '../../lib/public-cache';
 import {trialEvidenceRecords,trialRuns} from '../../lib/schema';
 import {relationshipProfiles} from './relationship-profiles';
 import {RelationshipVisual} from './relationship-visual';
@@ -18,13 +19,19 @@ export const metadata=publicPageMetadata(
  'Who could help who on CKB',
  'Explore documented needs, potential matches, and relationships with recorded trial evidence. A proposal does not establish compatibility or adoption.',
 );
-export default async function Page({searchParams}:{searchParams:Promise<{q?:string;type?:string}>}){
- const query=await searchParams;const [allRows,publicCopies]=await Promise.all([listOpportunities(),publicConnectionCopies()]);
+/** Everything the page shows, already cut down to what is public. Searching happens after this. */
+const publicRequests=publicData('help-wanted',async()=>{
+  const [allRows,publicCopies]=await Promise.all([listOpportunities(),publicConnectionCopies()]);
  const [publicIds,profiles]=await Promise.all([publicOpportunityIds(allRows),relationshipProfiles(allRows.flatMap(row=>[row.projectA,...row.projectB?[row.projectB]:[]]))]);const rows=allRows.filter(row=>publicIds.has(row.id));
  const eligible=rows.filter(row=>profiles.get(row.projectA)?.visible&&(!row.projectB||profiles.get(row.projectB)?.visible));
  const ids=eligible.map(row=>row.id);
  const [receipts,runs]=ids.length?await Promise.all([db.select({opportunityId:trialEvidenceRecords.opportunityId,result:trialEvidenceRecords.result}).from(trialEvidenceRecords).where(inArray(trialEvidenceRecords.opportunityId,ids)).orderBy(desc(trialEvidenceRecords.createdAt)),db.select({opportunityId:trialRuns.opportunityId,result:trialRuns.result}).from(trialRuns).where(inArray(trialRuns.opportunityId,ids)).orderBy(desc(trialRuns.observedAt))]):[[],[]];
  const evidence=new Map<string,string>();for(const row of [...receipts,...runs])if(row.opportunityId&&!evidence.has(row.opportunityId))evidence.set(row.opportunityId,row.result);
+ const shownProfiles=new Map([...profiles].filter(([,profile])=>profile.visible));
+ return {eligible,evidence,profiles:shownProfiles,publicCopies};
+});
+export default async function Page({searchParams}:{searchParams:Promise<{q?:string;type?:string}>}){
+ const query=await searchParams;const {eligible,evidence,profiles,publicCopies}=await publicRequests();
  const groups=[{id:'needs',title:'Needs',items:eligible.filter(row=>!row.projectB)}, {id:'potential',title:'Ideas',items:eligible.filter(row=>row.projectB&&!evidence.has(row.id))}, {id:'tested',title:'Tried',items:eligible.filter(row=>row.projectB&&evidence.has(row.id))}];
  const needle=(typeof query.q==='string'?query.q:'').trim().slice(0,120);const selected=groups.some(group=>group.id===query.type)?query.type??'':'';
  const filtered=groups.filter(group=>!selected||group.id===selected).map(group=>({...group,items:group.items.filter(row=>`${row.problem} ${row.reasoning} ${profiles.get(row.projectA)?.name??''} ${row.projectB?profiles.get(row.projectB)?.name??'':''}`.toLocaleLowerCase().includes(needle.toLocaleLowerCase()))}));

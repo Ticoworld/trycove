@@ -1,6 +1,7 @@
 'use server';
 import {cookies} from 'next/headers';
 import {revalidatePath} from 'next/cache';
+import {refreshPublicData} from '../../../../../../lib/public-cache';
 import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../../../lib/trials/room-auth';
 import {createFeedbackReport,feedbackExportPath,revokeHandoff} from '../../../../../../lib/handoffs';
 
@@ -18,6 +19,7 @@ export async function revokeFeedbackReport(input:{sessionId:string;reportId:stri
   const token=(await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;if(!token)return {ok:false as const,error:'This private session is unavailable.'};
   const ok=await revokeHandoff(input.reportId,input.sessionId,token);
   if(!ok)return {ok:false as const,error:'This report could not be revoked from the current session.'};
+  refreshPublicData();
   revalidatePath('/results');
   return {ok:true as const};
 }

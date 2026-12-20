@@ -7,6 +7,7 @@ import {qualifiedCatalogCondition, qualifiedPreviewEnabled} from '../../lib/qual
 import Link from 'next/link';
 import {and,asc,desc,eq,ilike,inArray,or} from 'drizzle-orm';
 import {db} from '../../lib/db';
+import {publicData} from '../../lib/public-cache';
 import {getCoveData} from '../../lib/chart/data';
 import {externalSourceSnapshots,footprintObservations,needItems,projectRepositories,projects,signals} from '../../lib/schema';
 import {githubRepoPath,isCkbPulseLead,parsePulseState} from '../../lib/sources/pulse';
@@ -17,6 +18,14 @@ export const metadata=publicPageMetadata(
  'CKB project catalog',
  'Search CKB products by what they do, their documented needs, and source-linked code observations.',
 );
+
+/** The whole list and the kinds to filter it by. */
+const wholeCatalog=publicData('catalog',()=>db.select().from(projects).where(qualifiedCatalogCondition()).orderBy(asc(projects.name)).limit(300));
+const catalogKinds=publicData('catalog-kinds',async()=>{
+ const rows=await db.select({claim:signals.claim}).from(signals).where(and(eq(signals.kind,'product-category'),
+  inArray(signals.projectId,db.select({id:projects.id}).from(projects).where(qualifiedCatalogCondition()))));
+ return [...new Set(rows.map(x=>x.claim.replace(/^CKBdapps category: /,'')))].sort((a,b)=>a.localeCompare(b));
+});
 
 const categories=[
  ['adoption','Adoption and first users'],
@@ -36,12 +45,12 @@ export default async function Page({searchParams}:{searchParams:Promise<{q?:stri
  const params=await searchParams;
  const q=params.q?.trim().slice(0,100)??'';
  const category=categories.some(([key])=>key===params.needCategory)?params.needCategory:'';
- const claims=db.select({claim:signals.claim}).from(signals).where(and(eq(signals.kind,'product-category'),
-   inArray(signals.projectId,db.select({id:projects.id}).from(projects).where(qualifiedCatalogCondition())))).then(rows=>[...new Set(rows.map(x=>x.claim.replace(/^CKBdapps category: /,'')))].sort((a,b)=>a.localeCompare(b)));
+ const claims=catalogKinds();
  const pattern=`%${q.replace(/[%_\\]/g,'\\$&')}%`;
  /** The matching products. A kind is checked against the real list first, so a made-up one in the address is ignored. */
  const find=async()=>{
  const productCategory=params.category&&(await claims).includes(params.category)?params.category:'';
+ if(!q&&!category&&!productCategory)return {productCategory,rows:await wholeCatalog()};
  const [signalMatches,needMatches,footprintMatches,categoryMatches,productCategoryMatches]=await Promise.all([
   q?db.select({id:signals.projectId}).from(signals).where(or(ilike(signals.claim,pattern),ilike(signals.concept,pattern))):Promise.resolve([]),
   q?db.select({id:needItems.projectId}).from(needItems).where(or(ilike(needItems.excerpt,pattern),ilike(needItems.category,pattern),ilike(needItems.stance,pattern))):Promise.resolve([]),

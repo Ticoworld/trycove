@@ -4,6 +4,7 @@ import {redirect} from 'next/navigation';
 import {z} from 'zod';
 import {requireUser} from '../../lib/authorization';
 import {registerProduct, updateProduct} from '../../lib/builder-registry';
+import {refreshPublicData} from '../../lib/public-cache';
 
 function details(form: FormData) {
   return {
@@ -27,6 +28,7 @@ export async function registerProductAction(_: string, form: FormData) {
     const user = await requireUser();
     id = await registerProduct(user.id, details(form));
   } catch (error) { return message(error); }
+  refreshPublicData();
   redirect('/builder/' + id);
 }
 
@@ -38,5 +40,6 @@ export async function updateProductAction(_: string, form: FormData) {
     const operation = z.enum(['save', 'publish', 'unpublish']).parse(form.get('operation'));
     await updateProduct(user.id, id, operation, details(form));
   } catch (error) { return message(error); }
+  refreshPublicData();
   redirect('/builder/' + encodeURIComponent(id) + '?listing=saved');
 }

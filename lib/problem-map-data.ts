@@ -1,6 +1,7 @@
 import {projectQualifiedMemberships, qualifiedCatalogCondition} from './qualified-map';
 import {cache} from 'react';
 import {listOpportunities, publicOpportunityIds} from './opportunity-visibility';
+import {publicData} from './public-cache';
 import {and, desc, eq, inArray, isNull, or} from 'drizzle-orm';
 import {db} from './db';
 import {
@@ -126,7 +127,7 @@ async function classificationInputs(projectId?: string) {
   return [categoryRows,intentRows,capabilityRows] as const;
 }
 
-export const getProblemMapOverview = cache(async () => {
+export const getProblemMapOverview = publicData('map-overview', async () => {
   const [allProjects, categories, intents, allCapabilities, candidates] = await Promise.all([
     db.select({id: projects.id, name: projects.name, description: projects.description, website: projects.website, repository: projects.repository, sourceUrl: projects.sourceUrl, revision: projects.revision, observedAt: projects.observedAt})
       .from(projects).where(qualifiedCatalogCondition()).orderBy(projects.name),

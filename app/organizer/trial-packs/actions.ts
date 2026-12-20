@@ -4,6 +4,7 @@ import {lockProjectPermission,requireUser} from '../../../lib/authorization';
 import {db} from '../../../lib/db';
 import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
+import {refreshPublicData} from '../../../lib/public-cache';
 import {z} from 'zod';
 import {hasOrganizerSession} from '../../../lib/organizer-auth';
 import {DraftSchema,trialSlug} from '../../../lib/trials/room-definitions';
@@ -84,5 +85,6 @@ export async function changeState(form: FormData) {
   if(project) revalidatePath('/builder/'+encodeURIComponent(project));
   revalidatePath('/trials');
   revalidatePath('/trials/rooms/'+id);
+  refreshPublicData();
   redirect(`${page}?room=${id}${scope}&notice=updated`);
 }

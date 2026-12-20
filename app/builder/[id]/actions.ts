@@ -8,6 +8,7 @@ import {readPackVersion} from '../../../lib/trials/trial-packs';
 import {checkProjectPermission,lockProjectPermission,requireUser} from '../../../lib/authorization';
 import {db} from '../../../lib/db';
 import {revalidatePath} from 'next/cache';
+import {refreshPublicData} from '../../../lib/public-cache';
 import {registerPreparedResources} from '../../../lib/trials/register-prepared-resources';
 import {confirmPlaygroundResource,playgroundApplication} from '../../../lib/trials/playground-apps';
 
@@ -147,6 +148,7 @@ export async function saveDeclaration(_previous:BuilderActionState,form:FormData
     revalidatePath('/builder/'+projectId);
     revalidatePath('/projects/'+projectId);
     revalidatePath('/map');
+    refreshPublicData();
     revalidatePath('/trials');
     return {kind:'success',message:'Product needs and capabilities updated.'};
   } catch(error) {return {kind:'error',message:actionFailure(error,'Could not save this update. Your wording is still in the form; check your connection and try again.')};}

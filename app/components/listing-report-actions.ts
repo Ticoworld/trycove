@@ -3,6 +3,7 @@
 import {randomUUID} from 'node:crypto';
 import {and, eq, isNull} from 'drizzle-orm';
 import {revalidatePath} from 'next/cache';
+import {refreshPublicData} from '../../lib/public-cache';
 import {z} from 'zod';
 import {requireOrganizer, requireUser} from '../../lib/authorization';
 import {checkRecentActivity} from '../../lib/builder-registry';
@@ -56,5 +57,6 @@ export async function reviewListingReport(form: FormData) {
       actorId: organizer.id, projectId: report.projectId, action: 'listing-report-' + decision, detail: id,
     });
   });
+  refreshPublicData();
   revalidatePath('/account');
 }

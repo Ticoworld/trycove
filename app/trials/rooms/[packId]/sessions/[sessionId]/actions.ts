@@ -19,6 +19,11 @@ export async function beginPlayground(form:FormData) {
   if(!token || !application || !loaded.definition.preparedResource || loaded.session.completedAt) {
     return null;
   }
+  if(form.get('provision')==='1') {
+    if(!application.provisionPacks.includes(loaded.session.packId))return null;
+    const error=await prepareResourceForSession(loaded,token);
+    if(error)return {blocked:error};
+  }
   const ticket=await issuePlaygroundHandoff(loaded.session.id,loaded.session.packId,token,application.origin,undefined,applicationId);
   if(!ticket) return null;
   const origin=application.origin;
@@ -32,10 +37,16 @@ export async function beginPlayground(form:FormData) {
 
 export async function claimResource(_state:string,form:FormData):Promise<string> {
   const loaded=await authorizedTrial(form);
-  const config=loaded.definition.preparedResource;
-  if(!config || loaded.session.completedAt) notFound();
   const token=(await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
   if(!token)notFound();
+  const result=await prepareResourceForSession(loaded,token);
+  revalidatePath(`/trials/rooms/${loaded.session.packId}/sessions/${loaded.session.id}`);
+  return result;
+}
+
+async function prepareResourceForSession(loaded:Awaited<ReturnType<typeof authorizedTrial>>,token:string):Promise<string> {
+  const config=loaded.definition.preparedResource;
+  if(!config || loaded.session.completedAt) notFound();
   const existing=await getPreparedResource(loaded.session.id,loaded.session.packId,token);
   if(existing?.assigned)return '';
   if(existing?.expired || !existing?.available)return 'No prepared test identity is available right now. Your trial session remains open.';
@@ -45,9 +56,9 @@ export async function claimResource(_state:string,form:FormData):Promise<string>
   const application=playgroundApplication(config.applicationId ?? 'legacy');
   const throttleSecret=application?.secret ?? process.env.TRYCOVE_CLAIM_THROTTLE_SECRET;
   if(!throttleSecret)return 'Test access is temporarily unavailable. Your trial session remains open.';
-  if(!await consumeTrialResourceClaim(candidate,loaded.session.packId,throttleSecret))return 'Too many test access requests came from this connection. Please retry later; your trial session remains open.';
+  const providerLimit=existing.provision?application?.provisionClaimLimit:undefined;
+  if(!await consumeTrialResourceClaim(candidate,loaded.session.packId,throttleSecret,undefined,undefined,providerLimit))return 'Too many test access requests came from this connection. Please retry later; your trial session remains open.';
   const assigned=await claimPreparedResource(loaded.session.id,loaded.session.packId,token);
-  revalidatePath(`/trials/rooms/${loaded.session.packId}/sessions/${loaded.session.id}`);
   return assigned?'':'No prepared test identity is available right now. Your trial session remains open.';
 }
 

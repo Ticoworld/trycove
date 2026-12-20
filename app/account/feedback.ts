@@ -5,7 +5,7 @@ import {startClaim, verifyClaim, reviewClaim, revokeClaim, manageMaintainer} fro
 async function run(action: (form: FormData) => Promise<void>, form: FormData) {
   try { await action(form); return ''; } catch (error) {
     if (isRedirectError(error)) throw error;
-    const safe = ['That account already has access.', 'No maintainer was found for that account.', 'Choose an existing Product Passport.', 'The challenge was not found on the default branch.', 'This project already has an owner. An organizer must resolve the existing claim first.'];
+    const safe = ['That account already has access.', 'No maintainer was found for that account.', 'Choose an existing product.', 'The challenge was not found on the default branch.', 'This project already has an owner. An organizer must resolve the existing claim first.'];
     return error instanceof Error && safe.includes(error.message) ? error.message : 'Could not complete this action. Check the details and try again.';
   }
 }

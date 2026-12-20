@@ -1,13 +1,16 @@
-import type { Metadata } from 'next';
-import { Fraunces, Geist } from 'next/font/google';
+import type { Metadata, Viewport } from 'next';
+import { Instrument_Sans, Libre_Caslon_Display, Libre_Caslon_Text } from 'next/font/google';
+import { SiteFooter } from './components/site-footer';
 import { SiteNav } from './site-nav';
 import './globals.css';
-import './final-ui.css';
-import './shared-width.css';
-import './builder-experience.css';
+import './workspace.css';
+import { CkbConnectorProvider } from './ccc-provider';
 
-const display = Fraunces({ subsets: ['latin'], variable: '--final-display', display: 'swap' });
-const ui = Geist({ subsets: ['latin'], variable: '--final-ui', display: 'swap' });
+const display = Libre_Caslon_Display({ subsets: ['latin'], weight: '400', variable: '--font-display', display: 'swap' });
+const chart = Libre_Caslon_Text({ subsets: ['latin'], weight: '400', style: 'italic', variable: '--font-chart', display: 'swap' });
+const ui = Instrument_Sans({ subsets: ['latin'], variable: '--font-ui', display: 'swap' });
+
+export const viewport: Viewport = { themeColor: '#304452', colorScheme: 'dark' };
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://trycove.netlify.app'),
@@ -32,17 +35,16 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${ui.variable}`}>
+    <html lang="en" className={`${display.variable} ${chart.variable} ${ui.variable}`}>
       <body>
         <a href="#main-content" className="skip-to-content">Skip to content</a>
         <header>
           <SiteNav />
         </header>
-        <main id="main-content" tabIndex={-1} className="shell">{children}</main>
-        <footer className="shell site-footer">
-          <strong>trycove<span>●</span></strong>
-          <p>Find CKB products, explore possible connections, and try real applications.</p>
-        </footer>
+        <CkbConnectorProvider>
+          <main id="main-content" tabIndex={-1}>{children}</main>
+        </CkbConnectorProvider>
+        <SiteFooter />
       </body>
     </html>
   );

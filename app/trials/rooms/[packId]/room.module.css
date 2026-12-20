@@ -1,0 +1,36 @@
+/* Before you start: what it is, a button, and the line you are about to follow. */
+.top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr); gap: clamp(40px, 7vw, 120px); padding: 0 max(var(--gutter), calc((100% - 1720px) / 2 + var(--gutter))); background: linear-gradient(#445c6a, #304452); }
+.say { display: grid; gap: 20px; justify-items: start; align-content: start; padding: clamp(26px, 4vw, 60px) 0 72px; }
+.who { display: flex; align-items: center; gap: 16px; color: var(--soft); }
+.who :global(.trial-mark) { width: 76px; height: 76px; }
+.say h1 { font-size: clamp(50px, 7.6vw, 116px); }
+.say > p { max-width: 32em; font-size: 20px; }
+.say > .closed { padding: 12px 18px; border-left: 3px solid var(--hot); background: #0000002b; font-size: 17px; }
+.line { align-self: start; padding-top: clamp(26px, 4vw, 60px); margin-bottom: 40px; }
+.line h2 { margin-bottom: 4px; font: italic 400 23px/1.3 var(--chart); letter-spacing: 0; }
+
+.start { display: grid; gap: 18px; justify-items: start; }
+.start > :global(.button) { min-height: 62px; padding-left: 34px; padding-right: 56px; font-size: 20px; }
+.start > p { max-width: 34em; color: var(--soft); font-size: 15px; line-height: 1.5; }
+.resume { display: grid; gap: 10px; justify-items: start; }
+
+/* What to have ready and what to avoid stay in the open. The background folds away. */
+.know { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 46px clamp(34px, 5vw, 80px); max-width: 1720px; margin-inline: auto; padding: 60px var(--gutter) 40px; }
+.know section { display: grid; gap: 14px; align-content: start; justify-items: start; }
+.know h2 { font-size: 31px; }
+.know h3 { margin-top: 8px; }
+.know p, .know li, .know dd { color: var(--soft); }
+.know ul { display: grid; gap: 10px; list-style: none; }
+.know li { position: relative; padding-left: 25px; }
+.know li::before { content: ''; position: absolute; left: 0; top: 10px; width: 11px; height: 2px; background: var(--hot); }
+.know dl { display: grid; gap: 2px; margin: 0; }
+.know dt { font-weight: 600; }
+.know dd { margin: 0 0 10px; }
+.more { display: grid; gap: 18px; max-width: 1720px; margin-inline: auto; padding: 10px var(--gutter) 30px; }
+.more details p { max-width: 46em; margin-top: 10px; color: var(--soft); }
+
+@media (max-width: 860px) {
+  .top { grid-template-columns: 1fr; gap: 0; }
+  .say { padding-bottom: 20px; }
+  .line { padding-top: 30px; }
+}

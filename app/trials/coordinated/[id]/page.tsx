@@ -42,7 +42,7 @@ export default async function CoordinatedTrial({params}:{params:Promise<{id:stri
     <p>{definition.application.name} · Trial version {run.packVersion}</p>
     <p>{scenario.instructions}</p>
     {run.scenario==='crowdcell-pledge'&&<p><strong>Pudge only.</strong> Use a dedicated campaign and confirm the counterparty is using the same campaign before either wallet signs.</p>}
-    <p><Link href={definition.application.url} target="_blank" rel="noreferrer">Open the application</Link></p>
+    <p><Link className="button" href={definition.application.url} target="_blank" rel="noreferrer">Open the application</Link></p>
     {expired?<p>This coordinated session has expired.</p>:<SharedStart startsAt={state.releaseAt}
       observe={canRead&&state.observerHash?observe:undefined} active={!finished}/>}
     {state.roles.map((role,index)=>{
@@ -56,12 +56,12 @@ export default async function CoordinatedTrial({params}:{params:Promise<{id:stri
       return <article key={index} className="card stack">
         <h2>{scenario.roles[index]}</h2>
         <p>{role?.observedAt?'Outcome recorded':role?.ready?'Ready':role?'Joined':'Open'}{own?' · Your role':''}</p>
-        {!expired&&!role&&!member&&!state.releaseAt&&<ActionForm action={action('join')}><button>Join this role</button></ActionForm>}
-        {!expired&&own&&!role.ready&&<ActionForm action={action('ready')}><button>Mark ready</button></ActionForm>}
+        {!expired&&!role&&!member&&!state.releaseAt&&<ActionForm action={action('join')}><button className="button">Join this role</button></ActionForm>}
+        {!expired&&own&&!role.ready&&<ActionForm action={action('ready')}><button className="button">Mark ready</button></ActionForm>}
         {!expired&&own&&actionReleased&&!role.observedAt&&<ActionForm action={action('record')} className="stack">
           <label>What happened? <textarea name="outcome" required maxLength={800}/></label>
           <label>Pudge transaction hash (optional) <input name="hash" pattern="0x[0-9a-fA-F]{64}" maxLength={66}/></label>
-          <button>Record outcome</button>
+          <button className="button">Record outcome</button>
         </ActionForm>}
         {canRead&&role?.outcome&&<p style={{overflowWrap:'anywhere'}}>{role.outcome}</p>}
         {canRead&&role?.hash&&<Link href={'https://pudge.explorer.nervos.org/transaction/'+role.hash}>View participant-supplied transaction</Link>}

@@ -1,48 +1,29 @@
-import {qualifiedPreviewEnabled,isQualifiedHistorical} from '../../lib/qualified-map';
-import Link from 'next/link';
-import {Fraunces, Geist} from 'next/font/google';
-import {BuilderDeclarations} from '../components/builder-declarations';
-import {SiteHeader} from '../components/site-header';
+import {isQualifiedHistorical} from '../../lib/qualified-map';
 import {getProblemMapOverview} from '../../lib/problem-map-data';
 import {PROBLEM_DOMAINS} from '../../lib/problem-map';
+import {declarations} from '../../lib/declarations';
+import {getCoveData} from '../../lib/chart/data';
+import {ChartLayers} from '../components/chart-art';
+import {BuilderDeclarations} from '../components/builder-declarations';
 import {MapExplorer} from './world-explorer';
 import {publicPageMetadata} from '../metadata';
-import '../home.css';
 import './world.css';
 
-const display=Fraunces({subsets:['latin'],style:['normal','italic'],variable:'--home-display',display:'swap'});
-const ui=Geist({subsets:['latin'],variable:'--home-ui',display:'swap'});
 export const dynamic='force-dynamic';
 export const metadata=publicPageMetadata(
- 'Problem Map',
- 'Explore CKB products by the areas they serve. Browse source-backed groups and inspect the records behind them.',
+ 'Map',
+ 'See what people have built on CKB, by what it is for.',
 );
 
 export default async function ProblemMapPage(){
- const overview=await getProblemMapOverview();
+ const [overview,cove]=await Promise.all([getProblemMapOverview(),getCoveData(),declarations(undefined,false)]);
  const products=overview.projects.map(project=>({id:project.id,name:project.name,description:project.description,sourceUrl:project.sourceUrl,revision:project.revision,historical:isQualifiedHistorical(project.id),memberships:[...(overview.memberships.get(project.id)?.entries()??[])].map(([slug,evidence])=>({slug,evidence}))}));
- const domains=PROBLEM_DOMAINS.map(domain=>({slug:domain.slug,title:domain.title,summary:domain.summary}));
- return (
-  <div className={`home map-page ${display.variable} ${ui.variable}`}>
-   <SiteHeader/>
-   <div className="map-shell home-inner">
-    {qualifiedPreviewEnabled()&&<p>Qualified catalog preview · Current availability unknown</p>}
-    <header className="map-intro">
-     <div>
-      <h1>Explore the CKB product world</h1>
-      <p>Choose an area to see products grouped by the problems they address, or search by name.</p>
-     </div>
-     <p className="map-intro-note">Groups show source-backed placements, not verified compatibility.</p>
-    </header>
-    <MapExplorer domains={domains} products={products}/>
-    <details className="map-declarations"><summary>Product team notes</summary><BuilderDeclarations/></details>
-   </div>
-   <footer className="home-footer">
-    <div className="home-footer-inner home-inner">
-     <Link className="home-brand" href="/">trycove<span>●</span></Link>
-     <nav aria-label="Footer"><Link href="/projects">Projects</Link><Link href="/opportunities">Connections</Link><Link href="/trials">Trials</Link><Link href="/about">About</Link></nav>
-    </div>
-   </footer>
-  </div>
- );
+ const domains=PROBLEM_DOMAINS.map(({slug,title,summary})=>({slug,title,summary}));
+ return <div className="map-page bleed">
+  <h1 className="sr-only">Map of products built on CKB</h1>
+  <MapExplorer domains={domains} products={products} trials={cove.trials.map(({id,productId,name})=>({id,productId,name}))}>
+   <ChartLayers counts={cove.counts} id="map"/>
+  </MapExplorer>
+  <div className="map-declarations"><BuilderDeclarations/></div>
+ </div>;
 }

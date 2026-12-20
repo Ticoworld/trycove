@@ -1,0 +1,47 @@
+/* Two floats and a line, over and over. The whole thing is the link. */
+.top { display: grid; gap: 18px; justify-items: start; padding: clamp(24px, 4vw, 60px) 0 clamp(50px, 6vw, 84px); }
+.top h1 { max-width: 12em; }
+.top p { color: var(--soft); font-size: 19px; }
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; padding-top: 10px; }
+.find form { flex: 0 1 400px; }
+.find input { min-height: 56px; padding-inline: 20px; }
+
+.list { display: grid; gap: clamp(64px, 8vw, 110px); padding-bottom: 40px; }
+.tie h2, .found h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: clamp(24px, 2.3vw, 33px); line-height: 1.18; }
+.tie:hover h2, .found:hover h2 { color: var(--hot-text); }
+.list b:not(:global(.trial-mark) b), .hero b:not(:global(.trial-mark) b) { display: inline-flex; align-items: center; gap: 10px; color: var(--soft); font-weight: 500; font-size: 16px; }
+.list b:not(:global(.trial-mark) b)::before, .hero b:not(:global(.trial-mark) b)::before { content: ''; width: 11px; height: 11px; border: 1.5px solid #fff; border-radius: 50%; }
+.list b:not(:global(.trial-mark) b)[data-tried=true]::before, .hero b:not(:global(.trial-mark) b)[data-tried=true]::before { border-color: var(--hot); background: var(--hot); }
+.found { display: grid; gap: 12px; justify-items: start; max-width: 760px; padding-left: 26px; border-left: 2px dotted #fff; }
+.found p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--soft); }
+.none { display: grid; gap: 20px; justify-items: start; padding: 0 0 80px; }
+
+/* ---- One connection ---- */
+.one { padding-top: 16px; }
+.one h1 { font-size: clamp(29px, 3.3vw, 48px); line-height: 1.1; }
+.hero { padding: 36px 0 44px; }
+.hero :global(.button) { margin-top: 10px; }
+.one > .tabs { margin: 0 auto 44px; }
+.about { display: grid; gap: 24px; justify-items: start; max-width: 720px; margin-inline: auto; padding-bottom: 40px; }
+.about > p:first-child { font-size: 21px; line-height: 1.5; }
+.note { color: var(--soft); }
+.about details { width: 100%; padding-top: 22px; border-top: 1px solid var(--line); }
+.about details .prose { gap: 10px; padding-top: 18px; }
+.about .prose h3:not(:first-child) { margin-top: 14px; }
+.records { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(250px, 1fr); gap: clamp(34px, 5vw, 80px); padding-top: 44px; border-top: 1px solid var(--line); }
+.records:not(:has(> aside)) { grid-template-columns: minmax(0, 860px); justify-content: center; }
+.prose { display: flex; flex-direction: column; gap: 18px; }
+.prose > h2:not(:first-child) { margin-top: 34px; }
+.prose p { color: var(--soft); }
+.prose p strong { color: #fff; }
+.prose blockquote { padding-left: 20px; border-left: 2px solid var(--hot); }
+.entries article { position: relative; display: grid; gap: 4px; padding: 0 0 26px 30px; }
+.entries article::before { content: ''; position: absolute; left: 5px; top: 8px; bottom: -8px; width: 2px; background: var(--line-strong); }
+.entries article::after { content: ''; position: absolute; left: 0; top: 7px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.entries article:last-child::before { display: none; }
+
+@media (max-width: 800px) { .records { grid-template-columns: 1fr; } .list { gap: 70px; } }
+
+:is(.tie, .found) > :global(.quiet), .tie :global(.quiet) { margin-top: 6px; transition: background-color .15s, color .15s; }
+:is(.tie, .found):is(:hover, :focus-visible) :global(.quiet) { background: #fff; color: #1b2f3c; }
+.study { margin-top: 40px; }

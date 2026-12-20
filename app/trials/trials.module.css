@@ -1,0 +1,34 @@
+/* Above the waterline is open air. Below it, the page gets darker the deeper a trial goes. */
+.sky { display: grid; gap: 20px; justify-items: start; padding: clamp(30px, 5vw, 76px) var(--gutter) clamp(64px, 7vw, 104px); }
+.sky h1 { max-width: 11em; }
+.sky p { max-width: 34em; color: var(--soft); font-size: 19px; }
+
+.water { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 80px clamp(30px, 3.4vw, 60px); align-items: start; padding: 0 var(--gutter) 70px; background: linear-gradient(#4c6574, #283b48 420px, #1e323f); }
+.water:empty { display: none; }
+/* A slow swell along the surface, drawn twice so it can slide without a seam. */
+.water::before { content: ''; position: absolute; inset: -13px 0 auto; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='14'%3E%3Cpath d='M0 8q60-10 120 0t120 0v6H0z' fill='%234c6574'/%3E%3Cpath d='M0 8q60-10 120 0t120 0' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") repeat-x; animation: swell 14s linear infinite; }
+@keyframes swell { to { background-position-x: 240px; } }
+
+.trial { position: relative; display: grid; justify-items: start; max-width: 420px; }
+.trial > :global(.trial-mark) { z-index: 1; width: 92px; height: 92px; margin-top: -70px; font-size: 34px; animation: bob 5s ease-in-out infinite alternate; }
+.trial:nth-child(even) > :global(.trial-mark) { animation-delay: -2.6s; }
+@keyframes bob { from { transform: translateY(-5px) rotate(-3deg); } to { transform: translateY(5px) rotate(3deg); } }
+.trial h2 { margin-top: 24px; font-size: 36px; }
+.trial > p { margin-top: 10px; color: var(--soft); }
+.trial > ol { margin: 22px 0 22px; }
+
+.below:empty { display: none; }
+.below { max-width: 1720px; margin-inline: auto; padding: 60px var(--gutter) 70px; }
+
+/* On a phone the line hangs under the float, beside the name. */
+@media (max-width: 640px) {
+  .sky { padding-bottom: 96px; }
+  .water { gap: 96px; }
+  .trial { max-width: none; grid-template-columns: 76px minmax(0, 1fr); column-gap: 18px; }
+  .trial > :global(.trial-mark) { width: 76px; height: 76px; margin-top: -58px; }
+  .trial h2 { margin-top: -6px; font-size: 31px; }
+  .trial > p { grid-column: 2; margin-top: 2px; }
+  .trial > ol { grid-column: 1 / -1; margin: 0 0 18px 27px; padding-top: 20px; }
+  .trial > ol li { padding-bottom: 14px; }
+  .trial > :global(.button) { width: 100%; grid-column: 1 / -1; }
+}

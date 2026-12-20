@@ -1,65 +1,315 @@
 'use client';
 
+import {ExploreSwitch} from '../components/explore-switch';
 import Link from 'next/link';
 import {useSearchParams} from 'next/navigation';
-
-import {useEffect,useMemo,useRef,useState} from 'react';
-import type {CSSProperties} from 'react';
-import {motion, useReducedMotion} from 'motion/react';
-
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import type {CSSProperties, KeyboardEvent, PointerEvent, ReactNode} from 'react';
+import {ADRIFT, areaBySlug, COVE_AREAS, floatPosition, mooring, SHEET, toSheet} from '../../lib/chart/cove';
 import type {ClassificationEvidence} from '../../lib/problem-map';
-import {places,Landmark,Mechanism} from '../components/district-art';
 
+export type Domain = {slug: string; title: string; summary: string};
+export type Product = {
+  id: string; name: string; description: string; sourceUrl: string; revision: string; historical?: boolean;
+  memberships: {slug: string; evidence: ClassificationEvidence[]}[];
+};
+export type OpenTrial = {id: string; productId: string; name: string};
+type Props = {domains: Domain[]; products: Product[]; trials?: OpenTrial[]; children?: ReactNode};
 
+/** A steady empty list, so leaving `trials` out does not look like a change on every render. */
+const NO_TRIALS: OpenTrial[] = [];
 
-export type Domain={slug:string;title:string;summary:string};
+/** What part of the sheet is in view: the middle, in sheet units, and how far in. */
+type View = {x: number; y: number; zoom: number};
+const HOME: View = {x: 470, y: 345, zoom: 0.87};
+const NEAREST = 7, FURTHEST = 0.87;
+/** How far the drawing reaches past the sheet, so its edge never comes into view. */
+const DRAWN = {left: -230, right: 1370, top: -220, bottom: 1020};
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+const settle = ({x, y, zoom}: View): View => {
+  const z = clamp(zoom, FURTHEST, NEAREST), w = SHEET.width / 2 / z, h = SHEET.height / 2 / z;
+  return {x: clamp(x, Math.max(60, DRAWN.left + w), Math.min(1060, DRAWN.right - w)), y: clamp(y, Math.max(30, DRAWN.top + h), Math.min(780, DRAWN.bottom - h)), zoom: z};
+};
 
-export type Product={id:string;name:string;description:string;sourceUrl:string;revision:string;historical?:boolean;memberships:{slug:string;evidence:ClassificationEvidence[]}[]};
+/** Words people search for that mean an area rather than a product. */
+const TECHNOLOGY_AREAS: Record<string, string> = {fiber: 'payments-checkout', dex: 'trading-markets', wallets: 'accounts-identity', 'rgb++': 'digital-assets'};
 
-type Props={domains:Domain[];products:Product[]};
+const plural = (count: number) => `${count} ${count === 1 ? 'product' : 'products'}`;
 
-const labels:Record<string,string>={'payments-checkout':'Payments','trading-markets':'Trading','accounts-identity':'Identity','developer-tools':'Build apps','chain-data-indexing':'Chain data','funding-community':'Funding','contract-safety':'Safety','digital-assets':'Digital assets','cross-chain':'Cross-chain'};
+function safeSource(url: string) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
 
-const grounds=['M-95 65L-100-40Q-72-83-15-70L63-76 100-35 98 66Z','M-96 66L-90-59 0-85 92-58 99 65Z','M-99 67Q-109-7-63-59T62-62Q105-20 100 67Z','M-102 64L-97-38 -25-80 70-70 103-26 100 64Z','M-96 64Q-98-62 0-76T99 64Z','M-100 65L-96-45 -48-73 22-63 89-72 101 65Z','M-101 66L-89-55 -26-77 62-70 100-35 98 66Z','M-101 66L-101-54 -68-75 93-75 101 66Z','M-105 66Q-95-46-50-55Q0-82 53-55 97-43 105 66Z'];
+function reasonLabel(reason: ClassificationEvidence) {
+  switch (reason.kind) {
+    case 'directory-category': return `Directory category claim: ${reason.label}`;
+    case 'source-intent': return `Structured source scope: ${reason.label}`;
+    case 'source-claim': return `Source claim: ${reason.label}`;
+    default: return `Recorded capability: ${reason.label}`;
+  }
+}
 
-function safeSource(url:string){try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch{return null}}
+export function MapExplorer({domains, products, trials = NO_TRIALS, children}: Props) {
+  const stage = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null);
+  const [visibleResults, setVisibleResults] = useState(5);
+  const [region, setRegion] = useState('');
+  const [project, setProject] = useState('');
+  const locationSearch = useSearchParams()?.toString() ?? '';
+  const [query, setQuery] = useState('');
+  const [view, setView] = useState<View>(HOME);
+  const [dragging, setDragging] = useState(false);
 
-function reasonLabel(reason:ClassificationEvidence){switch(reason.kind){case 'directory-category':return `Directory category claim: ${reason.label}`;case 'source-intent':return `Structured source scope: ${reason.label}`;case 'source-claim':return `Source claim: ${reason.label}`;default:return `Recorded capability: ${reason.label}`}}
+  const known = region === ADRIFT.slug || domains.some(domain => domain.slug === region);
+  const selected = known ? region : '';
+  const current = domains.find(domain => domain.slug === selected);
+  const members = useCallback((slug: string) => products.filter(product => slug === ADRIFT.slug
+    ? product.memberships.length === 0
+    : product.memberships.some(membership => membership.slug === slug)), [products]);
+  const regionProducts = useMemo(() => selected ? members(selected) : [], [members, selected]);
+  const chosen = regionProducts.find(product => product.id === project);
+  const unplaced = useMemo(() => members(ADRIFT.slug), [members]);
 
-export function MapExplorer({domains,products}:Props){
+  /** Every product sits at each area it is recorded in. */
+  const floats = useMemo(() => [...COVE_AREAS, ADRIFT].flatMap(area => members(area.slug).map((product, index) => {
+    const spot = floatPosition(area, index), at = toSheet(spot.x, spot.z);
+    return {key: `${area.slug}/${product.id}`, area: area.slug as string, product, x: at.x, y: at.y, trial: trials.find(trial => trial.productId === product.id)};
+  })), [members, trials]);
+  /** Open trials whose product is not in the catalogue still get a light. */
+  const moored = useMemo(() => trials
+    .filter((trial, index) => !products.some(product => product.id === trial.productId) && trials.findIndex(other => other.productId === trial.productId) === index)
+    .map((trial, index) => {
+      const spot = mooring(index);
+      return {...trial, ...toSheet(spot.x, spot.z)};
+    }), [products, trials]);
 
- const reducedMotion=useReducedMotion();
- const locationSearch=useSearchParams()?.toString()??'';
- const panelRef=useRef<HTMLElement>(null);
- const [visibleResults,setVisibleResults]=useState(5);const [region,setRegion]=useState('');const [project,setProject]=useState('');const [query,setQuery]=useState('');const [browse,setBrowse]=useState(false);const [mobile,setMobile]=useState(false);const [fullMap,setFullMap]=useState(false);
+  const focusOn = useCallback((slug: string, productId = '') => {
+    const area = areaBySlug(slug);
+    if (!area) {
+      setView(HOME);
+      return;
+    }
+    const float = productId ? floats.find(item => item.area === slug && item.product.id === productId) : undefined;
+    const middle = float ?? toSheet(area.x, area.z), width = stage.current?.parentElement?.clientWidth ?? 1100, narrow = width < 800;
+    const radius = 0.6 * Math.sqrt(Math.max(2, members(slug).length)) * SHEET.scale + 46;
+    const zoom = float ? 5 : clamp((narrow ? 190 : 350) / radius, 2, 4.6);
+    // Leave room for the panel: it sits on the right of a wide screen and along the bottom of a narrow one.
+    setView(settle({x: middle.x + (narrow ? 0 : 150 / zoom), y: middle.y + (narrow ? 120 / zoom : -20 / zoom), zoom}));
+  }, [floats, members]);
 
- useEffect(()=>{const media=window.matchMedia('(max-width: 800px)');const sync=()=>setMobile(media.matches);sync();media.addEventListener('change',sync);return()=>media.removeEventListener('change',sync)},[]);
+  useEffect(() => {
+    const sync = () => {
+      const params = new URLSearchParams(window.location.search), slug = params.get('region') ?? '', id = params.get('project') ?? '';
+      setRegion(slug);
+      setProject(id);
+      setQuery('');
+      focusOn(slug, id);
+    };
+    sync();
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+    // A link to this same page changes only the address, so follow it.
+  }, [focusOn, locationSearch]);
 
- useEffect(()=>{const sync=()=>{const p=new URLSearchParams(window.location.search);const slug=p.get('region')??'';setRegion(slug);setProject(p.get('project')??'');setFullMap(p.get('view')==='world');setQuery('');setBrowse(false)};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync)},[locationSearch]);
+  useEffect(() => {
+    panel.current?.scrollTo({top: 0});
+  }, [region, project]);
 
- useEffect(()=>{const panel=panelRef.current;if(!panel)return;panel.scrollTop=0;panel.querySelector<HTMLElement>(".map-results")?.scrollTo({top:0});panel.querySelector<HTMLElement>(".map-list")?.scrollTo({top:0})},[region,project,browse]);
+  const go = (nextRegion: string, nextProject = '') => {
+    const params = new URLSearchParams();
+    if (nextRegion) params.set('region', nextRegion);
+    if (nextProject) params.set('project', nextProject);
+    window.history.pushState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`);
+    setRegion(nextRegion);
+    setProject(nextProject);
+    setQuery('');
+    focusOn(nextRegion, nextProject);
+  };
+  const close = () => {
+    go('');
+    document.getElementById('world-search')?.focus({preventScroll: true});
+  };
 
- const validRegion=region==='unclassified'||domains.some(d=>d.slug===region);const selected=validRegion?region:'';const current=domains.find(d=>d.slug===selected);const regionProducts=useMemo(()=>products.filter(p=>selected==='unclassified'?p.memberships.length===0:p.memberships.some(m=>m.slug===selected)),[products,selected]);
+  const needle = query.trim().toLocaleLowerCase(), categoryNeedle = needle === 'wallets' ? 'wallet' : needle;
+  const inCategory = (product: Product, slug?: string) => product.memberships.some(membership => (!slug || membership.slug === slug)
+    && membership.evidence.some(item => item.kind === 'directory-category' && item.label.toLocaleLowerCase() === categoryNeedle));
+  const matches = needle ? products.filter(product => `${product.name} ${product.description}`.toLocaleLowerCase().includes(needle) || inCategory(product)) : [];
+  const matchingAreas = needle ? domains.filter(domain =>
+    `${domain.title} ${areaBySlug(domain.slug)?.name ?? ''}`.toLocaleLowerCase().includes(needle) || TECHNOLOGY_AREAS[needle] === domain.slug) : [];
+  const found = new Set(matches.map(product => product.id));
+  const openProduct = (product: Product) => go(
+    product.memberships.find(membership => inCategory(product, membership.slug))?.slug ?? product.memberships[0]?.slug ?? ADRIFT.slug, product.id);
 
- const chosen=regionProducts.find(p=>p.id===project);const needle=query.trim().toLocaleLowerCase();const categoryNeedle=needle==='wallets'?'wallet':needle;const matches=useMemo(()=>needle?products.filter(p=>`${p.name} ${p.description}`.toLocaleLowerCase().includes(needle)||p.memberships.some(m=>m.evidence.some(e=>e.kind==='directory-category'&&e.label.toLocaleLowerCase()===categoryNeedle))):[],[products,needle,categoryNeedle]);const technologyAreas:Record<string,string>={fiber:'payments-checkout',dex:'trading-markets',wallets:'accounts-identity','rgb++':'digital-assets'};const matchingAreas=needle?domains.filter(d=>`${d.title} ${labels[d.slug]??''}`.toLocaleLowerCase().includes(needle)||technologyAreas[needle]===d.slug):[];
+  /* ---- Moving the chart by hand: drag, pinch, wheel, or the buttons. ---- */
+  const fingers = useRef(new Map<number, {x: number; y: number}>()), moved = useRef(false);
+  const unit = () => (stage.current?.clientWidth ?? SHEET.width) / SHEET.width;
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    if (!fingers.current.size) moved.current = false;
+    fingers.current.set(event.pointerId, {x: event.clientX, y: event.clientY});
+  };
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const before = fingers.current.get(event.pointerId);
+    if (!before) return;
+    const now = {x: event.clientX, y: event.clientY}, others = [...fingers.current].filter(([id]) => id !== event.pointerId).map(([, at]) => at);
+    if (!moved.current && Math.hypot(now.x - before.x, now.y - before.y) < 5) return;
+    if (!moved.current) {
+      moved.current = true;
+      setDragging(true);
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    fingers.current.set(event.pointerId, now);
+    const other = others[0], grow = other ? Math.hypot(now.x - other.x, now.y - other.y) / (Math.hypot(before.x - other.x, before.y - other.y) || 1) : 1;
+    setView(old => settle({
+      x: old.x - (now.x - before.x) / (other ? 2 : 1) / unit() / old.zoom, y: old.y - (now.y - before.y) / (other ? 2 : 1) / unit() / old.zoom, zoom: old.zoom * grow,
+    }));
+  };
+  const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(event.pointerId);
+    if (!fingers.current.size) setDragging(false);
+  };
+  const zoomBy = (amount: number) => setView(old => settle({...old, zoom: old.zoom * amount}));
+  useEffect(() => {
+    const element = stage.current?.parentElement;
+    if (!element) return;
+    const onWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault();
+      const box = stage.current!.getBoundingClientRect(), scale = box.width / SHEET.width;
+      setView(old => {
+        // Keep whatever is under the pointer under the pointer.
+        const zoom = clamp(old.zoom * Math.exp(-event.deltaY * (event.deltaMode ? 0.05 : 0.0016)), FURTHEST, NEAREST);
+        const dx = (event.clientX - box.left - box.width / 2) / scale, dy = (event.clientY - box.top - box.height / 2) / scale;
+        return settle({x: old.x + dx / old.zoom - dx / zoom, y: old.y + dy / old.zoom - dy / zoom, zoom});
+      });
+    };
+    element.addEventListener('wheel', onWheel, {passive: false});
+    return () => element.removeEventListener('wheel', onWheel);
+  }, []);
 
- const setState=(nextRegion:string,nextProject='',showWorld=false)=>{const scrollPosition=window.scrollY;const params=new URLSearchParams();if(nextRegion)params.set('region',nextRegion);if(nextProject)params.set('project',nextProject);if(showWorld)params.set('view','world');window.history.pushState(null,'',`${window.location.pathname}${params.size?`?${params}`:''}`);window.scrollTo(0,scrollPosition);setRegion(nextRegion);setProject(nextProject);setFullMap(showWorld);setQuery('');setBrowse(false)};
+  /** Where a point of the sheet lands on the stage, as a share of the stage. Moves in step with the drawing. */
+  const place = (x: number, y: number): CSSProperties => ({
+    transform: `translate(${(((x - view.x) * view.zoom) / SHEET.width + 0.5) * 100}%, ${(((y - view.y) * view.zoom) / SHEET.height + 0.5) * 100}%)`,
+  });
+  const press = (action: () => void) => ({
+    onClick: () => {if (!moved.current) action();},
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      action();
+    },
+  });
+  const open = Boolean(needle || selected), closeUp = view.zoom > 1.9;
 
- const openProduct=(p:Product)=>setState(p.memberships.find(m=>m.evidence.some(e=>e.kind==='directory-category'&&e.label.toLocaleLowerCase()===categoryNeedle))?.slug??p.memberships[0]?.slug??'unclassified',p.id);
+  return <div className="map-explorer" data-open={open} data-close={closeUp} onKeyDown={event => {
+    if (event.key === 'Escape' && open) close();
+  }}>
+    <div className="map-toolbar">
+      <label className="sr-only" htmlFor="world-search">Search products or areas</label>
+      <input id="world-search" type="search" placeholder="Search" autoComplete="off" value={query} onChange={event => {
+        setQuery(event.target.value);
+        setVisibleResults(5);
+        }}/>
+      <ExploreSwitch view="map"/>
+    </div>
 
- const mobileIndex=domains.findIndex(d=>d.slug===selected);
- const activePlace=mobile&&!fullMap?places[selected]:undefined;
+    <section className="map-sea" data-dragging={dragging} aria-label="Chart of products by area"
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
+      <div className="map-stage" ref={stage}>
+        <svg className="map-drawing" width="1100" height="800" viewBox="0 0 1100 800" aria-hidden="true">
+          <g className="map-move" style={{transform: `translate(${SHEET.width / 2 - view.x * view.zoom}px, ${SHEET.height / 2 - view.y * view.zoom}px) scale(${view.zoom})`}}>
+            {children ?? <rect width="1100" height="800" fill="#495a67"/>}
+          </g>
+        </svg>
+        {floats.map(({key, area, product, x, y, trial}) => {
+          const inFocus = selected === area, isChosen = inFocus && chosen?.id === product.id;
+          return <div className="map-pin" key={key} style={place(x, y)}>
+            <button type="button" className="map-float" tabIndex={inFocus ? 0 : -1} data-focus={inFocus} data-chosen={isChosen} data-faded={Boolean(needle && !found.has(product.id))}
+              data-trial={Boolean(trial)} aria-hidden={!inFocus} {...press(() => go(area, product.id))}><i/><span>{product.name}</span></button>
+          </div>;
+        })}
+        {moored.map(trial => <div className="map-pin" key={trial.id} style={place(trial.x, trial.y)}>
+          <Link className="map-float" data-trial="true" data-focus="true" href={`/trials/rooms/${encodeURIComponent(trial.id)}`} aria-label={`${trial.name}, open trial`}
+            onClick={event => {if (moved.current) event.preventDefault();}}><i/><span>{trial.name}</span></Link>
+        </div>)}
+        {domains.map(domain => {
+          const area = areaBySlug(domain.slug);
+          if (!area) return null;
+          const count = members(domain.slug).length, at = toSheet(area.x, area.z - (count ? 0.6 * Math.sqrt(count) + 0.5 : 0));
+          return <div className="map-pin" key={domain.slug} style={place(at.x, at.y)}>
+            <button type="button" className={`map-area${selected === domain.slug ? ' mobile-current' : ''}`} data-empty={!count}
+              aria-label={`${domain.title}, ${count} projects`} aria-pressed={selected === domain.slug} {...press(() => go(domain.slug))}>
+              {area.name}{count > 0 && <span className="place-count">{count}</span>}
+            </button>
+          </div>;
+        })}
+        {unplaced.length > 0 && <div className="map-pin" style={place(toSheet(ADRIFT.x, ADRIFT.z - 1.3).x, toSheet(ADRIFT.x, ADRIFT.z - 1.3).y)}>
+          <button type="button" className="map-area" data-empty="true" aria-label={`Projects without a map area, ${unplaced.length}`} {...press(() => go(ADRIFT.slug))}>{ADRIFT.name}<span className="place-count">{unplaced.length}</span></button>
+        </div>}
+      </div>
+    </section>
 
- return <div style={{'--district-accent':places[selected]?.color??'#b7a8ef'} as CSSProperties} className={`map-explorer ${needle||selected||browse?'has-panel':''} ${selected&&!needle?'has-district':''}`} onKeyDown={e=>{if(e.key==='Escape'&&(needle||selected||browse)){setState('');setBrowse(false);document.getElementById('world-search')?.focus({preventScroll:true})}}}><div className="map-toolbar"><label className="sr-only" htmlFor="world-search">Search projects or areas</label><input id="world-search" type="search" placeholder="Search projects or areas" value={query} onChange={e=>{setQuery(e.target.value);setVisibleResults(5);setBrowse(false)}}/><button onClick={()=>{setState('');setBrowse(!browse)}} aria-expanded={browse}>Browse areas</button><button aria-label="Projects without a map area" onClick={()=>setState('unclassified')}>No area <span>{products.filter(p=>!p.memberships.length).length}</span></button><Link href="/projects">Projects</Link></div><aside ref={panelRef} id="map-inspector" style={{borderTopColor:places[selected]?.color}} className={`map-panel ${needle||selected||browse?'panel-open':''}`} aria-label="Discover projects"><div className="map-panel-header">{selected&&!needle&&!chosen&&<div className="map-district-heading"><div key={selected} className="district-portrait" style={{background:places[selected]?.color}}>{places[selected]&&<svg className="map-place selected" data-kind={places[selected].kind} viewBox="-110 -95 220 185" aria-hidden="true"><g fill="none" stroke="#29263b" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"><Landmark kind={places[selected].kind}/><Mechanism kind={places[selected].kind}/></g></svg>}</div><div className="district-heading-copy"><h2>{current?.title??'Projects without a map area'}</h2><p>{regionProducts.length} {regionProducts.length===1?'project':'projects'}</p></div></div>}<button className="map-close" aria-label="Close discovery panel" onClick={()=>{setQuery('');setState('');setBrowse(false);document.getElementById('world-search')?.focus({preventScroll:true})}}>×</button></div>
+    <div className="map-zoom" role="group" aria-label="Zoom">
+      <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.5)} disabled={view.zoom >= NEAREST}>+</button>
+      <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.5)} disabled={view.zoom <= FURTHEST}>−</button>
+    </div>
 
- {needle?<div className="map-results" aria-live="polite"><h2>Search results</h2>{technologyAreas[needle]&&<p>Area results are broader problem groups; project matches require an exact recorded directory category.</p>}{matchingAreas.map(d=><button className="map-row" key={d.slug} onClick={()=>setState(d.slug)}><span><svg className="result-landmark" viewBox="-110 -95 220 185" aria-hidden="true"><g fill="none" stroke="#29263b" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round"><Landmark kind={places[d.slug]?.kind??0}/></g></svg>{d.title}</span><small>{products.filter(p=>p.memberships.some(m=>m.slug===d.slug)).length} projects · Area</small></button>)}{matches.slice(0,visibleResults).map(p=><button className="map-row" key={p.id} onClick={()=>openProduct(p)}><span><i className="map-mark neutral" aria-hidden="true"/>{p.name}<small className="result-description">{p.description}</small></span><small>Project</small></button>)}{matches.length>visibleResults&&<button className="map-more" onClick={()=>setVisibleResults(n=>n+5)}>Show more projects ({matches.length-visibleResults} remaining)</button>}{!matches.length&&!matchingAreas.length&&<p>No matching projects or areas.</p>}<Link className="map-text-link" href={`/projects?q=${encodeURIComponent(query.trim())}`}>Search the full catalog</Link></div>
+    <aside ref={panel} id="map-inspector" className="map-panel paper" aria-label="Discover projects" hidden={!open}>
+      <button type="button" className="map-close" aria-label="Close discovery panel" onClick={close}>×</button>
+      {needle ? <div className="map-results" aria-live="polite">
+        <h2 className="sr-only">Search results</h2>
+        {TECHNOLOGY_AREAS[needle] && <p>Exact matches from the directory.</p>}
+        <div className="map-list">
+          {matchingAreas.map(domain => <button type="button" className="map-row" key={domain.slug} onClick={() => go(domain.slug)}>
+            <strong>{domain.title}</strong><small>Area, {plural(members(domain.slug).length)}</small>
+          </button>)}
+          {matches.slice(0, visibleResults).map(product => <button type="button" className="map-row" key={product.id} onClick={() => openProduct(product)}>
+            <strong>{product.name}</strong><small>{product.description}</small>
+          </button>)}
+        </div>
+        {matches.length > visibleResults && <button type="button" className="quiet" onClick={() => setVisibleResults(count => count + 5)}>Show more ({matches.length - visibleResults} left)</button>}
+        {!matches.length && !matchingAreas.length && <p>No matching projects or areas.</p>}
+        <Link className="quiet" href={`/projects?q=${encodeURIComponent(query.trim())}`}>Search everything</Link>
+      </div>
 
- :chosen?<div className="map-results map-passport"><button className="map-back" onClick={()=>setState(selected)}>Back to {current?.title??'projects without a map area'}</button><h2>{chosen.name}</h2><p>{chosen.description||'No description is available in the project record.'}</p><p className="map-caveat">{chosen.historical?'Historical listing':'Source-backed listing'} · Current availability unknown</p><h3>{current?.title??'Projects without a map area'}</h3>{selected==='unclassified'?<p>No supported problem-group placement is recorded.</p>:<div><p>{reasonLabel(chosen.memberships.find(m=>m.slug===selected)?.evidence[0]??{kind:'source-claim',label:'No placement reason available'})}</p><details className="map-evidence"><summary>Source details</summary><ul className="map-reasons">{(chosen.memberships.find(m=>m.slug===selected)?.evidence??[]).map((r,i)=><li key={i}>{reasonLabel(r)}{r.verification?` · ${r.verification}`:''}{r.opportunityId&&<> <Link href={`/opportunities/${encodeURIComponent(r.opportunityId)}`}>Saved record</Link></>}{r.sourceUrl&&safeSource(r.sourceUrl)&&<> <a href={safeSource(r.sourceUrl)!} target="_blank" rel="noreferrer">Source</a></>}</li>)}</ul></details></div>}<p className="map-caveat">A placement is a source-backed starting point; it does not establish compatibility.</p><Link className="map-primary" href={`/projects/${encodeURIComponent(chosen.id)}?region=${encodeURIComponent(selected)}`}>Open Product Passport</Link>{safeSource(chosen.sourceUrl)&&<p><a className="map-text-link" href={safeSource(chosen.sourceUrl)!} target="_blank" rel="noreferrer">Project source</a></p>}</div>
+      : chosen ? <div className="map-results">
+        <button type="button" className="back" onClick={() => go(selected)}>Back to {current?.title ?? 'Not placed yet'}</button>
+        <h2>{chosen.name}</h2>
+        <p>{chosen.description || 'No description is available in the project record.'}</p>
+        <div className="bar">
+          {trials.filter(trial => trial.productId === chosen.id).slice(0, 1).map(trial => <Link className="button" key={trial.id} href={`/trials/rooms/${encodeURIComponent(trial.id)}`}>Try it</Link>)}
+          <Link className={trials.some(trial => trial.productId === chosen.id) ? 'button secondary' : 'button'} href={`/projects/${encodeURIComponent(chosen.id)}?region=${encodeURIComponent(selected)}`}>Open</Link>
+        </div>
+        <div className="map-why">
+          <h3>Why it’s here</h3>
+          {selected === ADRIFT.slug ? <p>No supported problem-group placement is recorded.</p> : <>
+            <p>{reasonLabel(chosen.memberships.find(membership => membership.slug === selected)?.evidence[0] ?? {kind: 'source-claim', label: 'No placement reason available'})}</p>
+            <details><summary>Source details</summary><ul>
+              {(chosen.memberships.find(membership => membership.slug === selected)?.evidence ?? []).map((reason, index) => {
+                const source = reason.sourceUrl ? safeSource(reason.sourceUrl) : null;
+                return <li key={index}>{reasonLabel(reason)}{reason.verification ? ` · ${reason.verification}` : ''}
+                  {reason.opportunityId && <> <Link href={`/opportunities/${encodeURIComponent(reason.opportunityId)}`}>Saved record</Link></>}
+                  {source && <> <a href={source} target="_blank" rel="noreferrer">Source</a></>}</li>;
+              })}
+            </ul></details>
+          </>}
+          <p className="map-caveat">{chosen.historical ? 'From an older record' : 'From public records'}. We haven’t checked that it works.</p>
+          {safeSource(chosen.sourceUrl) && <a className="quiet" href={safeSource(chosen.sourceUrl)!} target="_blank" rel="noreferrer">Source</a>}
+        </div>
+      </div>
 
- :selected?<div className="map-results map-district-results">{regionProducts.length?<div className="map-list map-district-list">{regionProducts.map(p=><button className="map-row project-row" key={p.id} onClick={()=>setState(selected,p.id)}><span><i className="map-mark neutral" aria-hidden="true"/>{p.name}</span><small>{p.description||'Open project preview'}</small></button>)}</div>:<div><h3>No products are grouped here yet.</h3><p>No source-backed placements are recorded. Relevant products may be grouped elsewhere.</p></div>}<Link className="map-text-link" href="/projects">Search all projects</Link></div>
+      : selected ? <div className="map-results">
+        <h2>{current?.title ?? ADRIFT.name}</h2>
+        <p>{regionProducts.length ? plural(regionProducts.length) : 'Nothing found here yet.'}</p>
+        <div className="map-list">{regionProducts.map(product => <button type="button" className="map-row" key={product.id} onClick={() => go(selected, product.id)}>
+          <strong>{product.name}</strong><small>{product.description || 'Open project preview'}</small>
+        </button>)}</div>
+      </div>
 
- :browse?<div className="map-results"><div className="map-list-heading"><h2>Explore areas</h2><span>{products.length} {products.length===1?'project':'projects'}</span></div>{!products.length&&<p>No product records are currently available.</p>}<div className="map-list">{domains.map(d=>{const count=products.filter(p=>p.memberships.some(m=>m.slug===d.slug)).length;return <button className="map-row" key={d.slug} onClick={()=>setState(d.slug)}><span>{d.title}</span><small>{count}</small></button>})}</div><button className="map-unmapped" onClick={()=>setState('unclassified')}>Projects without a map area <span>{products.filter(p=>!p.memberships.length).length}</span></button><p className="map-caveat">Areas are browsing groups, not verified connections.</p></div>:null}
-
- </aside><section className="map-landscape" aria-label="Illustrated product world"><div className="landscape-frame" data-focused={Boolean(activePlace)}><motion.svg width="1100" height="800" viewBox="0 0 1100 800" initial={false} animate={{viewBox: mobile&&activePlace?`${activePlace.x-190} ${activePlace.y-150} 380 300`:"0 0 1100 800"}} transition={{duration:reducedMotion?0:.4,ease:[.22,1,.36,1]}} xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Choose a problem area"><rect x="-300" y="-300" width="1700" height="1400" fill="#b9dde0"/><path d="M-100 122Q75 15 245 74T545 78Q700 10 890 70T1200 80V665Q1060 605 920 670T610 696Q450 650 304 710T-100 675Z" fill="#f7f0d9" stroke="#29263b" strokeWidth="5"/><path d="M-100 575Q130 535 260 588T560 620Q720 573 835 610T1200 568V800H-100Z" fill="#a7d3d0" stroke="#29263b" strokeWidth="4"/><path d="M-40 333Q110 370 220 321T450 287Q590 330 690 318T1110 274M50 527Q200 470 322 510T570 560Q746 521 884 494T1100 470" fill="none" stroke="#e2c99c" strokeWidth="32" strokeLinecap="round"/><path d="M-40 333Q110 370 220 321T450 287Q590 330 690 318T1110 274M50 527Q200 470 322 510T570 560Q746 521 884 494T1100 470" fill="none" stroke="#fff8e8" strokeWidth="4" strokeDasharray="15 18"/><g fill="none" stroke="#729e90" strokeWidth="4"><path d="M205 152q12-30 24 0m-12-23v31M295 368q12-30 24 0m-12-23v31M770 95q12-30 24 0m-12-23v31M1000 540q12-30 24 0m-12-23v31"/><path d="M160 685q30-12 60 0m560 55q30-12 60 0"/></g>{domains.map(d=>{const place=places[d.slug];if(!place)return null;const count=products.filter(p=>p.memberships.some(m=>m.slug===d.slug)).length;return <g className={`map-place ${selected===d.slug?'selected':''} ${activePlace&&selected===d.slug?'mobile-current':''}`} key={d.slug} data-kind={place.kind} role="button" tabIndex={activePlace&&selected!==d.slug?-1:0} aria-hidden={Boolean(activePlace&&selected!==d.slug)} aria-label={`${d.title}, ${products.filter(p=>p.memberships.some(m=>m.slug===d.slug)).length} projects`} aria-pressed={selected===d.slug} onClick={()=>{setState(d.slug);}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setState(d.slug);}}} transform={`translate(${place.x} ${place.y})`}><path className="place-ground" d={grounds[place.kind]}/><g className="place-art" stroke="#29263b" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"><Landmark kind={place.kind}/><Mechanism kind={place.kind}/></g><text className="place-label" textAnchor="middle" y="108">{labels[d.slug]}</text>{count>0&&<g className="place-count" aria-hidden="true"><circle cx="85" cy="-70" r="18"/><text x="85" y="-64" textAnchor="middle">{count}</text></g>}</g>})}</motion.svg></div>{activePlace&&<div className="map-mobile-nav"><button onClick={()=>setState(domains[(mobileIndex+domains.length-1)%domains.length].slug)} aria-label="Previous area">Previous</button><strong>{labels[domains[mobileIndex]?.slug]}</strong><button onClick={()=>setState(domains[(mobileIndex+1)%domains.length].slug)} aria-label="Next area">Next</button><button className="map-mobile-select" onClick={()=>setState(selected,project,true)}>View full map</button><button className="map-mobile-inspector" onClick={()=>panelRef.current?.scrollIntoView({behavior:reducedMotion?'auto':'smooth',block:'start'})}>Explore {labels[selected]} projects ↓</button></div>}</section></div>
-
+      : null}
+    </aside>
+  </div>;
 }

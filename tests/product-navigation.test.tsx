@@ -4,7 +4,6 @@ import {createRoot, type Root} from 'react-dom/client';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {MapExplorer} from '../app/map/world-explorer';
 import {CatalogFilters} from '../app/projects/catalog-filters';
-import {PassportSections, passportSectionHref} from '../app/projects/[id]/passport-sections';
 import {ResultsTabs} from '../app/results/results-tabs';
 import {SiteNav} from '../app/site-nav';
 import {PROBLEM_DOMAINS} from '../lib/problem-map';
@@ -62,7 +61,11 @@ describe('product navigation', () => {
 
   it('keeps Results content aligned with same-page navigation and tab clicks', () => {
     window.history.replaceState(null, '', '/results?view=technical');
-    const tabs = () => <ResultsTabs initialView="technical" feedback="Feedback" connections="Connections" technical="Receipts" />;
+    const tabs = () => <ResultsTabs initialView="technical" sections={[
+      {view: 'feedback', label: 'Feedback', content: 'Feedback'},
+      {view: 'connections', label: 'Connections', content: 'Connections'},
+      {view: 'technical', label: 'Receipts', content: 'Receipts'},
+    ]} />;
     render(tabs());
     expect(container.querySelector('#technical-executions')?.hasAttribute('hidden')).toBe(false);
     window.history.replaceState(null, '', '/results');
@@ -75,8 +78,7 @@ describe('product navigation', () => {
 
   it('clears catalog filters when the main navigation returns to the catalog', () => {
     window.history.replaceState(null, '', '/projects?category=Fiber');
-    const filters = (category: string) => <CatalogFilters productCategories={['Fiber']}
-      needCategories={[]} productCategory={category} needCategory="" query="" />;
+    const filters = (category: string) => <CatalogFilters productCategories={['Fiber']} productCategory={category} query="" />;
     render(filters('Fiber'));
     expect(container.querySelector('input[name="category"]')?.getAttribute('value')).toBe('Fiber');
     window.history.replaceState(null, '', '/projects');
@@ -87,8 +89,7 @@ describe('product navigation', () => {
   it('preserves newer catalog input when a previous search navigation completes', () => {
     vi.useFakeTimers();
     window.history.replaceState(null, '', '/projects?q=pay');
-    const filters = () => <CatalogFilters productCategories={[]}
-      needCategories={[]} productCategory="" needCategory="" query="pay" />;
+    const filters = () => <CatalogFilters productCategories={[]} productCategory="" query="pay" />;
     render(filters());
     const input = container.querySelector('input[name="q"]') as HTMLInputElement;
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
@@ -106,21 +107,14 @@ describe('product navigation', () => {
     expect(router.replace).toHaveBeenLastCalledWith('/projects?q=payment', {scroll: false});
   });
 
-  it('offers every Passport section and preserves the selected map area on return', () => {
-    render(<PassportSections id="example" district="payments-checkout" view="evidence" />);
-    expect(Array.from(container.querySelectorAll('a'), a => a.textContent)).toEqual(['Overview', 'Connections', 'Trials', 'Evidence']);
-    expect(container.querySelector('a[aria-current="page"]')?.textContent).toBe('Evidence');
-    expect(container.querySelector('a[href="/projects/example?region=payments-checkout"]')?.textContent).toBe('Overview');
-    expect(passportSectionHref('example', undefined, 'overview')).toBe('/projects/example');
-    expect(passportSectionHref('a/b', 'payments-checkout', 'trials')).toBe('/projects/a%2Fb?region=payments-checkout&view=trials');
-  });
-
-  it('closes the mobile menu even when the selected link is the current page', () => {
-    window.history.replaceState(null, '', '/map');
+  it('offers every main place on wide and narrow screens and marks the current one', () => {
+    window.history.replaceState(null, '', '/projects/example');
     render(<SiteNav />);
-    const menu = container.querySelector('details')!;
-    menu.open = true;
-    click(menu.querySelector('a[href="/map"]')!);
-    expect(menu.open).toBe(false);
+    const menus = Array.from(container.querySelectorAll('nav[aria-label="Main navigation"]'));
+    expect(menus).toHaveLength(2);
+    for (const menu of menus) {
+      for (const href of ['/map', '/trials', '/opportunities', '/account']) expect(menu.querySelector(`a[href="${href}"]`)).toBeTruthy();
+      expect(Array.from(menu.querySelectorAll('a[aria-current="page"]'), link => link.getAttribute('href'))).toEqual(['/map']);
+    }
   });
 });

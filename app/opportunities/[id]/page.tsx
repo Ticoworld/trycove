@@ -1,3 +1,4 @@
+import {TrailBar} from '../../components/trail-bar';
 import {displayOpportunityText} from '../display-text';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
@@ -15,14 +16,11 @@ import {hasOrganizerSession} from '../../../lib/organizer-auth';
 import {authenticatedUser,isOrganizer,checkProjectPermission} from '../../../lib/authorization';
 import {qualifiedPreviewEnabled} from '../../../lib/qualified-map';
 import {listPublishedTrials} from '../../../lib/trials/trial-packs';
-import {Fraunces,Geist} from 'next/font/google';
 import {relationshipProfiles} from '../relationship-profiles';
 import {RelationshipVisual} from '../relationship-visual';
-import '../connections.css';
-import {canViewOpportunity,canManageOpportunity} from '../../../lib/opportunity-visibility';
+import styles from '../connections.module.css';
+import {canManageOpportunity,listOpportunities,publicOpportunityIds} from '../../../lib/opportunity-visibility';
 import {EvidenceDialog} from '../../projects/[id]/evidence-dialog';
-const display=Fraunces({subsets:['latin'],style:['normal','italic'],variable:'--connection-display',display:'swap'});
-const ui=Geist({subsets:['latin'],variable:'--connection-ui',display:'swap'});
 
 export const dynamic='force-dynamic';
 type ConnectionDetails={boundary?:string;adapter?:string;findings?:Array<{dimension:string;state:string;explanation:string}>;providerRevision?:string;consumerRevision?:string};
@@ -32,13 +30,16 @@ function safeExternalUrl(raw:string){
 }
 
 export default async function Page({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{view?:string}>}){
- const {id}=await params;const query=await searchParams;const section=query.view==='records'?'evidence':query.view==='reviews'?'reviews':query.view==='follow-up'?'follow-up':'opportunity';const showRecords=section!=='opportunity';
- const organizer=await hasOrganizerSession();
- const [opportunity]=await db.select().from(opportunities).where(eq(opportunities.id,id));
- if(!opportunity||!await canViewOpportunity(opportunity))notFound();
- const privileged=await canManageOpportunity(opportunity);
- const linkedTrial=(await listPublishedTrials()).find(room=>room.problemMap?.opportunityId===id);
- const allProjects=await db.select().from(projects).where(inArray(projects.id,[opportunity.projectA,...opportunity.projectB?[opportunity.projectB]:[]]));
+ const {id}=await params;const query=await searchParams;const wanted=query.view==='records'?'evidence':query.view==='reviews'?'reviews':query.view==='follow-up'?'follow-up':'opportunity';
+ const [organizer,everyOpportunity,everyTrial]=await Promise.all([hasOrganizerSession(),listOpportunities(),listPublishedTrials()]);
+ const opportunity=everyOpportunity.find(row=>row.id===id);
+ if(!opportunity)notFound();
+ const [publicIds,privileged,allProjects]=await Promise.all([publicOpportunityIds([opportunity]),canManageOpportunity(opportunity),
+  db.select().from(projects).where(inArray(projects.id,[opportunity.projectA,...opportunity.projectB?[opportunity.projectB]:[]]))]);
+ if(!publicIds.has(id)&&!privileged)notFound();
+ // The working notes are for the people who run this connection. Everyone else gets one readable page.
+ const section=privileged?wanted:'opportunity';const showRecords=section!=='opportunity';
+ const linkedTrial=everyTrial.find(room=>room.problemMap?.opportunityId===id);
  const consumer=allProjects.find(project=>project.id===opportunity.projectA);
  const provider=allProjects.find(project=>project.id===opportunity.projectB);
  const capabilities=privileged?await db.select().from(candidateCapabilities).where(eq(candidateCapabilities.opportunityId,id)):[];
@@ -85,14 +86,28 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
  const recordsHref=`/opportunities/${encodeURIComponent(id)}?view=records`;const overviewHref=`/opportunities/${encodeURIComponent(id)}`;const reviewHref=`${overviewHref}?view=reviews`;const followHref=`${overviewHref}?view=follow-up`;
  const tested=Boolean(receipts.length||trials.length);const testingRequest=opportunity.kind==='user-testing';
 
- return <div className={`connections connection-workspace ${display.variable} ${ui.variable}`}>
-  <Link className="connection-return" href="/opportunities">Connections</Link>
-  <section className="connection-intro"><p className="connection-state">{testingRequest?'Testing request':provider?'Potential collaboration':sourceEvidence.length?'Documented need':'Recorded request'}{tested?' · trial record available':''}</p><h1>{displayOpportunityText(opportunity.problem)}</h1><RelationshipVisual consumer={consumerProfile} provider={providerProfile} tested={Boolean(provider&&tested)}/><div className="connection-profile-links">{(consumerProfile.visible||permitted.has(consumerProfile.id))&&<Link href={`/projects/${encodeURIComponent(consumerProfile.id)}`}>View {consumerProfile.name}</Link>}{providerProfile&&(providerProfile.visible||permitted.has(providerProfile.id))&&<Link href={`/projects/${encodeURIComponent(providerProfile.id)}`}>View {providerProfile.name}</Link>}</div></section>
-  <nav className="connection-workspace-nav" aria-label="Connection sections"><Link href={overviewHref} aria-current={section==='opportunity'?'page':undefined}>Opportunity</Link><Link href={recordsHref} aria-current={section==='evidence'?'page':undefined}>Evidence</Link><Link href={reviewHref} aria-current={section==='reviews'?'page':undefined}>Reviews</Link><Link href={followHref} aria-current={section==='follow-up'?'page':undefined}>Follow-through</Link></nav>
-  {!showRecords&&<div className="connection-overview"><section><h2>{testingRequest?'What the request asks':provider?'Why this could help':'What is needed'}</h2><p>{opportunity.reasoning}</p>{!provider&&<p className="connection-note">No collaborator is named in this record; others may exist. The source request may be historical.</p>}{provider&&!testingRequest&&<p className="connection-note">This is a proposed relationship. Compatibility, participation and adoption remain unconfirmed.</p>}</section><section className="connection-next"><h2>Take a closer look</h2>{linkedTrial?<><p>A published Trial Room is available for this request.</p><Link className="connection-button" href={`/trials/rooms/${linkedTrial.id}`}>Explore Trial Room</Link></>:<><p>{sourceEvidence.length?`${sourceEvidence.length} source ${sourceEvidence.length===1?'record is':'records are'} available to inspect.`:'Explore the saved context and follow-through for this opportunity.'}</p><Link className="connection-button" href={recordsHref}>Explore evidence</Link></>}{tested&&<p className="connection-note">Recorded trial result: {receipts[0]?.result??trials[0]?.result}. Results are limited to their described scope; independent reproduction is not assumed.</p>}</section></div>}
+ return <><TrailBar href="/opportunities">Help wanted</TrailBar><div className={styles.one}>
+  
+  <section className={styles.hero}><RelationshipVisual consumer={consumerProfile} provider={providerProfile} tested={Boolean(provider&&tested)}>
+   <h1>{displayOpportunityText(opportunity.problem)}</h1>
+   <b data-tried={tested}>{tested?`Trial recorded: ${receipts[0]?.result??trials[0]?.result}`:testingRequest?'Wants testers':provider?'Just an idea so far':'Nobody yet'}</b>
+   {linkedTrial&&<Link className="button" href={`/trials/rooms/${linkedTrial.id}`}>Try it</Link>}
+  </RelationshipVisual></section>
+  {privileged&&<nav className={`tabs ${styles.tabs}`} aria-label="Working notes">{([['opportunity','Public page',overviewHref],['evidence','Evidence',recordsHref],['reviews','Reviews',reviewHref],['follow-up','Follow-up',followHref]] as const).map(([key,label,href])=><Link key={key} scroll={false} href={href} aria-current={section===key?'page':undefined}>{label}</Link>)}</nav>}
+  {!showRecords&&<div className={styles.about}>
+   <p>{opportunity.reasoning}</p>
+   <div className="bar">{[consumerProfile,providerProfile].filter(profile=>profile&&(profile.visible||permitted.has(profile.id))).map(profile=><Link className="button secondary" key={profile!.id} href={`/projects/${encodeURIComponent(profile!.id)}`}>{profile!.name}</Link>)}</div>
+   <p className={styles.note}>{provider?testingRequest?'A public request. Nobody has confirmed they’re taking part.':'Nobody has confirmed that they fit, or that they’ve spoken.':'From a public record. It may be old, and someone may already have answered.'}</p>
+   <details><summary>The details</summary><div className={styles.prose}>
+    {connectionDetails?.boundary&&connectionDetails.adapter?<><h3>Where they would meet</h3><p>{connectionDetails.boundary}</p><h3>What would join them</h3><p>{connectionDetails.adapter}</p></>:opportunity.requirements&&<><h3>What it would take</h3><p>{opportunity.requirements}</p></>}
+    {opportunity.experiment&&<><h3>How to find out</h3><p>{opportunity.experiment}</p></>}
+    {trials.map(trial=><p key={trial.id}><strong>Trial, {trial.result}.</strong> {trial.details}</p>)}
+    {receipts.length>0&&<div className="bar">{receipts.map(receipt=><Link className="quiet" key={receipt.id} href={`/trials/${encodeURIComponent(receipt.id)}`}>Run record, {receipt.createdAt.toISOString().slice(0,10)}: {receipt.result}</Link>)}</div>}
+   </div></details>
+  </div>}
   {showRecords&&<>
-  <div className="detail section">
-   <div className="prose">
+  <div className={styles.records}>
+   <div className={styles.prose}>
     {section==='evidence'&&<>
     <h2>Why these projects?</h2><p>{opportunity.reasoning}</p>
     <h2>{provider?'Compatibility & unknowns':'Search decision and unknowns'}</h2>
@@ -120,7 +135,7 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
        <h4>Smallest useful next experiment</h4><p>{qualificationReport.supplyGap.smallestUsefulExperiment}</p>
        <h4>Participation required</h4><ul>{qualificationReport.supplyGap.requiredParticipation.map(item=><li key={item}>{item}</li>)}</ul>
        <h4>Success criteria</h4><ul>{qualificationReport.supplyGap.successCriteria.map(item=><li key={item}>{item}</li>)}</ul>
-       <h4>Alternatives reviewed</h4>{qualificationReport.supplyGap.alternatives.map((item,index)=><p key={`${item.name}-${index}`}><strong>{item.name}.</strong> {item.finding}{item.evidenceUrl&&(()=>{const href=safeExternalUrl(item.evidenceUrl);return href?<>{' '}<a className="source" href={href} target="_blank" rel="noreferrer">Source ↗</a></>:null})()}</p>)}
+       <h4>Alternatives reviewed</h4>{qualificationReport.supplyGap.alternatives.map((item,index)=><p key={`${item.name}-${index}`}><strong>{item.name}.</strong> {item.finding}{item.evidenceUrl&&(()=>{const href=safeExternalUrl(item.evidenceUrl);return href?<>{' '}<a className="quiet" href={href} target="_blank" rel="noreferrer">Source ↗</a></>:null})()}</p>)}
        <h4>Missing evidence</h4><ul>{qualificationReport.supplyGap.missingEvidence.map(item=><li key={item}>{item}</li>)}</ul>
        <h4>Next human action</h4><p>{qualificationReport.supplyGap.nextHumanAction}</p>
        <p className="tag">Action status: {qualificationReport.supplyGap.actionStatus} · external action sent: {qualificationReport.supplyGap.externalActionSent?'yes':'no'}</p>
@@ -133,10 +148,10 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
        <p><strong>Engine disposition:</strong> {candidate.engineDisposition} · <strong>Current source:</strong> {candidate.sourceState.state.toUpperCase()} (updated {candidate.sourceState.updatedAt.slice(0,10)}; checked {candidate.sourceState.checkedAt.slice(0,10)}) · <strong>Freshness:</strong> {candidate.currentState.freshness}</p>
        <p><strong>Current-state finding:</strong> {candidate.currentState.summary} {candidate.currentState.uncertainty}</p>
        <p><strong>Next action:</strong> {candidate.assessment.nextAction}</p>
-       <details><summary>Inspect source evidence ({candidate.assessment.evidence.length})</summary>{candidate.assessment.evidence.map((item,index)=>{const href=safeExternalUrl(item.sourceUrl);return <article key={`${item.sourceUrl}-${item.revision??index}`}><span className="tag">{item.evidenceType}{item.revision?` · ${item.revision}`:''}</span><blockquote><p>{item.excerpt}</p></blockquote><p>{item.verification}</p>{href&&<a className="source" href={href} target="_blank" rel="noreferrer">Open evidence ↗</a>}</article>})}</details>
+       <details><summary>Inspect source evidence ({candidate.assessment.evidence.length})</summary>{candidate.assessment.evidence.map((item,index)=>{const href=safeExternalUrl(item.sourceUrl);return <article key={`${item.sourceUrl}-${item.revision??index}`}><span className="tag">{item.evidenceType}{item.revision?` · ${item.revision}`:''}</span><blockquote><p>{item.excerpt}</p></blockquote><p>{item.verification}</p>{href&&<a className="quiet" href={href} target="_blank" rel="noreferrer">Open evidence ↗</a>}</article>})}</details>
        {candidate.rejectedAlternatives.map((alternative,index)=><p key={`${alternative.sourceUrl}-${index}`}><strong>Rejected engine alternative:</strong> {alternative.providerClaim} — {alternative.reason}</p>)}
        {candidate.assessment.unknowns.length>0&&<p><strong>Unknown:</strong> {candidate.assessment.unknowns.join(' · ')}</p>}
-       {(()=>{const href=safeExternalUrl(candidate.need.sourceUrl);return href?<a className="source" href={href} target="_blank" rel="noreferrer">Open exact builder source ↗</a>:null})()}
+       {(()=>{const href=safeExternalUrl(candidate.need.sourceUrl);return href?<a className="quiet" href={href} target="_blank" rel="noreferrer">Open exact builder source ↗</a>:null})()}
       </article>)}</div>
       <p className="muted">Evidence bundle {qualificationReport.evaluation.reviewInputSha256.slice(0,16)} · source snapshot {qualificationReport.evaluation.sourceSnapshotSha256.slice(0,16)} · external outcome {qualificationReport.externalOutcome}.</p>
      </>:<><h2 id="qualification-review">Qualification review</h2><p className="muted">A saved qualification record exists but failed validation for display. The original record remains preserved.</p></>}
@@ -153,11 +168,11 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
        <p><strong>Purpose:</strong> {workspaceCandidate.contactDraft.purpose}</p>
        <p><strong>Question:</strong> {workspaceCandidate.contactDraft.question}</p>
        <blockquote><p>{workspaceCandidate.contactDraft.draft}</p></blockquote>
-       {workspaceCandidate.contactDraft.needEvidence.map((item,index)=>{const href=safeExternalUrl(item.sourceUrl);return href?<a className="source" key={`${item.sourceUrl}-${index}`} href={href} target="_blank" rel="noreferrer">Inspect original need ↗</a>:null})}
+       {workspaceCandidate.contactDraft.needEvidence.map((item,index)=>{const href=safeExternalUrl(item.sourceUrl);return href?<a className="quiet" key={`${item.sourceUrl}-${index}`} href={href} target="_blank" rel="noreferrer">Inspect original need ↗</a>:null})}
        <p className="muted">No message was sent, no follow-up response was recorded, no volunteers were recruited, and no pilot was agreed.</p>
       </div>}
       {priorWorkReport.actionReadiness==='NO_CONTACT_WORTHY_OPPORTUNITY'&&<p>No reviewed candidate currently justifies first contact. The individual unresolved questions and evidence gaps remain below.</p>}
-      {priorWorkReport.repositoryResolutions.filter(item=>item.requestedUrl.replace(/\/$/,'').toLowerCase()!==item.canonicalUrl.replace(/\/$/,'').toLowerCase()).map(item=><p key={`${item.requestedUrl}-${item.repositoryId}`}>Resolved repository alias: <a className="source" href={item.requestedUrl} target="_blank" rel="noreferrer">{item.requestedUrl}</a> → <a className="source" href={item.canonicalUrl} target="_blank" rel="noreferrer">{item.canonicalUrl}</a> (GitHub repository ID {item.repositoryId}; {item.resolution}).</p>)}
+      {priorWorkReport.repositoryResolutions.filter(item=>item.requestedUrl.replace(/\/$/,'').toLowerCase()!==item.canonicalUrl.replace(/\/$/,'').toLowerCase()).map(item=><p key={`${item.requestedUrl}-${item.repositoryId}`}>Resolved repository alias: <a className="quiet" href={item.requestedUrl} target="_blank" rel="noreferrer">{item.requestedUrl}</a> → <a className="quiet" href={item.canonicalUrl} target="_blank" rel="noreferrer">{item.canonicalUrl}</a> (GitHub repository ID {item.repositoryId}; {item.resolution}).</p>)}
      </article>
      <div className="stack">{priorWorkReport.candidates.map(candidate=><details className="card" key={candidate.candidateId} open={candidate.candidateId===workspaceCandidate?.candidateId}>
       <summary><strong>{candidate.projectName}</strong> · prior {candidate.previousConclusion.outcome} → {candidate.actionReadiness} · pilot {candidate.pilotReadiness}</summary>
@@ -166,13 +181,13 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
       <p><strong>Current need:</strong> {candidate.needState} · <strong>Question:</strong> {candidate.questionState} · <strong>Discussion:</strong> {candidate.discussion.completeness}, {candidate.discussion.commentCount} comments{candidate.discussion.latestCommentAt?`, last ${candidate.discussion.latestCommentAt.slice(0,10)}`:''}.</p>
       <p><strong>Implementation:</strong> {candidate.implementationEvidence.reported?'maintainer reported · ':''}{candidate.implementationEvidence.observed?'code observed · ':''}{candidate.implementationEvidence.demonstrated?'demonstration recorded · ':''}{candidate.implementationEvidence.adopted?'adoption evidenced':'no implementation/adoption finding in this capability scope'}</p>
       <p><strong>Related integration milestones:</strong> {Object.entries(candidate.relatedIntegrationMilestones).filter(([,value])=>value).map(([key])=>key).join(', ')||'none found in this bounded review'}{candidate.relatedIntegrationDemonstration!=='none_found'?` · demonstration: ${candidate.relatedIntegrationDemonstration}`:''}</p>
-      {candidate.relatedPullRequests.map(pull=><p key={pull.url}><strong>Linked PR:</strong> <a className="source" href={pull.url} target="_blank" rel="noreferrer">{pull.title} ↗</a> · {pull.state}, {pull.merged?'merged':'unmerged'} · head {pull.headSha} · files {pull.filesStatus}.</p>)}
+      {candidate.relatedPullRequests.map(pull=><p key={pull.url}><strong>Linked PR:</strong> <a className="quiet" href={pull.url} target="_blank" rel="noreferrer">{pull.title} ↗</a> · {pull.state}, {pull.merged?'merged':'unmerged'} · head {pull.headSha} · files {pull.filesStatus}.</p>)}
       <p>{candidate.rationale}</p>
       <h4>Subsequent evidence</h4>
       {candidate.events.map(event=><article key={event.eventId}>
        <span className="tag">{event.eventType.replaceAll('_',' ')} · {event.verification.replaceAll('_',' ')} · {event.relationship.replaceAll('_',' ')}</span>
        <p>{event.summary}</p>
-       {event.references.map((reference,index)=>{const href=safeExternalUrl(reference.sourceUrl),comment=reference.commentId?candidate.discussion.commentTimeline.find(item=>item.id===reference.commentId):null;return <div key={`${reference.sourceUrl}-${index}`}><blockquote><p>{reference.quote}</p></blockquote><p>{comment?`@${comment.author} · ${comment.createdAt.slice(0,10)} · `:''}{href&&<a className="source" href={href} target="_blank" rel="noreferrer">Open cited source ↗</a>}{reference.revision?` · revision ${reference.revision}`:''}</p></div>})}
+       {event.references.map((reference,index)=>{const href=safeExternalUrl(reference.sourceUrl),comment=reference.commentId?candidate.discussion.commentTimeline.find(item=>item.id===reference.commentId):null;return <div key={`${reference.sourceUrl}-${index}`}><blockquote><p>{reference.quote}</p></blockquote><p>{comment?`@${comment.author} · ${comment.createdAt.slice(0,10)} · `:''}{href&&<a className="quiet" href={href} target="_blank" rel="noreferrer">Open cited source ↗</a>}{reference.revision?` · revision ${reference.revision}`:''}</p></div>})}
       </article>)}
       {candidate.remainingUnknowns.length>0&&<><h4>Still unknown</h4><ul>{candidate.remainingUnknowns.map(item=><li key={item}>{item}</li>)}</ul></>}
       <p><strong>Next action:</strong> {candidate.nextAction}</p>
@@ -181,7 +196,7 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
        <summary>Independent control: {priorWorkReport.control.projectName} · {priorWorkReport.control.actionReadiness} · pilot {priorWorkReport.control.pilotReadiness}</summary>
        <blockquote><p>{priorWorkReport.control.needExcerpt}</p></blockquote>
        <p>{priorWorkReport.control.rationale}</p>
-       {priorWorkReport.control.events.map(event=><article key={event.eventId}><span className="tag">{event.eventType.replaceAll('_',' ')} · {event.verification.replaceAll('_',' ')}</span><p>{event.summary}</p>{event.references.map((reference,index)=>{const href=safeExternalUrl(reference.sourceUrl),comment=reference.commentId?priorWorkReport?.control.discussion.commentTimeline.find(item=>item.id===reference.commentId):null;return <div key={`${reference.sourceUrl}-${index}`}><blockquote><p>{reference.quote}</p></blockquote><p>{comment?`@${comment.author} · ${comment.createdAt.slice(0,10)} · `:''}{href&&<a className="source" href={href} target="_blank" rel="noreferrer">Open cited source ↗</a>}</p></div>})}</article>)}
+       {priorWorkReport.control.events.map(event=><article key={event.eventId}><span className="tag">{event.eventType.replaceAll('_',' ')} · {event.verification.replaceAll('_',' ')}</span><p>{event.summary}</p>{event.references.map((reference,index)=>{const href=safeExternalUrl(reference.sourceUrl),comment=reference.commentId?priorWorkReport?.control.discussion.commentTimeline.find(item=>item.id===reference.commentId):null;return <div key={`${reference.sourceUrl}-${index}`}><blockquote><p>{reference.quote}</p></blockquote><p>{comment?`@${comment.author} · ${comment.createdAt.slice(0,10)} · `:''}{href&&<a className="quiet" href={href} target="_blank" rel="noreferrer">Open cited source ↗</a>}</p></div>})}</article>)}
        <h4>Still unknown</h4><ul>{priorWorkReport.control.remainingUnknowns.map(item=><li key={item}>{item}</li>)}</ul><p><strong>Next action:</strong> {priorWorkReport.control.nextAction}</p>
       </details>
      </div>
@@ -193,28 +208,28 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
     </>}
     {section==='follow-up'&&<>
     <h2>Experiment</h2><p>{opportunity.experiment}</p>
-    <p><Link className="source" href="/results">Open unified Results ↗</Link>{linkedTrial&&<> · <Link className="source" href={`/trials/rooms/${linkedTrial.id}`}>Open guided trial room ↗</Link></>}</p>
+    {linkedTrial&&<p><Link className="quiet" href={`/trials/rooms/${linkedTrial.id}`}>Open guided trial room ↗</Link></p>}
     {trials.map(trial=><div className="card" key={trial.id}><span className="tag">Independent trial · {trial.result}</span><p>{trial.details}</p></div>)}
     <h2>Execution receipts</h2>
-    {receipts.length?receipts.map(receipt=><p key={receipt.id}><Link className="source" href={`/trials/${encodeURIComponent(receipt.id)}`}>Level {receipt.evidenceLevel} · {receipt.mode} · {receipt.result} →</Link></p>):<p className="muted">No isolated execution receipt is attached.</p>}
+    {receipts.length?receipts.map(receipt=><p key={receipt.id}><Link className="quiet" href={`/trials/${encodeURIComponent(receipt.id)}`}>Level {receipt.evidenceLevel} · {receipt.mode} · {receipt.result} →</Link></p>):<p className="muted">No isolated execution receipt is attached.</p>}
     <ConnectionHandoff opportunityId={id} authorized={organizer} candidates={capabilities.map(c=>({id:c.id,capability:c.capability,summary:c.summary,uncertainty:c.uncertainty,nextAction:c.nextAction,consumer:allProjects.find(p=>p.id===c.consumerProjectId)?.name??c.consumerProjectId,provider:allProjects.find(p=>p.id===c.providerProjectId)?.name??c.providerProjectId}))} events={history.filter(e=>(organizer||e.publicNote)&&e.handoffReportId&&connectionReports.some(r=>r.id===e.handoffReportId)).map(e=>({id:e.id,kind:e.kind,note:organizer||e.publicNote?e.note:'',sourceUrl:organizer||e.publicNote?e.sourceUrl:null,publicNote:e.publicNote,createdAt:e.createdAt.toISOString()}))} reports={connectionReports.filter(r=>r.kind==='connection').map(r=>({id:r.id,title:(JSON.parse(r.content) as {title?:string}).title??'Connection Brief',url:`/share/${r.shareToken}`,revoked:!!r.revokedAt}))}/>
     <h2>Follow-up ledger / 跟进记录</h2>
     <p>Record observations as they happen. Entries do not imply maintainer participation or adoption.</p>
-    <div className="timeline">{history.filter(item=>organizer||item.publicNote).map(item=><article key={item.id}><span className="tag">{item.kind} · {item.createdAt.toISOString().slice(0,10)}</span>{(organizer||item.publicNote)&&<p>{item.note}</p>}</article>)}{!history.some(item=>organizer||item.publicNote)&&<p className="muted">No follow-ups recorded yet.</p>}</div>
+    <div className={styles.entries}>{history.filter(item=>organizer||item.publicNote).map(item=><article key={item.id}><span className="tag">{item.kind} · {item.createdAt.toISOString().slice(0,10)}</span>{(organizer||item.publicNote)&&<p>{item.note}</p>}</article>)}{!history.some(item=>organizer||item.publicNote)&&<p className="muted">No follow-ups recorded yet.</p>}</div>
     {organizer?<form action={addFollowUp} className="card">
      <input type="hidden" name="id" value={id}/>
      <label htmlFor="kind">Entry type</label><select name="kind" id="kind">{['investigation','introduction','response','attempt','finding','fix','adoption','rejection','follow-up','dismissed','revised','advanced'].map(kind=><option key={kind}>{kind}</option>)}</select>
      <label htmlFor="note">What happened?</label><textarea id="note" name="note" required maxLength={2000}/>
-     <p>Entries are append-only. Status labels record what was reported; they do not independently verify an integration or adoption.</p><button>Add to ledger</button>
+     <p>Entries are append-only. Status labels record what was reported; they do not independently verify an integration or adoption.</p><button className="button">Add to ledger</button>
     </form>:<p className="muted"><Link href={`/organizer?return=${encodeURIComponent(`/opportunities/${id}`)}`}>Sign in as organizer</Link> to inspect private follow-up notes or append an event.</p>}
     </>}
    </div>
    {section==='evidence'&&<aside className="stack">
-    <div className="connection-source-list"><h2>Source evidence</h2>{sourceEvidence.length?sourceEvidence.map((item,index)=>{const href=safeExternalUrl(item.sourceUrl);return <EvidenceDialog key={item.id} title={`Source ${index+1}`} description={item.verification}><p>{item.claim}</p><p>{item.verification} · {item.observedAt.toISOString().slice(0,10)}</p>{href&&<a href={href} target="_blank" rel="noreferrer">Inspect source</a>}</EvidenceDialog>}):<p>No source evidence is attached.</p>}</div>
+    <div className="stack"><h2>Source evidence</h2>{sourceEvidence.length?sourceEvidence.map((item,index)=>{const href=safeExternalUrl(item.sourceUrl);return <EvidenceDialog key={item.id} title={`Source ${index+1}`} description={item.verification}><p>{item.claim}</p><p>{item.verification} · {item.observedAt.toISOString().slice(0,10)}</p>{href&&<a href={href} target="_blank" rel="noreferrer">Inspect source</a>}</EvidenceDialog>}):<p>No source evidence is attached.</p>}</div>
     <div className="card"><span className="tag">Project technical footprints</span><p>Latest stored source scans for these projects; observations may not be specific to this opportunity.</p>{consumerFootprints[0]&&<FootprintLink footprint={consumerFootprints[0]} projectName={consumer?.name}/>} {providerFootprints[0]&&<FootprintLink footprint={providerFootprints[0]} projectName={provider?.name}/>} {!consumerFootprints.length&&!providerFootprints.length&&<p>No technical footprints have been recorded for these projects.</p>}</div>
-    <div className="card"><span className="tag">Evidence scope</span><p>{provider?'The stored hypothesis is source-derived. Any attached trial is limited to the exact behavior described in its receipt; a passed route check does not prove live chain acceptance, deployment availability, maintainer approval or adoption.':'No suitable provider was supported by the source evidence searched; this is an explicit no-match decision, not proof that no provider exists.'}</p><Link className="source" href={`/projects/${opportunity.projectA}`}>{consumer?.name} profile →</Link>{opportunity.projectB&&<><br/><Link className="source" href={`/projects/${opportunity.projectB}`}>{provider?.name} profile →</Link></>}</div>
+    <div className="card"><span className="tag">Evidence scope</span><p>{provider?'The stored hypothesis is source-derived. Any attached trial is limited to the exact behavior described in its receipt; a passed route check does not prove live chain acceptance, deployment availability, maintainer approval or adoption.':'No suitable provider was supported by the source evidence searched; this is an explicit no-match decision, not proof that no provider exists.'}</p><Link className="quiet" href={`/projects/${opportunity.projectA}`}>{consumer?.name} profile →</Link>{opportunity.projectB&&<><br/><Link className="quiet" href={`/projects/${opportunity.projectB}`}>{provider?.name} profile →</Link></>}</div>
    </aside>}
   </div>
   </>}
- </div>;
+ </div></>;
 }

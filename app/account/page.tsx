@@ -1,7 +1,9 @@
 import {WorkspaceDialog} from '../workspace-dialog';
 import {trialLogos} from '../trials/trial-media';
 import {TrialMark} from '../trials/trial-visual';
+import {LeadLine} from '../components/lead-line';
 import {publicPageMetadata} from '../metadata';
+import styles from './account.module.css';
 
 export const metadata=publicPageMetadata(
  'For builders',
@@ -35,15 +37,21 @@ function claimStatus(status:string,expired:boolean) {
 
 export default async function Account({searchParams}:{searchParams:Promise<{error?:string;project?:string;claim?:string;notice?:string}>}) {
   const [query,user]=await Promise.all([searchParams,authenticatedUser()]);
-if(!user)return <section className="section account-entry"><div className="account-entry-copy"><h1>List your product and invite testers.</h1>
-    <p>Create a Trycove account with GitHub to publish your product, set up guided trials and review shared feedback.</p>
-    <svg className="account-art" viewBox="0 0 280 100" aria-hidden="true"><path d="M10 72 C55 10 90 100 142 50 S230 20 270 42" fill="none" stroke="#29263b" strokeWidth="3" strokeDasharray="5 7"/><circle cx="10" cy="72" r="9" fill="#f8cb61" stroke="#29263b" strokeWidth="3"/><circle cx="142" cy="50" r="9" fill="#fb907d" stroke="#29263b" strokeWidth="3"/><circle cx="270" cy="42" r="9" fill="#a6d4c5" stroke="#29263b" strokeWidth="3"/></svg></div>
-    <div className="card stack account-entry-card"><h2>Sign up or sign in</h2>
+  if(!user)return <div className={styles.welcome}>
+    <section className={styles.pitch}>
+      <h1>Let strangers try what you built.</h1>
+      <p>List it, write a few steps, read what happens.</p>
       {query.error&&<p role="alert">{query.error==='signin'?'Sign-in did not finish. Please try again.':'We could not sign you out. Please try again.'}</p>}
-      {authConfigured()&&process.env.TRYCOVE_PUBLIC_URL?<form action={githubLogin}><PendingButton label="Continue with GitHub" pendingLabel="Opening GitHub…"/></form>:<p>GitHub sign-in is not configured right now.</p>}
-      <Link href="/trials">Explore trials as a guest</Link>
-    </div>
-  </section>;
+      {authConfigured()&&process.env.TRYCOVE_PUBLIC_URL?<form action={githubLogin}><PendingButton label="Continue with GitHub" pendingLabel="Opening GitHub…"/></form>:<p>Sign-in isn’t set up here yet.</p>}
+      <Link className="quiet" href="/trials">Just want to try things?</Link>
+    </section>
+    <LeadLine className={styles.after} label="How it works" marks={[
+      {id:'list',label:'List your product'},
+      {id:'write',label:'Write the steps'},
+      {id:'share',label:'Send the link'},
+      {id:'read',label:'Read what happened'},
+    ]}/>
+  </div>;
 
   await ensureProfile(user.id);
   const organizer=await isOrganizer(user.id);
@@ -63,25 +71,23 @@ if(!user)return <section className="section account-entry"><div className="accou
     .innerJoin(projects,eq(projects.id,listingReports.projectId)).where(isNull(listingReports.reviewedAt))
     .orderBy(listingReports.createdAt).limit(50):[];
 
-  return <section className="section stack account-workspace final-page">
-    <div className="account-workspace-heading"><h1>My products</h1>
-      <p>Choose a product to create a trial and follow up on feedback.</p>
-      <div className="builder-primary-actions">
-        <WorkspaceDialog label="Register a product" buttonLabel="Register a product">
-          <ActionForm action={registerProductAction} className="card stack ownership-request-form">
+  return <div>
+    <div className="work-top"><h1>Your products</h1>
+      <div className="bar">
+        <WorkspaceDialog label="Add a product" look="button">
+          <ActionForm action={registerProductAction} className="stack">
             <ProductFields/>
             <PendingButton label="Create product draft" pendingLabel="Creating…"/>
           </ActionForm>
         </WorkspaceDialog>
-        <WorkspaceDialog label="Request product access" buttonLabel="Claim an existing listing">
-          <div className="card stack ownership-request-form"><h2>Request access to a product listing</h2>
-            <p>Trycove will check the linked public repository or send the request to an organizer. Edit access starts only after verification.</p>
+        <WorkspaceDialog label="Claim a listing">
+          <div className="stack"><p>We check that the repository is yours, or ask an organizer. Then you can edit it.</p>
             {claimableProjects.length?<ActionForm action={claimAction} className="stack"><label>Product listing
               <select name="projectId" defaultValue={query.project??''} required><option value="">Choose a product</option>{claimableProjects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select>
             </label><PendingButton label="Continue to verification" pendingLabel="Checking repository…"/></ActionForm>:<p>All listed products are already in your workspace.</p>}
           </div>
         </WorkspaceDialog>
-        <WorkspaceDialog label="Account settings" buttonLabel="Account settings">
+        <WorkspaceDialog label="Account" look="quiet">
           <ActionForm action={logoutAction}><PendingButton label="Sign out" pendingLabel="Signing out…" secondary/></ActionForm>
           {memberships.filter(project=>project.role==='owner').map(project=><ActionForm key={project.id} action={maintainerAction} className="card stack">
             <h3>Manage access for {project.name}</h3><input type="hidden" name="projectId" value={project.id}/>
@@ -91,34 +97,35 @@ if(!user)return <section className="section account-entry"><div className="accou
         </WorkspaceDialog>
       </div>
     </div>
-    {query.notice&&<p className="account-notice" role="status">{query.notice==='verified'?'Product access was verified.':query.notice==='claim'?'Your verification request has started. Follow the instructions below.':'Changes saved.'}</p>}
-    {query.error&&<p className="account-error" role="alert">We could not complete that account action. Check the details and try again.</p>}
+    {query.notice&&<p className="message" role="status">{query.notice==='verified'?'Product access was verified.':query.notice==='claim'?'Your verification request has started. Follow the instructions below.':'Changes saved.'}</p>}
+    {query.error&&<p className="message" role="alert">We could not complete that account action. Check the details and try again.</p>}
 
-    {!memberships.length?<div className="builder-empty"><h2>No products in your workspace yet</h2><p>Register a new product or request access to an imported listing.</p>
+    {!memberships.length?<div className={styles.water}><div className={styles.empty}><h2>Nothing in the water yet</h2><p>Add a product, or claim one we already list.</p>
       {!claimableProjects.length&&<p>No product listings are available to request.</p>}
-    </div>:<div className="workspace-products">{memberships.map(project=>{
+    </div></div>:<div className={styles.water}>{memberships.map(project=>{
       const productRooms=rooms.filter(room=>room.definition.product.id===project.id);
       const live=productRooms.filter(room=>room.pack.state==='published').length;
       const drafts=productRooms.filter(room=>room.pack.state==='draft'||room.pack.latestVersion!==room.pack.publishedVersion).length;
       const paused=productRooms.filter(room=>room.pack.state==='paused').length;
-      return <article className="workspace-product" key={project.id}><TrialMark name={project.name} logo={logos.get(project.id)}/><div>
-        <h2>{project.name}</h2><p>{project.role==='owner'?'Product owner':'Maintainer'}{project.state&&` · ${project.state}`} · {live} live · {drafts} drafted · {paused} paused</p>
-      </div><Link className="button" href={'/builder/'+encodeURIComponent(project.id)}>Open product workspace</Link></article>;
+      return <article className={styles.product} key={project.id}><TrialMark name={project.name} logo={logos.get(project.id)}/>
+        <h2>{project.name}</h2>
+        <p>{[`${live} live`,drafts&&`${drafts} in draft`,paused&&`${paused} paused`].filter(Boolean).join(', ')} {productRooms.length===1?'trial':'trials'}. You are {project.role==='owner'?'the owner':'a maintainer'}.{project.state==='draft'&&' Not public yet.'}</p>
+        <Link className="button" href={'/builder/'+encodeURIComponent(project.id)}>Open</Link></article>;
     })}</div>}
 
-    {!!ownClaims.length&&<section className="account-ownership-section" aria-labelledby="account-ownership-heading">
-      <div className="builder-section-heading"><div><h2 id="account-ownership-heading">Product access requests</h2></div></div>
-      <div className="account-claims">{ownClaims.map(claim=>{
+    {!!ownClaims.length&&<section className="work-area" aria-labelledby="account-ownership-heading">
+      <h2 id="account-ownership-heading">Your access requests</h2>
+      <div>{ownClaims.map(claim=>{
         const managed=memberships.find(project=>project.id===claim.projectId);
         const productName=managed?.name??allProducts.find(project=>project.id===claim.projectId)?.name??'Product listing';
         const expired=claim.expiresAt<=new Date();
-        return <article className="account-claim-card" key={claim.id}>
+        return <article className="item" key={claim.id}>
           <div><span className={`trial-status status-${claim.status}`}>{managed?.state&&claim.status==='approved'?'Repository verified':managed?.state&&claim.status==='revoked'?'Verification removed':claimStatus(claim.status,expired)}</span><h3>{productName}</h3>
             <p>{claim.repository}</p>
             {claim.status==='pending'&&claim.method==='review'&&<small>An organizer needs to review this request. Edit access is not available yet.</small>}
             {claim.status==='pending'&&expired&&<small>This request expired. Start a new verification request if you still need access.</small>}
           </div>
-          {claim.status==='pending'&&!expired&&claim.method==='organization'&&claim.userId===user.id&&<ActionForm action={verifyAction} className="account-verification-step">
+          {claim.status==='pending'&&!expired&&claim.method==='organization'&&claim.userId===user.id&&<ActionForm action={verifyAction} className="stack">
             <p>Place this code in <code>.trycove-ownership</code> on the repository’s default branch before {claim.expiresAt.toLocaleString()}.</p>
             <code>{claim.id}</code><input type="hidden" name="claimId" value={claim.id}/>
             <PendingButton label="Verify repository file" pendingLabel="Checking…"/>
@@ -127,12 +134,12 @@ if(!user)return <section className="section account-entry"><div className="accou
             <p>Trycove found a matching public repository for your GitHub account.</p><input type="hidden" name="claimId" value={claim.id}/>
             <PendingButton label="Verify repository ownership" pendingLabel="Verifying…"/>
           </ActionForm>}
-          {organizer&&claim.status==='pending'&&claim.userId!==user.id&&<ActionForm action={reviewAction} className="account-review-form">
+          {organizer&&claim.status==='pending'&&claim.userId!==user.id&&<ActionForm action={reviewAction} className="stack">
             <input type="hidden" name="claimId" value={claim.id}/><label>Review decision
               <select name="decision"><option value="rejected">Decline request</option><option value="approved">Grant product access</option></select></label>
             <label>Evidence and reason<textarea name="detail" minLength={10} maxLength={2000} required/></label>
             <PendingButton label="Save review" pendingLabel="Saving…"/></ActionForm>}
-          {organizer&&claim.status==='approved'&&<ActionForm action={revokeAction} className="account-review-form">
+          {organizer&&claim.status==='approved'&&<ActionForm action={revokeAction} className="stack">
             <input type="hidden" name="claimId" value={claim.id}/><label>Reason for removing product access<textarea name="detail" minLength={10} maxLength={2000} required/></label>
             <PendingButton label="Remove access" pendingLabel="Removing…" secondary/></ActionForm>}
         </article>;
@@ -147,7 +154,7 @@ if(!user)return <section className="section account-entry"><div className="accou
           <label>Evidence and reason<textarea name="detail" minLength={10} maxLength={2000} required/></label><PendingButton label="Save review" pendingLabel="Saving…"/></ActionForm>
       </article>)}
     </WorkspaceDialog>}
-    {organizer&&<section className="card stack"><h2>Listing reports</h2>
+    {organizer&&<section className="work-area"><h2>Listing reports</h2>
       {reports.length===0&&<p>No reports awaiting review.</p>}
       {reports.map(({report,name})=><article key={report.id} className="stack">
         <h3><Link href={report.trialId?`/trials/rooms/${report.trialId}`:`/projects/${encodeURIComponent(report.projectId)}`}>{name}{report.trialId?` · ${report.trialId}`:''}</Link></h3>
@@ -160,5 +167,5 @@ if(!user)return <section className="section account-entry"><div className="accou
       </article>)}
     </section>}
     {!organizer&&process.env.TRYCOVE_BOOTSTRAP_ORGANIZER_ID===user.id&&<form action={bootstrapOrganizer}><PendingButton label="Activate configured organizer access" pendingLabel="Activating…" secondary/></form>}
-  </section>;
+  </div>;
 }

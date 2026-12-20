@@ -1,0 +1,21 @@
+/* One long line from the surface to the floor. The page gets darker with it. */
+.top { display: grid; gap: 26px; justify-items: start; padding: clamp(34px, 6vw, 96px) max(var(--gutter), calc((100% - 1720px) / 2 + var(--gutter))) clamp(60px, 8vw, 120px); }
+.top h1 { max-width: 10em; font-size: clamp(48px, 8vw, 124px); }
+.top p { max-width: 32em; font-size: clamp(19px, 1.6vw, 23px); color: var(--soft); }
+
+.down { position: relative; display: grid; gap: clamp(56px, 7vw, 100px); margin: 0; padding: clamp(70px, 9vw, 130px) var(--gutter) 190px; background: linear-gradient(#5c7483, #3a5160 32%, #203441 68%, #1b2d39); border-top: 2px solid #fff; }
+.down::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 92px; width: 4px; margin-left: -2px; background: var(--hot); }
+.down::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 46px; height: 104px; margin-left: -23px; background: linear-gradient(var(--hot) 58%, #fff 58% 70%, var(--hot) 70%); clip-path: polygon(38% 0, 62% 0, 100% 88%, 86% 100%, 14% 100%, 0 88%); }
+.down > div { position: relative; display: grid; gap: 16px; justify-items: start; width: min(470px, 38vw); margin-left: calc(50% + 100px); }
+.down > div::before { content: ''; position: absolute; left: -98px; top: 8px; width: 68px; height: 32px; background: #fff; clip-path: polygon(0 0, 100% 0, 78% 50%, 100% 100%, 0 100%); }
+.down > div:nth-child(even) { justify-self: start; justify-items: end; margin: 0 calc(50% + 100px) 0 auto; text-align: right; }
+.down > div:nth-child(even)::before { left: auto; right: -98px; transform: scaleX(-1); }
+.down dt { font-family: var(--display); line-height: 1.05; font-size: clamp(33px, 4vw, 58px); }
+.down dd { margin: 0; color: var(--soft); font-size: 19px; }
+
+@media (max-width: 760px) {
+  .down::before { left: calc(var(--gutter) + 10px); }
+  .down::after { left: calc(var(--gutter) + 10px); }
+  .down > div, .down > div:nth-child(even) { width: auto; margin: 0 0 0 64px; justify-items: start; text-align: left; }
+  .down > div::before, .down > div:nth-child(even)::before { left: -52px; right: auto; width: 40px; height: 22px; transform: none; }
+}

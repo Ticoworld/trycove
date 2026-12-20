@@ -1,13 +1,35 @@
-'use client';
-import {useEffect,useRef,useState} from 'react';
-import {Landmark} from '../components/district-art';
+import type {ReactNode} from 'react';
+import {TrialMark} from '../trials/trial-visual';
 import type {RelationshipProfile} from './relationship-profiles';
+import styles from './tie.module.css';
 
-function Identity({profile}:{profile:RelationshipProfile}){
- const [failed,setFailed]=useState(false);const image=useRef<HTMLImageElement>(null);
- useEffect(()=>{setFailed(false);if(image.current?.complete&&image.current.naturalWidth===0)setFailed(true)},[profile.logo]);
- return <div className="connection-identity"><span className="connection-mark" style={{background:profile.color??'#e6e0d3'}}>{profile.logo&&!failed?<img ref={image} src={profile.logo} alt="" title="Logo from CKBdapps" width="58" height="58" onError={()=>setFailed(true)}/>:profile.kind!==undefined?<svg viewBox="-110 -95 220 185" aria-hidden="true"><g fill="none" stroke="#29263b" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"><Landmark kind={profile.kind}/></g></svg>:<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 44Q23 24 34 36T56 19M12 50Q25 30 36 42T57 25" fill="none" stroke="#29263b" strokeWidth="3" strokeLinecap="round"/></svg>}</span><strong>{profile.name}</strong></div>
+function Float({profile}: {profile: RelationshipProfile}) {
+  return <div className={styles.end}>
+    <TrialMark className={`connection-mark ${styles.float}`} name={profile.name} logo={profile.logo ?? undefined}/>
+    <strong>{profile.name}</strong>
+  </div>;
 }
-export function RelationshipVisual({consumer,provider,tested=false}:{consumer:RelationshipProfile;provider?:RelationshipProfile;tested?:boolean}){
- return <div className="relationship" aria-label={provider?`${consumer.name} and ${provider.name}: ${tested?'trial record available':'proposed connection'}`:`${consumer.name}: provider not yet identified`}><Identity profile={consumer}/><svg className="relationship-line" viewBox="0 0 100 28" aria-hidden="true"><path d="M4 14H96" fill="none" stroke="#8d7773" strokeWidth="3" strokeDasharray="3 7" strokeLinecap="round"/><circle cx="50" cy="14" r="7" fill={tested?'#a6d4c5':'#fffaf0'} stroke="#29263b" strokeWidth="2"/>{tested&&<circle cx="50" cy="14" r="2.5" fill="#29263b"/>}</svg>{provider?<Identity profile={provider}/>:<div className="connection-identity connection-open"><span className="connection-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="none" stroke="#887e7b" strokeWidth="2" strokeDasharray="4 5"/><path d="M23 32h18M32 23v18" stroke="#887e7b" strokeWidth="2"/></svg></span><strong>Open to a match</strong></div>}</div>
+
+/**
+ * Two floats with a line slung between them, and the reason they might belong together resting in the dip.
+ * Dashed means it is only an idea. Solid means a trial record exists, whatever its result.
+ */
+export function RelationshipVisual({consumer, provider, tested = false, children}: {
+  consumer: RelationshipProfile; provider?: RelationshipProfile; tested?: boolean; children?: ReactNode;
+}) {
+  return <div className={styles.tie}>
+    <div className={`relationship ${styles.ends}`} role="group" aria-label={provider
+      ? `${consumer.name} and ${provider.name}: ${tested ? 'trial record available' : 'proposed connection'}`
+      : `${consumer.name}: provider not yet identified`}>
+      <Float profile={consumer}/>
+      <svg className={styles.rope} viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 4C22 62 78 62 100 4" fill="none" stroke={tested ? '#ff6b2c' : '#fff'} strokeWidth={tested ? 3 : 2} strokeDasharray={tested ? undefined : '2 9'} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+      </svg>
+      {provider ? <Float profile={provider}/> : <div className={styles.end}>
+        <span className={`connection-mark ${styles.open}`}><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30.5" fill="none" stroke="#fff" strokeWidth="1.6" strokeDasharray="2 6" strokeLinecap="round"/></svg></span>
+        <strong>Open to a match</strong>
+      </div>}
+    </div>
+    {children && <div className={styles.words}>{children}</div>}
+  </div>;
 }

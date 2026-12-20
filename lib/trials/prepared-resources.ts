@@ -4,7 +4,7 @@ import {guidedTrialSessions,preparedResources,trialPackVersions} from '../schema
 import {createHash} from 'node:crypto';
 import {DefinitionSchema} from './room-definitions';
 import {tokenMatches} from './guided-room-store';
-import {confirmPlaygroundResource,playgroundApplication} from './playground-apps';
+import {confirmPlaygroundResource,playgroundApplication,provisionPlaygroundIdentity} from './playground-apps';
 
 // The session and pack-version rows serialize claims, including retries and expiry.
 export async function claimPreparedResource(sessionId:string, packId:string, token:string, database= db, verify=confirmPlaygroundResource) {
@@ -23,8 +23,19 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
   const [existing]=await tx.select().from(preparedResources).where(eq(preparedResources.assignedSessionId,sessionId)).for('update');
   if(existing)return existing.expiresAt && existing.expiresAt>now ? existing : null;
   const [available]=await tx.select().from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),parsed.data.preparedResource.applicationId ? eq(preparedResources.providerReady,true) : undefined)).limit(1).for('update');
-  if(!available)return null;
   const applicationId=parsed.data.preparedResource.applicationId;
+  if(!available){
+   if(!applicationId)return null;
+   const app=playgroundApplication(applicationId);
+   if(!app?.provisionPacks.includes(packId) || new URL(parsed.data.application.url).origin!==app.origin)return null;
+   const provisioned=await provisionPlaygroundIdentity({applicationId,packId,packVersion:version,sessionId,minutes});
+   if(!provisioned || provisioned.launchUrl!==new URL(parsed.data.application.url).href ||
+    !await verify(applicationId,provisioned.id) || provisioned.expiresAt<=new Date())return null;
+   const [assigned]=await tx.insert(preparedResources).values({...provisioned,packId,packVersion:version,
+    label:'Prepared test identity',kind:'identity',assignedSessionId:sessionId,providerReady:true,
+    retired:true,enabled:false}).onConflictDoNothing().returning();
+   return assigned??null;
+  }
   if(applicationId){
    const application=playgroundApplication(applicationId);
    let origin=''; try {origin=new URL(available.launchUrl).origin;} catch { /* Invalid stored URL fails closed. */ }
@@ -42,11 +53,19 @@ export async function getPreparedResource(sessionId:string, packId:string, token
  const [session]=await database.select().from(guidedTrialSessions).where(and(eq(guidedTrialSessions.id,sessionId),eq(guidedTrialSessions.packId,packId)));
  if(!session || !tokenMatches(token,session.accessTokenSha256,session.startedAt))return null;
  const version=Number(session.definitionVersion);
- let integrated=true;
- try { const parsed=DefinitionSchema.safeParse(JSON.parse(session.definitionSnapshot)); integrated=!parsed.success || !!parsed.data.preparedResource?.applicationId; } catch { /* Fail closed. */ }
+ let integrated=true, provision=false;
+ try {
+  const parsed=DefinitionSchema.safeParse(JSON.parse(session.definitionSnapshot));
+  integrated=!parsed.success || !!parsed.data.preparedResource?.applicationId;
+  const id=parsed.success && parsed.data.preparedResource?.applicationId;
+  if(id && !session.completedAt && createHash('sha256').update(session.definitionSnapshot).digest('hex')===session.definitionSha256){
+   const app=playgroundApplication(id);
+   provision=!!app?.provisionPacks.includes(packId) && new URL(parsed.data.application.url).origin===app.origin;
+  }
+ } catch { /* Fail closed. */ }
  const now=new Date();
  const [assigned]=await database.select().from(preparedResources).where(and(eq(preparedResources.assignedSessionId,sessionId),eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version)));
  const [expiredAssignment]=assigned?.expiresAt && assigned.expiresAt<=now ? [assigned] : [];
  const available=await database.select({id:preparedResources.id}).from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),integrated ? eq(preparedResources.providerReady,true) : undefined)).limit(1);
- return {assigned:assigned && assigned.expiresAt && assigned.expiresAt>now ? assigned : null,available:available.length>0,expired:!!expiredAssignment};
+ return {assigned:assigned && assigned.expiresAt && assigned.expiresAt>now ? assigned : null,available:available.length>0 || (!assigned && provision),expired:!!expiredAssignment,provision:provision && !assigned && available.length===0};
 }

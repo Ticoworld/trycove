@@ -8,7 +8,7 @@ import {WorkspaceDialog} from '../workspace-dialog';
 export async function ReportListing({projectId, trialId}: {projectId: string; trialId?: string}) {
   const user = await authenticatedUser();
   const label = trialId ? 'Report trial' : 'Report listing';
-  return <WorkspaceDialog label={label}>
+  return <WorkspaceDialog label={label} look="quiet">
     {user?<ActionForm className="stack" action={reportListing.bind(null,projectId,trialId)}>
       <label>Reason <select name="reason" required>
         <option value="spam">Spam</option><option value="impersonation">Impersonation</option>

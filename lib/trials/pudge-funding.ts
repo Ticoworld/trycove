@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {and, eq} from 'drizzle-orm';
+import {and, eq, sql} from 'drizzle-orm';
 import {checkProjectPermission,lockProjectPermission} from '../authorization';
 import {db} from '../db';
 import {guidedTrialSessions, pudgeAllocations, pudgePools, trialPacks} from '../schema';
@@ -54,9 +54,10 @@ export async function enrollHostedPudgePool(input:{userId:string;projectId:strin
     {poolId:slot.poolId,expiresAt:new Date(slot.expiresAt)});
 }
 
-export async function reservePudge(input:{sessionId:string; token:string; userId:string; address:string}) {
-  const address = await pudgeAddress(input.address);
-  return db.transaction(async tx=>{
+export async function reservePudge(input:{sessionId:string; token:string; userId:string; address:string},
+  database=db, chain={pudgeAddress,pudgeBalance}) {
+  const address = await chain.pudgeAddress(input.address);
+  return database.transaction(async tx=>{
     const [session] = await tx.select().from(guidedTrialSessions).where(eq(guidedTrialSessions.id,input.sessionId)).for('update');
     if (!session || session.completedAt || !tokenMatches(input.token,session.accessTokenSha256,session.startedAt)) {
       throw new Error('Open an active session to request funding.');
@@ -73,9 +74,12 @@ export async function reservePudge(input:{sessionId:string; token:string; userId
     const used = allocations.filter(row=>row.state!=='cancelled').reduce((sum,row)=>sum+row.amountCkb,0);
     const reserved = allocations.filter(row=>row.state==='reserved').reduce((sum,row)=>sum+row.amountCkb,0);
     if (used+pool.allocationCkb>pool.budgetCkb) throw new Error('The funding cap has been reached.');
-    if (await pudgeBalance(pool.address)<BigInt(reserved+pool.allocationCkb)*SHANNONS) throw new Error('The pool has insufficient indexed CKB.');
+    if (await chain.pudgeBalance(pool.address)<BigInt(reserved+pool.allocationCkb)*SHANNONS) throw new Error('The pool has insufficient indexed CKB.');
     await tx.insert(pudgeAllocations).values({sessionId:session.id,poolId:pool.id,testerId:input.userId,address,
       amountCkb:pool.allocationCkb,state:'reserved'});
+    if (process.env.TRYCOVE_PUDGE_EVENT_WAKEUPS === '1' && pool.hostedExpiresAt) {
+      await tx.execute(sql`select pg_notify('trycove_payout_ready', '')`);
+    }
   });
 }
 

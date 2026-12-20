@@ -25,7 +25,7 @@ export function FootprintLink({footprint, projectName}: {footprint: Footprint; p
     <span className="tag">{footprint.status} · source analysis</span>
     <p>Revision <code>{footprint.revision.slice(0, 12)}</code> · {footprint.fileCount} files · analyzer {footprint.analyzerVersion}</p>
     <p>Observed {footprint.analyzedAt.toISOString().slice(0, 10)}. Source analysis does not prove runtime behavior or current deployment state.</p>
-    <Link className="source" href={`/projects/${encodeURIComponent(footprint.projectId)}/footprints/${encodeURIComponent(footprint.id)}`}>Inspect technical footprint →</Link>
+    <Link className="quiet" href={`/projects/${encodeURIComponent(footprint.projectId)}/footprints/${encodeURIComponent(footprint.id)}`}>Inspect technical footprint →</Link>
   </div>;
 }
 
@@ -42,7 +42,7 @@ export function ObservationCard({observation}: {observation: Observation}) {
     <span className="tag">{observation.dimension} · {observation.kind} · {observation.verification.replaceAll('_', ' ')}</span>
     <h3>{observation.fact}</h3>
     <p>{observation.path}:{observation.startLine}{observation.endLine !== observation.startLine ? `–${observation.endLine}` : ''} · revision {observation.revision.slice(0, 12)}</p>
-    {url && <a className="source" href={url} rel="noreferrer">Inspect pinned source ↗</a>}
+    {url && <a className="quiet" href={url} rel="noreferrer">Inspect pinned source ↗</a>}
     <WorkspaceDialog label="Source excerpt and limitations"><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{observation.evidence}</pre><Unknowns value={observation.unknowns}/></WorkspaceDialog>
   </article>;
 }

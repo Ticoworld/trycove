@@ -1,4 +1,9 @@
-import './loading.css';
-export function LoadingScene({label='Opening Trycove'}: {label?: string}) {
- return <section className="loading-scene" role="status" aria-live="polite"><div className="loading-panel"><svg className="loading-art" viewBox="0 0 320 145" aria-hidden="true"><path d="M29 22c43 12 71 12 111 0s69-12 111 0l40 4" fill="none" stroke="#29263b" strokeWidth="4" strokeLinecap="round"/>{[52,122,192,262].map((x,i)=><g key={x} transform={`translate(${x} 25)`}><path d="M0 0v17" stroke="#29263b" strokeWidth="4"/><g className={`loading-bulb bulb-${i}`}><path d="M-17 38a17 17 0 1 1 34 0c0 9-5 13-9 18H-8c-4-5-9-9-9-18Z" stroke="#29263b" strokeWidth="3" strokeLinejoin="round"/><path d="M-8 56h16v8H-8zM-5 69H5" fill="#fffaf0" stroke="#29263b" strokeWidth="3" strokeLinecap="round"/><path d="M-6 38c1-5 4-7 8-7" fill="none" stroke="#fffaf0" strokeWidth="3" strokeLinecap="round"/></g><path d="M-26 31l-6-3m58 3 6-3M-22 17l-4-5m48 5 4-5" stroke="#29263b" strokeWidth="2.5" strokeLinecap="round"/></g>)}</svg><div className="loading-copy"><strong>{label}<span className="loading-dots" aria-hidden="true">...</span></strong><p>Getting things ready for you.</p></div></div></section>;
+import styles from './loading-scene.module.css';
+
+/** A buoy riding the swell with its line down, and plain words for what is on its way. */
+export function LoadingScene({label = 'Loading the page'}: {label?: string}) {
+  return <section className={`${styles.wait} bleed`} role="status" aria-live="polite">
+    <div className={styles.float} aria-hidden="true"><span className="trial-mark is-blank"><span/></span></div>
+    <div className={styles.water}><i aria-hidden="true"/><p>{label}…</p></div>
+  </section>;
 }

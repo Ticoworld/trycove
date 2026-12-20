@@ -30,7 +30,7 @@ async function github(path: string) {
 
 async function authority(projectId: string) {
   const [project] = await db.select().from(projects).where(eq(projects.id, projectId));
-  if (!project) throw new Error('Choose an existing Product Passport.');
+  if (!project) throw new Error('Choose an existing product.');
   const name = project.repository?.match(repoPath)?.[1]?.replace(/\.git$/i, '');
   if (!name) return {project, repository: null};
   const result = repositorySchema.safeParse(await github('repos/' + name).catch(() => null));

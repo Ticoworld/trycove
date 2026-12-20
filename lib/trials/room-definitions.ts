@@ -19,6 +19,17 @@ const https = z.string().url().max(2048).refine(value => {
 });
 export const trialSlug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);
 const launch = z.object({name: text, url: https});
+// PG04B's local receiver needs an origin in the application snapshot.
+const applicationUrl = z.string().url().max(2048).refine(value => {
+  if (https.safeParse(value).success) return true;
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL || process.env.NETLIFY ||
+    process.env.TRYCOVE_PLAYGROUND_LOCAL !== '1') return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' && url.hostname === '127.0.0.1' &&
+      !url.username && !url.password && !url.search && !url.hash;
+  } catch { return false; }
+});
 const task = z.object({
   id: trialSlug, title: text, instructions: text, observe: z.array(text).min(1).max(12),
   expected: text.optional(),
@@ -52,6 +63,7 @@ const fields = z.object({
     launchLabel: text.optional(),
   }).optional(),
   application: launch.extend({
+    url: applicationUrl,
     network: text, version: text,
     relatedApps: z.array(launch.extend({role: text})).max(12).default([]),
   }),

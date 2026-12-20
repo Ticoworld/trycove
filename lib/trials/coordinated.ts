@@ -55,9 +55,9 @@ export function updateCoordination(state:State,user:string,event:Event,now:numbe
   return next;
 }
 
-export async function openCoordination(user:string,project:string,packId:string,scenario:z.infer<typeof scenarioId>,observerHash?:string) {
+export async function openCoordination(user:string,project:string,packId:string,scenario:z.infer<typeof scenarioId>,observerHash?:string,database=db) {
   if(scenario==='crowdcell-pledge'&&observerHash) throw new Error('Concurrent pledging requires two pledgers.');
-  return db.transaction(async tx=>{
+  return database.transaction(async tx=>{
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`coordinated:${user}`}, 0))`);
     await lockProjectPermission(tx,user,project,'publish');
     const room=await readPublicTrialPack(packId,tx,true);
@@ -72,8 +72,8 @@ export async function openCoordination(user:string,project:string,packId:string,
   });
 }
 
-export async function changeCoordination(id:string,user:string,event:Event) {
-  return db.transaction(async tx=>{
+export async function changeCoordination(id:string,user:string,event:Event,database=db) {
+  return database.transaction(async tx=>{
     const [run]=await tx.select().from(coordinatedTrials).where(eq(coordinatedTrials.id,id)).for('update');
     if(!run) throw new Error('Coordinated session unavailable.');
     const state=coordinatedState.parse(run.state);

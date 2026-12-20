@@ -1,95 +1,73 @@
 import {readFile} from 'node:fs/promises';
-import {Address,ClientPublicTestnet,SignerCkbPrivateKey,Transaction,hexFrom} from '@ckb-ccc/core';
-import {and,asc,eq,gt,isNull} from 'drizzle-orm';
+import {Address, ClientPublicTestnet, SignerCkbPrivateKey, Transaction} from '@ckb-ccc/core';
 import {z} from 'zod';
-import {db} from '../lib/db';
-import {guidedTrialSessions,pudgeAllocations,pudgePools} from '../lib/schema';
-import {checkPudge,inspectPudgeTransaction,PUDGE_RPC_URL,pudgeBalance,SHANNONS,verifyPudgeTransfer} from '../lib/trials/pudge-chain';
-import {readPublicTrialPack} from '../lib/trials/trial-packs';
-import {assertPudgeSigner,assertPudgeSpend,canSendPudge,enforcePudgePayment} from '../lib/trials/pudge-worker-policy';
+import {advancePayout, type PayoutChain} from '../lib/trials/payout-journal';
+import {checkPudge, inspectPudgeTransaction, PUDGE_RPC_URL, pudgeBalance, verifyPudgeTransfer} from '../lib/trials/pudge-chain';
+import {enforcePudgePayment} from '../lib/trials/pudge-worker-policy';
+import {listenForPayouts} from './funding-listener';
 
-const configSchema=z.object({poolId:z.uuid(),expiresAt:z.iso.datetime().transform(value=>new Date(value)),
+const configSchema = z.object({poolId:z.uuid(), expiresAt:z.iso.datetime().transform(value=>new Date(value)),
   signerKeyFile:z.string().min(1)});
 
-
 async function main() {
-  if(!process.env.DATABASE_URL||!process.argv[2]) throw new Error('Set DATABASE_URL and supply the worker configuration path.');
-  const config=configSchema.parse(JSON.parse(await readFile(process.argv[2],'utf8')));
-  const key=(await readFile(config.signerKeyFile,'utf8')).trim();
-  if(!/^0x[0-9a-fA-F]{64}$/.test(key)) throw new Error('Invalid local Pudge signer file.');
-  const client=new ClientPublicTestnet({url:PUDGE_RPC_URL, fallbacks:[]});
-  const signer=new SignerCkbPrivateKey(client,key);
-  const source=await signer.getRecommendedAddressObj();
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl || !process.argv[2]) throw new Error('Set DATABASE_URL and supply the worker configuration path.');
+  if (process.argv.length > 4 || (process.argv[3] && process.argv[3] !== '--listen')) {
+    throw new Error('The only optional funding worker argument is --listen.');
+  }
+  const config = configSchema.parse(JSON.parse(await readFile(process.argv[2], 'utf8')));
+  const key = (await readFile(config.signerKeyFile, 'utf8')).trim();
+  if (!/^0x[0-9a-fA-F]{64}$/.test(key)) throw new Error('Invalid local Pudge signer file.');
+  const client = new ClientPublicTestnet({url: PUDGE_RPC_URL, fallbacks: []});
+  const signer = new SignerCkbPrivateKey(client, key);
+  const source = await signer.getRecommendedAddressObj();
+  const address = source.toString();
+  const chain: PayoutChain = {
+    address,
+    checkNetwork: checkPudge,
+    balance: () => pudgeBalance(address),
+    async prepare(target) {
+      const recipient = await Address.fromString(target.address, client);
+      const payment = Transaction.from({});
+      payment.addOutput({lock: recipient.script, capacity: target.amount});
+      await payment.completeInputsByCapacity(signer);
+      await payment.completeFeeBy(signer, 2000n);
+      return signer.signTransaction(payment);
+    },
+    async validate(payment, target) {
+      const recipient = await Address.fromString(target.address, client);
+      await enforcePudgePayment(payment, client, source.script, recipient.script, target.amount);
+    },
+    inspect: inspectPudgeTransaction,
+    submit: payment => client.sendTransaction(payment),
+    verify: (hash, target) => verifyPudgeTransfer({hash,index:0,from:address,to:target.address,
+      after:target.reservedAt,amount:target.amount}),
+  };
+  const onStep = () => advancePayout(config, chain);
+  const report = (result: Awaited<ReturnType<typeof onStep>>) => {
+    if (result.state !== 'idle') console.log('Pudge payout', result.state, result.hash ?? '');
+  };
 
-  await db.transaction(async tx=>{
-    const [pool]=await tx.select().from(pudgePools).where(eq(pudgePools.id,config.poolId)).for('update');
-    if(!pool) throw new Error('The signer must match the open dedicated Pudge pool.');
-    assertPudgeSigner(pool,source.toString());
-    const canSend=canSendPudge(pool,config.expiresAt);
-    const allocations=await tx.select().from(pudgeAllocations).where(eq(pudgeAllocations.poolId,pool.id)).orderBy(asc(pudgeAllocations.reservedAt));
-    const reservations=allocations.filter(row=>row.state==='reserved');
-    const pending=reservations.find(allocation=>allocation.signedPayout);
-    if(!pending&&(!canSend)) {
-      console.log('Pudge pool signing window expired.');
-      return;
-    }
-    if(!pending&&!reservations.length) {
-      console.log('No Pudge payouts are reserved.');
-      return;
-    }
-    await checkPudge();
-    if(pending?.signedPayout) {
-      const payment=Transaction.fromBytes(pending.signedPayout);
-      const hash=payment.hash();
-      const recipient=await Address.fromString(pending.address,client);
-      await enforcePudgePayment(payment,client,source.script,recipient.script,BigInt(pending.amountCkb)*SHANNONS);
-      const status=await inspectPudgeTransaction(hash);
-      if(status.status==='committed'&&status.confirmations>=6) {
-        await verifyPudgeTransfer({hash,index:0,from:pool.address,to:pending.address,after:pending.reservedAt,amount:BigInt(pending.amountCkb)*SHANNONS});
-        await tx.update(pudgeAllocations).set({state:'paid',payoutTx:hash,outputIndex:0,signedPayout:null}).where(eq(pudgeAllocations.sessionId,pending.sessionId));
-        console.log('Pudge payout reconciled',hash);
-      } else if(status.status==='unknown'&&canSendPudge(pool,config.expiresAt)) {
-        const sent=await client.sendTransaction(payment);
-        if(sent!==hash) throw new Error('Pudge returned a different payout hash.');
-        console.log('Pudge payout submitted',hash);
-      } else {
-        console.log('Pudge payout awaiting reconciliation',hash,status.status);
-      }
-      return;
-    }
-
-    assertPudgeSpend(pool,allocations);
-    const room=await readPublicTrialPack(pool.packId,tx);
-    if(room?.pack.state!=='published'||room.pack.publishedVersion!==pool.packVersion) {
-      console.log('Pudge pool trial version is no longer accepting automatic payouts.');
-      return;
-    }
-    const cutoff=new Date(Date.now()-24*60*60*1000);
-    const [allocation]=await tx.select({sessionId:pudgeAllocations.sessionId,address:pudgeAllocations.address,amountCkb:pudgeAllocations.amountCkb})
-      .from(pudgeAllocations).innerJoin(guidedTrialSessions,eq(guidedTrialSessions.id,pudgeAllocations.sessionId))
-      .where(and(eq(pudgeAllocations.poolId,pool.id),eq(pudgeAllocations.state,'reserved'),
-        gt(guidedTrialSessions.startedAt,cutoff),isNull(guidedTrialSessions.completedAt)))
-      .orderBy(asc(pudgeAllocations.reservedAt)).limit(1);
-    if(!allocation) {
-      console.log('Reserved payouts need builder review because their sessions are no longer eligible.');
-      return;
-    }
-    const balance=await pudgeBalance(pool.address);
-    if(balance>BigInt(pool.budgetCkb)*SHANNONS+SHANNONS) throw new Error('Dedicated balance exceeds the pool budget plus one CKB for fees.');
-    if(!canSendPudge(pool,config.expiresAt)) return;
-
-    const recipient=await Address.fromString(allocation.address,client);
-    const amount=BigInt(allocation.amountCkb)*SHANNONS;
-    const payment=Transaction.from({});
-    payment.addOutput({lock:recipient.script,capacity:amount});
-    await payment.completeInputsByCapacity(signer);
-    await payment.completeFeeBy(signer,2000n);
-    await enforcePudgePayment(payment,client,source.script,recipient.script,amount);
-    if(!canSendPudge(pool,config.expiresAt)) return;
-    const signed=await signer.signTransaction(payment);
-    await tx.update(pudgeAllocations).set({signedPayout:hexFrom(signed.toBytes())}).where(eq(pudgeAllocations.sessionId,allocation.sessionId));
-    console.log('Pudge payout prepared',signed.hash());
-  });
+  if (process.argv[3] !== '--listen') {
+    report(await onStep());
+    return;
+  }
+  const writer = new URL(databaseUrl);
+  const listener = new URL(process.env.TRYCOVE_PUDGE_LISTEN_URL ?? '');
+  if (!process.env.TRYCOVE_PUDGE_LISTEN_URL || listener.hostname.includes('-pooler.') ||
+    listener.hostname !== writer.hostname.replace('-pooler.', '.') ||
+    listener.pathname !== writer.pathname || listener.username !== writer.username) {
+    throw new Error('Use a direct listener connection for the same scoped database role.');
+  }
+  const controller = new AbortController();
+  process.once('SIGINT', () => controller.abort());
+  process.once('SIGTERM', () => controller.abort());
+  await listenForPayouts({connectionString: listener.href, onStep, intervalMs: 3000, signal: controller.signal,
+    onResult: result => { if (result.state !== 'waiting') report(result); },
+    onError: error => console.error(error instanceof Error ? error.message : 'Pudge worker step failed.')});
 }
 
-main().then(()=>process.exit(0)).catch(error=>{console.error(error instanceof Error?error.message:'Pudge worker failed.');process.exit(1);});
+main().then(() => process.exit(0)).catch(error => {
+  console.error(error instanceof Error ? error.message : 'Pudge worker failed.');
+  process.exit(1);
+});

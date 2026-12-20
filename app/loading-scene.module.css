@@ -1,0 +1,12 @@
+/* Held back for a moment, so a quick page never flashes it. */
+.wait { display: grid; grid-template-rows: 34svh auto; min-height: 82svh; animation: appear .3s .25s backwards; }
+@keyframes appear { from { opacity: 0; } }
+.float { position: relative; z-index: 1; align-self: end; justify-self: center; margin-bottom: -27px; animation: bob 2.2s ease-in-out infinite alternate; }
+.float > * { width: 112px; height: 112px; }
+@keyframes bob { from { transform: translateY(-5px) rotate(-5deg); } to { transform: translateY(6px) rotate(5deg); } }
+.water { position: relative; display: grid; justify-items: center; align-content: start; background: linear-gradient(#4c6574, #304452 75%); }
+.water::before { content: ''; position: absolute; inset: -13px 0 auto; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='14'%3E%3Cpath d='M0 8q60-10 120 0t120 0v6H0z' fill='%234c6574'/%3E%3Cpath d='M0 8q60-10 120 0t120 0' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") repeat-x; animation: swell 7s linear infinite; }
+@keyframes swell { to { background-position-x: 240px; } }
+.water i { width: 3px; height: 130px; margin-top: 30px; background: linear-gradient(#ff6b2c00, var(--hot) 30px); }
+.water i::after { content: ''; display: block; width: 23px; height: 50px; margin-left: -10px; translate: 0 130px; background: linear-gradient(var(--hot) 58%, #fff 58% 70%, var(--hot) 70%); clip-path: polygon(38% 0, 62% 0, 100% 88%, 86% 100%, 14% 100%, 0 88%); }
+.water p { margin-top: 84px; padding: 0 var(--gutter); font: 400 clamp(28px, 3vw, 40px)/1.2 var(--display); text-align: center; }

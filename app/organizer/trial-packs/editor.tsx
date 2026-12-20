@@ -115,7 +115,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
     update('tasks',[...draft.tasks,blankTask(`task-${number}`)]);
   }
 
-  return <form ref={formRef} action={submit} className="card stack pack-editor trial-editor"
+  return <form ref={formRef} action={submit} className="paper trial-editor"
     onSubmit={event=>{if(step<2){event.preventDefault();event.stopPropagation()}}}
     onInvalid={event => { const section = (event.target as HTMLElement).closest<HTMLElement>('[data-step]'); if (section) setStep(Number(section.dataset.step)); }}>
     {editing && <header className="trial-editor-heading"><h2>Edit this trial</h2></header>}
@@ -243,14 +243,14 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
       <h3>Review and publish</h3>
       <p className="trial-step-intro">Check what testers will see. Saving creates a private draft; you can publish it from the next screen.</p>
       <div className="trial-review-card">
-        <div className="trial-review-title"><div><span>Product</span><strong>{product?.name || 'Choose a product'}</strong></div><button type="button" className="trial-text-button" onClick={()=>setStep(0)}>Edit setup</button></div>
+        <div className="trial-review-title"><div><span>Product</span><strong>{product?.name || 'Choose a product'}</strong></div><button type="button" className="quiet" onClick={()=>setStep(0)}>Edit setup</button></div>
         <p>{draft.description || 'Add a short description of what testers will try.'}</p>
         <p><strong>{draft.application.name || product?.name || 'Application'}</strong> · {draft.application.network || 'Network not set'} · {draft.application.version || 'Version not set'}</p>
-        {draft.application.url && <a className="source" href={draft.application.url} target="_blank" rel="noreferrer">Check the application link ↗</a>}
+        {draft.application.url && <a className="quiet" href={draft.application.url} target="_blank" rel="noreferrer">Check the application link ↗</a>}
         <h4>Testing request</h4><p>{sourced ? matchingSources.find(item=>item.id===sourceId)?.claim || 'Choose the public request.' : declared || 'Add a sentence about what you want to learn.'}</p>
         {!builderContext && sourced && <small>Public source request. Product team participation has not been confirmed.</small>}
         {!builderContext && !sourced && <small>Entered by a Trycove organizer. The product team has not confirmed this request.</small>}
-        <div className="trial-review-title"><h4>Steps testers will follow</h4><button type="button" className="trial-text-button" onClick={()=>setStep(1)}>Edit steps</button></div>
+        <div className="trial-review-title"><h4>Steps testers will follow</h4><button type="button" className="quiet" onClick={()=>setStep(1)}>Edit steps</button></div>
         <ol>{draft.tasks.map((task,index)=><li key={task.id}><strong>{task.title || `Step ${index+1}`}</strong><p>{task.instructions || 'Add instructions for this step.'}</p>{nonempty(task.observe).length>0&&<ul>{nonempty(task.observe).map((point,i)=><li key={i}>{point}</li>)}</ul>}</li>)}</ol>
       </div>
 

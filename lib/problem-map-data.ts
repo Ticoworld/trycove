@@ -1,5 +1,6 @@
 import {projectQualifiedMemberships, qualifiedCatalogCondition} from './qualified-map';
-import {publicOpportunityIds} from './opportunity-visibility';
+import {cache} from 'react';
+import {listOpportunities, publicOpportunityIds} from './opportunity-visibility';
 import {and, desc, eq, inArray, isNull, or} from 'drizzle-orm';
 import {db} from './db';
 import {
@@ -104,8 +105,7 @@ function buildMemberships(
 }
 
 async function classificationInputs(projectId?: string) {
-  const candidates=await db.select().from(opportunities);
-  const visibleIds=[...await publicOpportunityIds(candidates)];
+  const visibleIds=[...await publicOpportunityIds(await listOpportunities())];
   const whereProject = projectId ? eq(signals.projectId, projectId) : undefined;
   const scopedSignalKinds = or(
     eq(signals.kind, 'product-category'),
@@ -126,10 +126,8 @@ async function classificationInputs(projectId?: string) {
   return [categoryRows,intentRows,capabilityRows] as const;
 }
 
-export async function getProblemMapOverview() {
-  const candidates=await db.select().from(opportunities);
-  const visibleOpportunityIds=[...await publicOpportunityIds(candidates)];
-  const [allProjects, categories, intents, capabilities] = await Promise.all([
+export const getProblemMapOverview = cache(async () => {
+  const [allProjects, categories, intents, allCapabilities, candidates] = await Promise.all([
     db.select({id: projects.id, name: projects.name, description: projects.description, website: projects.website, repository: projects.repository, sourceUrl: projects.sourceUrl, revision: projects.revision, observedAt: projects.observedAt})
       .from(projects).where(qualifiedCatalogCondition()).orderBy(projects.name),
     db.select({projectId: signals.projectId, kind: signals.kind, claim: signals.claim, sourceUrl: signals.sourceUrl, revision: signals.revision, verification: signals.verification})
@@ -137,12 +135,15 @@ export async function getProblemMapOverview() {
     db.select({projectId: signalIntents.projectId, scope: signalIntents.scope, sourceUrl: signalIntents.sourceUrl, revision: signalIntents.revision, verification: signalIntents.verification})
       .from(signalIntents),
     db.select({opportunityId: candidateCapabilities.opportunityId, capability: candidateCapabilities.capability, consumerProjectId: candidateCapabilities.consumerProjectId, providerProjectId: candidateCapabilities.providerProjectId, lifecycleState: candidateCapabilities.lifecycleState, compatibilityState: candidateCapabilities.compatibilityState})
-      .from(candidateCapabilities).where(inArray(candidateCapabilities.opportunityId,visibleOpportunityIds)),
+      .from(candidateCapabilities),
+    listOpportunities(),
   ]);
+  const visibleIds = new Set(allProjects.map(project => project.id));
+  const publicIds = await publicOpportunityIds(candidates, visibleIds);
+  const capabilities = allCapabilities.filter(row => publicIds.has(row.opportunityId));
   const memberships = buildMemberships(categories, intents, capabilities);
   const counts = new Map<string, number>();
   for (const domain of PROBLEM_DOMAINS) counts.set(domain.slug, 0);
-  const visibleIds = new Set(allProjects.map(project => project.id));
   for (const [id, member] of memberships) {
     if (!visibleIds.has(id)) { memberships.delete(id); continue; }
     const projected = projectQualifiedMemberships(id, member);
@@ -156,9 +157,12 @@ export async function getProblemMapOverview() {
     counts,
     unclassifiedCount: allProjects.filter((project) => !memberships.has(project.id)).length,
   };
-}
+});
 
 export async function getProjectProblemDomains(projectId: string) {
+  // A public product is already sorted in the overview. Only one still hidden from it needs its own look.
+  const overview = await getProblemMapOverview();
+  if (overview.projects.some(project => project.id === projectId)) return overview.memberships.get(projectId) ?? new Map<string, ClassificationEvidence[]>();
   const [categories, intents, capabilities] = await classificationInputs(projectId);
   return projectQualifiedMemberships(projectId, buildMemberships(categories, intents, capabilities).get(projectId) ?? new Map());
 }

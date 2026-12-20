@@ -23,6 +23,10 @@ Open the local development server. `sync` clones CKBDapps and refreshes Markdown
 
 ## Connection discovery and access
 
+For the local-only CKB capacity handoff, run `pnpm scenario:private <absolute path to CKB 0.210.0>`. It uses a fresh private database and devnet for baseline and replay, then exports verifiable receipts and their comparison. See the [private scenario runbook](docs/private-scenario.md).
+
+For the browser scenario workspace, isolated Fiber payments, and opt-in instant access, see the [scenario workspace runbook](docs/scenario-workspace.md).
+
 Prepared Trial Pack resources require migration `0022_prepared_resources.sql` before configuring them. Apply migrations using the existing runner against a verified target after testing on an isolated copy. Resource assignments expire in Trycove; external applications must enforce their own access expiry or reset before a resource can be safely reused. Never register wallet keys or passwords.
 
 The organizer Connections workspace requires migration `0021_connection_operations.sql`. Apply it using `pnpm migrate` against the intended database before using the workspace. Newly created candidates remain private until an organizer approves a separate public copy; project catalog qualification is unchanged. Ordinary outreach can be recorded in the append-only follow-up ledger without creating a Connection Brief. Before migration 0021, the existing public Connections view remains available and the organizer workspace reports that migration is required.

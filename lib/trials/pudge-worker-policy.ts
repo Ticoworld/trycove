@@ -24,7 +24,13 @@ export async function enforcePudgePayment(payment:Transaction,client:ClientPubli
     throw new Error('Pudge payout shape is outside the allowed policy.');
   }
   const inputs=await Promise.all(payment.inputs.map(input=>client.getCell(input.previousOutput)));
-  if(inputs.some(cell=>!cell||cell.cellOutput.type||cell.outputData!=='0x'||!cell.cellOutput.lock.eq(source))) throw new Error('Pudge payout requires ordinary cells from the dedicated signer.');
-  const fee=await payment.getFee(client);
+  let inputCapacity=0n;
+  for (const cell of inputs) {
+    if (!cell || cell.cellOutput.type || cell.outputData !== '0x' || !cell.cellOutput.lock.eq(source)) {
+      throw new Error('Pudge payout requires ordinary cells from the dedicated signer.');
+    }
+    inputCapacity += cell.cellOutput.capacity;
+  }
+  const fee=inputCapacity-payment.outputs.reduce((total,output)=>total+output.capacity,0n);
   if(fee<=0n||fee>1_000_000n) throw new Error('Pudge payout exceeds the fee policy.');
 }

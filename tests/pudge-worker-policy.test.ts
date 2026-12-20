@@ -21,8 +21,8 @@ it('rejects foreign inputs, redirected change and excessive fees',async()=>{
   const script=(byte:string)=>Address.fromScript({codeHash:'0x'+'ab'.repeat(32),hashType:'type',args:'0x'+byte.repeat(20)},client).script;
   const source=script('01'),recipient=script('02'),foreign=script('03');
   const payment={outputs:[{lock:recipient,capacity:61n,type:null},{lock:source,capacity:70n,type:null}],outputsData:['0x','0x'],
-    inputs:[{previousOutput:{}}],getFee:vi.fn().mockResolvedValue(100n)};
-  const rpc={getCell:vi.fn().mockResolvedValue({cellOutput:{lock:source,type:null},outputData:'0x'})};
+    inputs:[{previousOutput:{}}]};
+  const rpc={getCell:vi.fn().mockResolvedValue({cellOutput:{lock:source,type:null,capacity:231n},outputData:'0x'})};
   const enforce=()=>enforcePudgePayment(payment as never,rpc as never,source,recipient,61n);
   await expect(enforce()).resolves.toBeUndefined();
   payment.outputs[1].lock=foreign;
@@ -30,6 +30,6 @@ it('rejects foreign inputs, redirected change and excessive fees',async()=>{
   payment.outputs[1].lock=source;
   rpc.getCell.mockResolvedValueOnce({cellOutput:{lock:foreign,type:null},outputData:'0x'});
   await expect(enforce()).rejects.toThrow('dedicated signer');
-  payment.getFee.mockResolvedValueOnce(1_000_001n);
+  rpc.getCell.mockResolvedValueOnce({cellOutput:{lock:source,type:null,capacity:1_000_132n},outputData:'0x'});
   await expect(enforce()).rejects.toThrow('fee policy');
 });

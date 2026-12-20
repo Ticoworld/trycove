@@ -3,7 +3,7 @@ import {readdir, readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {drizzle} from 'drizzle-orm/pglite';
 import {eq} from 'drizzle-orm';
-import {expect,it,vi} from 'vitest';
+import {afterAll,beforeAll,expect,it,vi} from 'vitest';
 import * as schema from '../lib/schema';
 import {createGuidedTrialStore} from '../lib/trials/guided-room-store';
 import {saveTrialDraft,setTrialPackState} from '../lib/trials/trial-packs';
@@ -17,14 +17,23 @@ vi.mock('../lib/trials/pudge-chain',()=>({
   verifyPudgeTransfer:fixture.verify,SHANNONS:100_000_000n,
 }));
 
+let pg: PGlite | undefined;
+let database: typeof db;
+
+beforeAll(async()=>{
+  pg=new PGlite();
+  await pg.waitReady;
+  for (const name of (await readdir('migrations')).filter(name=>name.endsWith('.sql')).sort()) {
+    await pg.exec(await readFile('migrations/'+name,'utf8'));
+  }
+  database=drizzle(pg,{schema}) as unknown as typeof db;
+  fixture.database=database;
+},120000);
+
+afterAll(async()=>{await pg?.close();},30000);
+
 it('authorizes and caps allocations, reconciles proofs, and closes before recovery',async()=>{
-  const pg=new PGlite();
   try {
-    for (const name of (await readdir('migrations')).filter(name=>name.endsWith('.sql')).sort()) {
-      await pg.exec(await readFile('migrations/'+name,'utf8'));
-    }
-    const database=drizzle(pg,{schema}) as unknown as typeof db;
-    fixture.database=database;
     const [owner,tester,second,third]=Array.from({length:4},()=>randomUUID());
     const projectId='funding-fixture',packId='funding-trial';
     await database.insert(schema.appUsers).values([owner,tester,second,third].map(id=>({id})));
@@ -104,6 +113,5 @@ it('authorizes and caps allocations, reconciles proofs, and closes before recove
     expect(fixture.verify).toHaveBeenCalledWith(expect.objectContaining({from:slot.address,to:slot.recoveryAddress,index:0}));
   } finally {
     vi.unstubAllEnvs();
-    await pg.close();
   }
 },30000);

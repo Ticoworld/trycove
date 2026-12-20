@@ -1,56 +1,31 @@
-import { ImageResponse } from 'next/og';
+import {ImageResponse} from 'next/og';
+import {TONES} from '../lib/chart/cove';
+import {sheetOutlines} from '../lib/chart/sheet';
 
 export const alt = 'Trycove — CKB products, connections and guided trials';
-export const size = { width: 1200, height: 630 };
+export const size = {width: 1200, height: 630};
 export const contentType = 'image/png';
+
+/** A typical spread of products, only so the picture has a shape. No numbers from it are shown. */
+const SHAPE = {'developer-tools': 20, 'payments-checkout': 10, 'accounts-identity': 12, 'digital-assets': 7, 'trading-markets': 7, 'funding-community': 4, 'chain-data-indexing': 5};
 
 export default function OpenGraphImage() {
   return new ImageResponse(
-    (
-      <div
-        style={{
-          display: 'flex',
-          width: '100%',
-          height: '100%',
-          padding: '58px 68px',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          background: '#f8f4e9',
-          color: '#29263b',
-          fontFamily: 'Arial, sans-serif',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', fontSize: 30, fontWeight: 800, letterSpacing: -2 }}>
-          trycove <span style={{ color: '#fb907d', fontSize: 18, marginLeft: 5 }}>●</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 50 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', maxWidth: 620 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', fontSize: 64, lineHeight: 1.05, fontWeight: 700, letterSpacing: -3 }}>
-              Find CKB products.
-              <br />
-              Try them with people.
-            </div>
-            <div style={{ marginTop: 24, fontSize: 23, color: '#5e5859' }}>
-              Products · connections · guided trials
-            </div>
-          </div>
-          <svg width="360" height="300" viewBox="0 0 360 300" fill="none" aria-hidden="true">
-            <path d="M32 55Q52 24 104 34L170 47Q192 55 187 103L177 137Q165 160 121 153L59 145Q25 137 22 103Z" fill="#f8cb61" stroke="#29263b" strokeWidth="5" />
-            <path d="M211 40Q226 19 269 28L326 39Q349 47 343 87L333 129Q327 150 287 148L229 140Q199 132 198 98Z" fill="#fb907d" stroke="#29263b" strokeWidth="5" />
-            <path d="M24 190Q41 169 86 174L159 183Q188 188 183 229L174 263Q166 283 127 278L55 269Q24 264 19 235Z" fill="#b7a8ef" stroke="#29263b" strokeWidth="5" />
-            <path d="M209 184Q228 164 268 171L329 181Q353 188 346 228L335 265Q329 285 290 282L228 274Q199 267 197 233Z" fill="#81d4e4" stroke="#29263b" strokeWidth="5" />
-            <path d="M180 89C207 110 207 181 179 207" stroke="#29263b" strokeWidth="4" strokeDasharray="5 10" strokeLinecap="round" />
-            <circle cx="108" cy="92" r="24" fill="#fffaf0" stroke="#29263b" strokeWidth="4" />
-            <path d="m98 91 9-10 12 10-11 10z" fill="#f8cb61" stroke="#29263b" strokeWidth="3" />
-            <path d="M232 93h72v48h-72z" fill="#fffaf0" stroke="#29263b" strokeWidth="4" />
-            <path d="M245 106h43m-43 12h28" stroke="#29263b" strokeWidth="4" strokeLinecap="round" />
-            <path d="M60 222h84m-84 12h58" stroke="#29263b" strokeWidth="5" strokeLinecap="round" />
-            <path d="M239 226h69m-69 14h45" stroke="#29263b" strokeWidth="5" strokeLinecap="round" />
-          </svg>
-        </div>
-        <div style={{ width: 160, height: 8, background: '#29263b', boxShadow: '9px 8px 0 #fb907d' }} />
+    <div style={{display: 'flex', width: '100%', height: '100%', background: TONES[0], color: '#fff'}}>
+      <svg width="1200" height="630" viewBox="-440 90 1100 577" style={{position: 'absolute', left: 0, top: 0}}>
+        {sheetOutlines(SHAPE).map((outline, index) => outline
+          ? <path key={index} d={outline} fillRule="evenodd" fill={TONES[index + 1]} stroke="#fff" strokeOpacity={index ? 0.25 : 1} strokeWidth={index ? 0.8 : 3}/> : null)}
+        <g transform="translate(-262 0)"><path d="M800 0V430" stroke="#ff6b2c" strokeWidth="5"/>
+        <path d="M791 420h18l19 118-8 14h-40l-8-14z" fill="#ff6b2c"/>
+        <path d="M781 488h38l3 19h-44z" fill="#fff"/>
+        <path d="M803 200h66l-16 18 16 18h-66zM803 320h66l-16 18 16 18h-66z" fill="#fff"/></g>
+      </svg>
+      <div style={{display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '54px 64px', width: 820}}>
+        <div style={{display: 'flex', alignItems: 'center', fontSize: 40, letterSpacing: -2}}>trycove<div style={{width: 14, height: 14, marginLeft: 6, marginTop: 14, borderRadius: 7, background: '#ff6b2c'}}/></div>
+        <div style={{display: 'flex', flexDirection: 'column', fontSize: 88, lineHeight: 1.02, letterSpacing: -4}}><span>Nobody knows</span><span>until somebody</span><span>tries.</span></div>
+        <div style={{display: 'flex', fontSize: 30, color: '#dfe6ea'}}>Find what’s built on CKB, and try it.</div>
       </div>
-    ),
+    </div>,
     size,
   );
 }

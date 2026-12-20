@@ -12,7 +12,7 @@ function getDb(): Database {
   throw new Error('Hosted Trycove requires DATABASE_URL.');
  }
  globalDb.tcDb = (connectionString
-  ? pgDrizzle(new Pool({connectionString, max: 2, idleTimeoutMillis: 5000, connectionTimeoutMillis: 10000}), {schema})
+  ? pgDrizzle(new Pool({connectionString, max: 10, idleTimeoutMillis: 60000, keepAlive: true, connectionTimeoutMillis: 10000}), {schema})
   : pgliteDrizzle(new PGlite(process.env.TRYCOVE_PGLITE_PATH ?? './.data/trycove'), {schema})) as Database;
  return globalDb.tcDb;
 }

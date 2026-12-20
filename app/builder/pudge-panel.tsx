@@ -27,7 +27,7 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
         <label>Total budget (CKB) <input type="number" name="budget" min={61} max={slot.maxBudgetCkb} defaultValue={slot.maxBudgetCkb} required/></label>
         <label>Per tester (CKB) <input type="number" name="allocation" min={61} max={slot.maxAllocationCkb} defaultValue={slot.maxAllocationCkb} required/></label>
         <label><input type="checkbox" name="consent" value="yes" required/> Authorize testnet payouts within these limits and the displayed signing window</label>
-        <button>Enroll hosted payouts</button>
+        <button className="button">Enroll hosted payouts</button>
       </ActionForm>)}
     </details>}
     {eligible.map(room=><details key={room.id}><summary>Set up funding for {room.label}</summary>
@@ -37,7 +37,7 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
         <label>Pudge recovery address <input name="recoveryAddress" required maxLength={254}/></label>
         <label>Total allocation limit (CKB) <input type="number" name="budget" min={61} max={100000} required/></label>
         <label>Per tester (CKB) <input type="number" name="allocation" min={61} max={100000} required/></label>
-        <button>Create pool for manual payouts</button>
+        <button className="button">Create pool for manual payouts</button>
       </ActionForm></details>)}
     {pools.map(pool=>{
       const rows=allocations.filter(row=>row.poolId===pool.id);
@@ -51,7 +51,7 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
         {pool.hostedExpiresAt&&!pool.hostedRevokedAt&&!pool.closedAt&&<ActionForm action={action}>
           <input type="hidden" name="operation" value="revoke"/>
           <p>Revocation stops new requests and signing. A signed payout may need reconciliation.</p>
-          <button>Revoke hosted signing</button>
+          <button className="button">Revoke hosted signing</button>
         </ActionForm>}
         <p>Pool address <code style={{overflowWrap:'anywhere'}}>{pool.address}</code></p>
         <p>Recovery address <code style={{overflowWrap:'anywhere'}}>{pool.recoveryAddress}</code></p>
@@ -65,20 +65,20 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
               <input type="hidden" name="operation" value="pay"/><input type="hidden" name="sessionId" value={row.sessionId}/>
               <label>Payout transaction hash <input name="transaction" required maxLength={66}/></label>
               <label>Recipient output index <input type="number" name="index" defaultValue={0} min={0} required/></label>
-              <button>Verify payout</button>
+              <button className="button">Verify payout</button>
             </ActionForm>
             <ActionForm action={action}>
               <input type="hidden" name="operation" value="cancel"/><input type="hidden" name="sessionId" value={row.sessionId}/>
-              <button>Cancel unpaid reservation</button>
+              <button className="button">Cancel unpaid reservation</button>
             </ActionForm>
           </>}
         </div>)}
-        {!pool.closedAt&&<ActionForm action={action}><input type="hidden" name="operation" value="close"/><button>Close pool to new requests</button></ActionForm>}
+        {!pool.closedAt&&<ActionForm action={action}><input type="hidden" name="operation" value="close"/><button className="button">Close pool to new requests</button></ActionForm>}
         {pool.closedAt&&!pool.recoveryTx&&<ActionForm className="stack" action={action}>
           <input type="hidden" name="operation" value="recover"/>
           <p>After closing, sweep the ordinary CKB cells to the saved recovery address in one wallet transaction.</p>
           <label>Sweep transaction hash <input name="transaction" required maxLength={66}/></label>
-          <button>Verify sweep</button>
+          <button className="button">Verify sweep</button>
         </ActionForm>}
       </details>;
     })}

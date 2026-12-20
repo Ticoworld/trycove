@@ -1,5 +1,5 @@
 import {feedbackExportPath,feedbackRequest} from '../../../../../../lib/handoffs';
-﻿import {cookies} from 'next/headers';
+import {cookies} from 'next/headers';
 import {notFound} from 'next/navigation';
 import {db} from '../../../../../../lib/db';
 import {guidedTrialStore} from '../../../../../../lib/trials/guided-room-store';
@@ -22,6 +22,7 @@ import {checkSessionAvailability} from './availability-action';
 import {ActionForm} from '../../../../../account/action-form';
 import {pudgeFundingEnabled} from '../../../../../../lib/trials/pudge-funding';
 import {KhieTemporaryWalletProviderSlot} from './khie-provider-slot';
+import styles from './studio.module.css';
 export const dynamic='force-dynamic';
 export const revalidate=0;
 export const metadata={robots:{index:false,follow:false},referrer:'no-referrer'};
@@ -43,22 +44,26 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
   db.select({id:handoffReports.id,shareToken:handoffReports.shareToken,createdAt:handoffReports.createdAt,revokedAt:handoffReports.revokedAt, listed:feedbackListingConsents.reportId}).from(handoffReports).leftJoin(feedbackListingConsents,eq(feedbackListingConsents.reportId,handoffReports.id)).where(eq(handoffReports.sessionId,sessionId)),
  ]):[null,[]];
  const canProvision=resource ? 'provision' in resource && Boolean((resource as {provision?:boolean}).provision) : false;
- return <><ActionForm action={checkSessionAvailability.bind(null,packId,sessionId)}><button type="submit">Check live application availability</button></ActionForm>{isPudgeTrial(loaded.definition)&&<TransactionCheck packId={packId} sessionId={sessionId}/>} {pudgeFundingEnabled()&&<PudgeRequest packId={packId} sessionId={sessionId} version={Number(loaded.session.definitionVersion)} userId={user?.id} preparation={loaded.definition.readiness?.pudgePreparation} finished={!!loaded.session.completedAt}/>}<TrialStudio packId={packId} sessionId={sessionId} definition={loaded.definition} initialAnswers={latest} finished={!!loaded.session.completedAt} receiptIntact={loaded.receiptIntact} receipts={loaded.receipts.map(r=>({version:r.version,sha256:r.receiptSha256,createdAt:r.createdAt.toISOString(),receipt:r.receipt}))} resource={resource && <section id="prepared-resource" className="studio-resource"><h2>Test access</h2>{loaded.definition.readiness?.wallet==='mobile-wallet'&&resource?.assigned&&<KhieTemporaryWalletProviderSlot packId={packId} sessionId={sessionId} resourceId={resource.assigned.id}/>}<p>{loaded.definition.preparedResource?.description}</p>{resource.assigned ? <><p>{resource.assigned.label} · {resource.assigned.expiresAt && <RemainingTime expiresAt={resource.assigned.expiresAt.toISOString()}/>}</p>{resource.assigned.kind==='identity'&&!loaded.session.completedAt?<PlaygroundLaunch packId={packId} sessionId={sessionId} launchUrl={resource.assigned.launchUrl} label={loaded.definition.preparedResource?.launchLabel ?? `Open ${loaded.definition.application.name}`}/>:resource.assigned.kind==='identity'?<p>Playground session completed.</p>:<a className="studio-launch" href={resource.assigned.launchUrl} target="_blank" rel="noreferrer">Open test access</a>}</> : loaded.session.completedAt ? <p>This session is complete.</p> : canProvision ? <PlaygroundLaunch packId={packId} sessionId={sessionId} launchUrl={new URL(loaded.definition.application.url).href} label={loaded.definition.preparedResource?.launchLabel ?? `Open ${loaded.definition.application.name}`} provision/> : <><p>{resource.expired?'Your access has expired. You can still report what happened.':resource.available?'Test access is ready.':'No test access is available right now. You can still report a blocker.'}</p><ClaimButton action={claimResource} packId={packId} sessionId={sessionId} disabled={!resource.available} label={loaded.definition.preparedResource?.claimLabel ?? "Get test access"}/></>}</section>}/>{!!loaded.session.completedAt&&request&&<FeedbackHandoff productName={loaded.definition.product.name} packId={packId} sessionId={sessionId} items={loaded.definition.tasks.map(t=>({taskId:t.id,title:t.title,outcome:latest[t.id]?.status??'not_recorded',note:latest[t.id]?.note??'',expected:t.expected,failureEvidence:latest[t.id]?.failureEvidence??''}))} request={request.text} requestKind={request.kind} requestVerification={request.verification} sourceUrl={request.sourceUrl} startedAt={loaded.session.startedAt.toISOString()} completedAt={loaded.session.completedAt.toISOString()} environment={loaded.definition.application.network} versionLimitations={loaded.definition.application.version} prerequisites={loaded.definition.prerequisites??[]} existingReports={reportRows.map(r=>({id:r.id,createdAt:r.createdAt.toISOString(),revoked:!!r.revokedAt,url:`/share/${r.shareToken}`,exportUrl:feedbackExportPath(packId,sessionId,r.id)}))}/>}
- <section className="section shell stack">
-   <h2>Participation</h2>
-   {participation ? <p>This session has been linked to an account.</p> : user ? <form action={linkTrialParticipation} className="stack">
+ return <div className="bleed"><TrialStudio packId={packId} sessionId={sessionId} definition={loaded.definition} initialAnswers={latest} finished={!!loaded.session.completedAt} receiptIntact={loaded.receiptIntact} receipts={loaded.receipts.map(r=>({version:r.version,sha256:r.receiptSha256,createdAt:r.createdAt.toISOString(),receipt:r.receipt}))} resource={resource && <section id="prepared-resource" className={styles.access}><h2>Test access</h2>{loaded.definition.readiness?.wallet==='mobile-wallet'&&resource?.assigned&&<KhieTemporaryWalletProviderSlot packId={packId} sessionId={sessionId} resourceId={resource.assigned.id}/>}<p>{loaded.definition.preparedResource?.description}</p>{resource.assigned ? <><p>{resource.assigned.label} · {resource.assigned.expiresAt && <RemainingTime expiresAt={resource.assigned.expiresAt.toISOString()}/>}</p>{resource.assigned.kind==='identity'&&!loaded.session.completedAt?<PlaygroundLaunch packId={packId} sessionId={sessionId} launchUrl={resource.assigned.launchUrl} label={loaded.definition.preparedResource?.launchLabel ?? `Open ${loaded.definition.application.name}`}/>:resource.assigned.kind==='identity'?<p>Playground session completed.</p>:<a className="button" href={resource.assigned.launchUrl} target="_blank" rel="noreferrer">Open test access</a>}</> : loaded.session.completedAt ? <p>This session is complete.</p> : canProvision ? <PlaygroundLaunch packId={packId} sessionId={sessionId} launchUrl={new URL(loaded.definition.application.url).href} label={loaded.definition.preparedResource?.launchLabel ?? `Open ${loaded.definition.application.name}`} provision/> : <><p>{resource.expired?'Your access has expired. You can still report what happened.':resource.available?'Test access is ready.':'No test access is available right now. You can still report a blocker.'}</p><ClaimButton action={claimResource} packId={packId} sessionId={sessionId} disabled={!resource.available} label={loaded.definition.preparedResource?.claimLabel ?? "Get test access"}/></>}</section>}/>
+ <div className={styles.after}>
+ {!!loaded.session.completedAt&&request&&<FeedbackHandoff productName={loaded.definition.product.name} packId={packId} sessionId={sessionId} items={loaded.definition.tasks.map(t=>({taskId:t.id,title:t.title,outcome:latest[t.id]?.status??'not_recorded',note:latest[t.id]?.note??'',expected:t.expected,failureEvidence:latest[t.id]?.failureEvidence??''}))} request={request.text} requestKind={request.kind} requestVerification={request.verification} sourceUrl={request.sourceUrl} startedAt={loaded.session.startedAt.toISOString()} completedAt={loaded.session.completedAt.toISOString()} environment={loaded.definition.application.network} versionLimitations={loaded.definition.application.version} prerequisites={loaded.definition.prerequisites??[]} existingReports={reportRows.map(r=>({id:r.id,createdAt:r.createdAt.toISOString(),revoked:!!r.revokedAt,url:`/share/${r.shareToken}`,exportUrl:feedbackExportPath(packId,sessionId,r.id)}))}/>}
+ {!!loaded.session.completedAt&&<section className="stack">
+   <h2>Keep it</h2>
+   {participation ? <p>This is saved to an account.</p> : user ? <form action={linkTrialParticipation} className="stack">
      <input type="hidden" name="sessionId" value={sessionId}/><input type="hidden" name="packId" value={packId}/>
-     <label><input type="checkbox" name="consent" required/> Link this specific trial to my signed-in account</label>
-     <button className="button">Link trial</button>
-   </form> : <p><Link href="/account" target="_blank" rel="noreferrer">Sign in in another tab</Link> and reload this session to link it to your account.</p>}
+     <label><input type="checkbox" name="consent" required/> Save this trial to my account</label>
+     <button className="button">Save</button>
+   </form> : <p><Link href="/account" target="_blank" rel="noreferrer">Sign in in a new tab</Link>, then reload this page to save it to your account.</p>}
    {reportRows.filter(report => !report.revokedAt).map(report => <form action={changeListingConsent} key={report.id} className="stack">
      <input type="hidden" name="reportId" value={report.id}/><input type="hidden" name="sessionId" value={sessionId}/><input type="hidden" name="packId" value={packId}/>
-     <label><input type="checkbox" name="consent" defaultChecked={!!report.listed}/> List this approved report on the public Results page</label>
-     <button className="button secondary">Save listing preference</button>
+     <label><input type="checkbox" name="consent" defaultChecked={!!report.listed}/> Show this report on the public Reports page</label>
+     <button className="button secondary">Save choice</button>
    </form>)}
- </section>
- </>;
+ </section>}
+ <details className={styles.trouble}><summary>Having trouble?</summary><div className="stack">
+   <ActionForm action={checkSessionAvailability.bind(null,packId,sessionId)}><button type="submit" className="button secondary">Check if the app is up</button></ActionForm>
+   {isPudgeTrial(loaded.definition)&&<TransactionCheck packId={packId} sessionId={sessionId}/>}
+   {pudgeFundingEnabled()&&<PudgeRequest packId={packId} sessionId={sessionId} version={Number(loaded.session.definitionVersion)} userId={user?.id} preparation={loaded.definition.readiness?.pudgePreparation} finished={!!loaded.session.completedAt}/>}
+ </div></details>
+ </div></div>;
 }
-
-
-

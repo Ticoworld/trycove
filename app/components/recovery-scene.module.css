@@ -1,0 +1,13 @@
+.scene { display: grid; grid-template-columns: 200px minmax(0, 620px); gap: clamp(20px, 5vw, 80px); justify-content: center; align-items: center; min-height: min(640px, 70svh); }
+.line { align-self: start; width: 200px; height: 420px; margin-top: calc(var(--bar) * -.2); }
+.swing { transform-origin: 60px 0; animation: swing 4.5s ease-in-out infinite alternate; }
+.lead { animation: drop 1.3s cubic-bezier(.4, 0, .7, 1) both; }
+@keyframes swing { from { transform: rotate(-4deg); } to { transform: rotate(5deg); } }
+@keyframes drop { from { transform: translate(-52px, -86px); } }
+.words { font-weight: 400; display: grid; gap: 22px; justify-items: start; }
+.words h1 { color: var(--ink); }
+.words p { color: var(--soft); font-size: 19px; }
+@media (max-width: 680px) {
+  .scene { grid-template-columns: 1fr; align-content: start; gap: 24px; padding-bottom: 40px; }
+  .line { width: 120px; height: 250px; }
+}

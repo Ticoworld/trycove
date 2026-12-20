@@ -13,7 +13,7 @@ export function ProductNeedForm({projectId,previous}:{projectId:string;previous?
   const [result,action,pending]=useActionState(async(state:BuilderActionState,form:FormData)=>{
     try{return await saveDeclaration(state,form)}catch{return {kind:'error',message:'Trycove could not reach the server. Your changes are still here; check your connection and try again.'} as BuilderActionState}
   },initial);
-  return <form action={action} className="card stack builder-data-form">
+  return <form action={action} className="stack">
     <input type="hidden" name="projectId" value={projectId}/>
     {previous&&<input type="hidden" name="previousId" value={previous.id}/>}
     <input type="hidden" name="state" value={operation}/>

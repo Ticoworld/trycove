@@ -18,6 +18,7 @@ it('imports reviewed public records and approved report bytes idempotently witho
  try {
   const names=['initial','connections','footprints','intelligence','trial_evidence','project_repositories','signal_intents','candidate_lifecycle','need_items','need_taxonomy','need_lineage_and_decisions','opportunity_qualification','opportunity_prior_work_reconciliations','external_source_snapshots','guided_trial_rooms','devrel_handoffs','trial_packs','identity','participation','hosted_evidence'];
   for (const [index,name] of names.entries()) if (instance) await instance.exec(await readFile('migrations/'+String(index+1).padStart(4,'0')+'_'+name+'.sql','utf8'));
+  if (instance) await instance.exec(await readFile('migrations/0028_builder_registry.sql','utf8'));
   const database=(native ? pgDrizzle(native) : drizzle(instance!)) as unknown as typeof db;
   const time='2026-01-01T00:00:00Z';
   const id='ckbuilder-owlpilot-67';

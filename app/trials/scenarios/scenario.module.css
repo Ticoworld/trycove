@@ -1,0 +1,11 @@
+.shell { display: grid; gap: 34px; justify-items: start; max-width: 860px; padding-top: 26px; }
+.shell header { display: grid; gap: 18px; }
+.shell header p { color: var(--soft); font-size: 19px; }
+.context { font: italic 400 20px/1.3 var(--chart) !important; }
+.workspace { display: grid; gap: 16px; width: 100%; }
+.panel { display: grid; gap: 18px; justify-items: start; padding: clamp(20px, 3vw, 32px); border-radius: 4px; background: var(--panel); box-shadow: var(--cut); }
+.panel p { color: var(--soft); }
+.values { display: grid; gap: 14px; width: 100%; margin: 0; }
+.values dt { font-weight: 600; }
+.values dd { margin: 2px 0 0; color: var(--soft); overflow-wrap: anywhere; }
+.detail { overflow-wrap: anywhere; font-size: 15px; }

@@ -1,0 +1,28 @@
+.top { display: grid; gap: 22px; justify-items: start; padding: clamp(30px, 5vw, 76px) 0 30px; }
+.tabs { margin-bottom: 34px; }
+.about { max-width: 46em; padding-bottom: 24px; color: var(--soft); }
+
+/* The ship's log: a ruled page, the margin line, the date, then what happened. */
+.log { position: relative; border-top: 1px solid var(--line-strong); }
+.log::before { content: ''; position: absolute; left: 148px; top: 0; bottom: 0; width: 1px; background: var(--hot); }
+.entry { display: grid; grid-template-columns: 148px minmax(0, 1fr); border-bottom: 1px solid var(--line); }
+.entry > time { padding: 30px 20px 30px 0; font: italic 400 19px/1.35 var(--chart); color: var(--soft); }
+.entry > div { display: grid; gap: 14px; justify-items: start; padding: 28px 0 32px 34px; }
+.entry h3 { font: 400 29px/1.15 var(--display); letter-spacing: -.015em; }
+.entry p { max-width: 48em; color: var(--soft); overflow-wrap: anywhere; }
+.entry blockquote { font: italic 400 22px/1.4 var(--chart); }
+.who { display: flex; align-items: center; gap: 18px; }
+.follow { width: 100%; padding-top: 16px; }
+/* Nothing written yet: the empty lines are the message. */
+.blank { min-height: 340px; padding: 28px 0 0 182px; background: repeating-linear-gradient(transparent 0 55px, var(--line) 55px 56px); }
+.blank p { max-width: 30em; font: italic 400 22px/56px var(--chart); margin-top: -28px; }
+.blank a { margin-top: 28px; }
+
+@media (max-width: 640px) {
+  .log::before { left: 12px; }
+  .entry { grid-template-columns: 1fr; padding-left: 32px; }
+  .entry > time { padding: 22px 0 0; }
+  .entry > div { padding: 8px 0 26px; }
+  .blank { padding-left: 32px; }
+  .blank p { font-size: 19px; }
+}

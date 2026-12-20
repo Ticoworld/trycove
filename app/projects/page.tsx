@@ -1,16 +1,22 @@
 import {trialLogos} from '../trials/trial-media';
 import {TrialMark} from '../trials/trial-visual';
 import {CatalogFilters} from './catalog-filters';
+import {ExploreSwitch} from '../components/explore-switch';
 import './catalog.css';
-import '../final-ui.css';
 import {qualifiedCatalogCondition, qualifiedPreviewEnabled} from '../../lib/qualified-map';
 import Link from 'next/link';
 import {and,asc,desc,eq,ilike,inArray,or} from 'drizzle-orm';
 import {db} from '../../lib/db';
+import {getCoveData} from '../../lib/chart/data';
 import {externalSourceSnapshots,footprintObservations,needItems,projectRepositories,projects,signals} from '../../lib/schema';
 import {githubRepoPath,isCkbPulseLead,parsePulseState} from '../../lib/sources/pulse';
+import {publicPageMetadata} from '../metadata';
 
 export const dynamic='force-dynamic';
+export const metadata=publicPageMetadata(
+ 'CKB project catalog',
+ 'Search CKB products by what they do, their documented needs, and source-linked code observations.',
+);
 
 const categories=[
  ['adoption','Adoption and first users'],
@@ -30,21 +36,12 @@ export default async function Page({searchParams}:{searchParams:Promise<{q?:stri
  const params=await searchParams;
  const q=params.q?.trim().slice(0,100)??'';
  const category=categories.some(([key])=>key===params.needCategory)?params.needCategory:'';
- const [categoryClaims,pulseChecks,pulseBodies,repoLinks,projectLinks]=await Promise.all([
-  db.select({claim:signals.claim}).from(signals).where(and(eq(signals.kind,'product-category'),
-   inArray(signals.projectId,db.select({id:projects.id}).from(projects).where(qualifiedCatalogCondition())))),
-  db.select({status:externalSourceSnapshots.status,checkedAt:externalSourceSnapshots.checkedAt}).from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'ckb-pulse-state'),eq(externalSourceSnapshots.key,'state'))).orderBy(desc(externalSourceSnapshots.checkedAt)).limit(1),
-  db.select().from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'ckb-pulse-state'),eq(externalSourceSnapshots.key,'state'),eq(externalSourceSnapshots.status,'ok'))).orderBy(desc(externalSourceSnapshots.checkedAt)).limit(1),
-  db.select({repository:projectRepositories.repository}).from(projectRepositories),db.select({repository:projects.repository}).from(projects),
- ]);
- const productCategories=[...new Set(categoryClaims.map(x=>x.claim.replace(/^CKBdapps category: /,'')))].sort((a,b)=>a.localeCompare(b));
- let pulseState:ReturnType<typeof parsePulseState>|null=null;try{if(pulseBodies[0]?.raw)pulseState=parsePulseState(pulseBodies[0].raw)}catch{}
- const linkedPaths=new Set([...repoLinks.map(x=>githubRepoPath(x.repository)),...projectLinks.map(x=>x.repository?githubRepoPath(x.repository):null)].filter((x):x is string=>Boolean(x)));
- const identityRows=linkedPaths.size?await db.select().from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'github-repository-identity'),inArray(externalSourceSnapshots.key,[...linkedPaths]))).orderBy(desc(externalSourceSnapshots.checkedAt)):[];const seenAliases=new Set<string>();for(const row of identityRows){if(seenAliases.has(row.key))continue;seenAliases.add(row.key);if(row.status!=='ok'||!row.raw)continue;try{const identity=JSON.parse(row.raw) as {id?:unknown;full_name?:unknown};if(Number.isSafeInteger(identity.id)&&typeof identity.full_name==='string')linkedPaths.add(identity.full_name.toLowerCase())}catch{}}
- const pulseLeads=pulseState?.repos.filter(isCkbPulseLead).filter(repo=>!linkedPaths.has(repo.name.toLowerCase())).sort((a,b)=>(b.n24??0)-(a.n24??0)||a.name.localeCompare(b.name)).slice(0,9)??[];
- const pulseCheckStale=Boolean(pulseChecks[0]&&pulseChecks[0].status!=='ok'&&pulseChecks[0].status!=='not_modified');
- const productCategory=productCategories.includes(params.category??'')?params.category:'';
+ const claims=db.select({claim:signals.claim}).from(signals).where(and(eq(signals.kind,'product-category'),
+   inArray(signals.projectId,db.select({id:projects.id}).from(projects).where(qualifiedCatalogCondition())))).then(rows=>[...new Set(rows.map(x=>x.claim.replace(/^CKBdapps category: /,'')))].sort((a,b)=>a.localeCompare(b)));
  const pattern=`%${q.replace(/[%_\\]/g,'\\$&')}%`;
+ /** The matching products. A kind is checked against the real list first, so a made-up one in the address is ignored. */
+ const find=async()=>{
+ const productCategory=params.category&&(await claims).includes(params.category)?params.category:'';
  const [signalMatches,needMatches,footprintMatches,categoryMatches,productCategoryMatches]=await Promise.all([
   q?db.select({id:signals.projectId}).from(signals).where(or(ilike(signals.claim,pattern),ilike(signals.concept,pattern))):Promise.resolve([]),
   q?db.select({id:needItems.projectId}).from(needItems).where(or(ilike(needItems.excerpt,pattern),ilike(needItems.category,pattern),ilike(needItems.stance,pattern))):Promise.resolve([]),
@@ -58,14 +55,34 @@ export default async function Page({searchParams}:{searchParams:Promise<{q?:stri
  const searchCondition=q?or(ilike(projects.name,pattern),ilike(projects.description,pattern),...(signalIds.length?[inArray(projects.id,signalIds)]:[])):undefined;
  const categoryCondition=category?inArray(projects.id,categoryIds):undefined;
  const productCategoryCondition=productCategory?inArray(projects.id,productCategoryIds):undefined;
- const rows=(category&&categoryIds.length===0||productCategory&&productCategoryIds.length===0)?[]:await db.select().from(projects).where(and(qualifiedCatalogCondition(),searchCondition,categoryCondition,productCategoryCondition)).orderBy(asc(projects.name)).limit(300);
- const logos=await trialLogos(rows.map(row=>row.id));
- return <div className="final-page product-catalog">
-  <section className="hero"><h1>Find products by what they do.</h1><p>Explore CKB products, their documented needs and the ideas behind them.</p><div className="bar"><Link className="button" href="/map">Browse the Problem Map</Link></div>
-   <CatalogFilters productCategories={productCategories} needCategories={categories} productCategory={productCategory ?? ''} needCategory={category ?? ''} query={q}/>
-   <span className="muted" aria-live="polite">{rows.length} products shown{productCategory?` · purpose ${productCategory}`:''}{category?` · need ${categories.find(([key])=>key===category)?.[1]}`:''}</span>
+ return {productCategory,rows:(category&&categoryIds.length===0||productCategory&&productCategoryIds.length===0)?[]:await db.select().from(projects).where(and(qualifiedCatalogCondition(),searchCondition,categoryCondition,productCategoryCondition)).orderBy(asc(projects.name)).limit(300)};
+ };
+ // Only shown before the catalogue has been reviewed, so only fetched then.
+ const showLeads=!qualifiedPreviewEnabled();
+ const [productCategories,{productCategory,rows},{trials},[pulseChecks,pulseBodies,repoLinks,projectLinks]]=await Promise.all([claims,find(),getCoveData(),
+  showLeads?Promise.all([
+  db.select({status:externalSourceSnapshots.status,checkedAt:externalSourceSnapshots.checkedAt}).from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'ckb-pulse-state'),eq(externalSourceSnapshots.key,'state'))).orderBy(desc(externalSourceSnapshots.checkedAt)).limit(1),
+  db.select().from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'ckb-pulse-state'),eq(externalSourceSnapshots.key,'state'),eq(externalSourceSnapshots.status,'ok'))).orderBy(desc(externalSourceSnapshots.checkedAt)).limit(1),
+  db.select({repository:projectRepositories.repository}).from(projectRepositories),db.select({repository:projects.repository}).from(projects),
+  ]):Promise.resolve([[],[],[],[]] as const)]);
+ let pulseState:ReturnType<typeof parsePulseState>|null=null;try{if(pulseBodies[0]?.raw)pulseState=parsePulseState(pulseBodies[0].raw)}catch{}
+ const linkedPaths=new Set([...repoLinks.map(x=>githubRepoPath(x.repository)),...projectLinks.map(x=>x.repository?githubRepoPath(x.repository):null)].filter((x):x is string=>Boolean(x)));
+ const [identityRows,logos]=await Promise.all([linkedPaths.size?db.select().from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'github-repository-identity'),inArray(externalSourceSnapshots.key,[...linkedPaths]))).orderBy(desc(externalSourceSnapshots.checkedAt)):Promise.resolve([]),trialLogos(rows.map(row=>row.id))]);const seenAliases=new Set<string>();for(const row of identityRows){if(seenAliases.has(row.key))continue;seenAliases.add(row.key);if(row.status!=='ok'||!row.raw)continue;try{const identity=JSON.parse(row.raw) as {id?:unknown;full_name?:unknown};if(Number.isSafeInteger(identity.id)&&typeof identity.full_name==='string')linkedPaths.add(identity.full_name.toLowerCase())}catch{}}
+ const pulseLeads=pulseState?.repos.filter(isCkbPulseLead).filter(repo=>!linkedPaths.has(repo.name.toLowerCase())).sort((a,b)=>(b.n24??0)-(a.n24??0)||a.name.localeCompare(b.name)).slice(0,9)??[];
+ const pulseCheckStale=Boolean(pulseChecks[0]&&pulseChecks[0].status!=='ok'&&pulseChecks[0].status!=='not_modified');
+ const openToTry=new Set(trials.map(trial=>trial.productId));
+ // The ones you can try come first.
+ const shelf=[...rows].sort((a,b)=>Number(openToTry.has(b.id))-Number(openToTry.has(a.id)));
+ const filtered=Boolean(q||category||productCategory);
+ return <div className="product-catalog">
+  <section className="catalog-top">
+   <div className="catalog-head"><h1>{filtered?<span aria-live="polite">{rows.length} found</span>:<>{rows.length} things built on CKB</>}</h1><ExploreSwitch view="list"/></div>
+   <CatalogFilters productCategories={productCategories} productCategory={productCategory ?? ''} query={q}/>
   </section>
-  <section className="section"><div className="product-list">{rows.map(project=><Link href={`/projects/${encodeURIComponent(project.id)}`} className="product-row" key={project.id}><TrialMark name={project.name} logo={logos.get(project.id)}/><div><h3>{project.name}</h3><p>{project.description||'No description supplied by the primary product record.'}</p></div></Link>)}</div>{!rows.length&&<p>No products found. Try a different purpose or search term.</p>}</section>
-  {!qualifiedPreviewEnabled()&&<section className="section"><div className="eyebrow">Pulse · repository discovery leads</div><h2>Tracked repositories without a product match</h2><p className="muted">These CKB-marked Pulse repositories are not yet linked to a canonical product. They are review leads only; activity does not prove functionality or adoption.</p>{pulseState?<p className="muted">Last successful Pulse state: {pulseState.now} · CKB Pulse source snapshot {pulseBodies[0]?.sourceRevision?.slice(0,12)??'unknown'}{pulseCheckStale?' · the latest check failed; this retained state may be stale.':''}</p>:<p className="muted">Pulse state is unavailable or not imported. Repository coverage is unknown.</p>}{pulseLeads.length?<div className="grid">{pulseLeads.map(lead=><article className="card" key={lead.name}><span className="tag">Pulse lead · product identity unresolved</span><h3>{lead.name}</h3><p>{lead.desc||'Pulse has no repository description.'}</p><p>{(lead.tags??[]).join(' · ')} · last event {lead.lastAt??'unknown'} ({lead.lastKind??'unknown'}).</p><a className="source" href={`https://github.com/${lead.name}`} rel="noreferrer">Inspect repository</a></article>)}</div>:pulseState?<p className="muted">No unlinked repository meets the CKB markers in this retained state. No missing product is inferred from that result.</p>:null}</section>}
+  {shelf.length?<div className="float-line">{shelf.map(project=><Link href={`/projects/${encodeURIComponent(project.id)}`} className="float-item" data-open={openToTry.has(project.id)} key={project.id}>
+   <TrialMark name={project.name} logo={logos.get(project.id)}/><h2>{project.name}</h2>{openToTry.has(project.id)?<b>Open to try</b>:null}<p>{project.description}</p>
+  </Link>)}</div>
+   :<div className="catalog-empty"><h2>Nothing by that name.</h2><Link className="button secondary" href="/projects">Show everything</Link></div>}
+  {!qualifiedPreviewEnabled()&&<section className="section"><div className="eyebrow">Pulse · repository discovery leads</div><h2>Tracked repositories without a product match</h2><p className="muted">These CKB-marked Pulse repositories are not yet linked to a canonical product. They are review leads only; activity does not prove functionality or adoption.</p>{pulseState?<p className="muted">Last successful Pulse state: {pulseState.now} · CKB Pulse source snapshot {pulseBodies[0]?.sourceRevision?.slice(0,12)??'unknown'}{pulseCheckStale?' · the latest check failed; this retained state may be stale.':''}</p>:<p className="muted">Pulse state is unavailable or not imported. Repository coverage is unknown.</p>}{pulseLeads.length?<div className="grid">{pulseLeads.map(lead=><article className="card" key={lead.name}><span className="tag">Pulse lead · product identity unresolved</span><h3>{lead.name}</h3><p>{lead.desc||'Pulse has no repository description.'}</p><p>{(lead.tags??[]).join(' · ')} · last event {lead.lastAt??'unknown'} ({lead.lastKind??'unknown'}).</p><a className="quiet" href={`https://github.com/${lead.name}`} rel="noreferrer">Inspect repository</a></article>)}</div>:pulseState?<p className="muted">No unlinked repository meets the CKB markers in this retained state. No missing product is inferred from that result.</p>:null}</section>}
  </div>;
 }

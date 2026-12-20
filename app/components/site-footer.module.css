@@ -1,0 +1,5 @@
+.footer { position: relative; z-index: 2; }
+.ridges { width: 100%; max-width: none; height: clamp(70px, 9vw, 130px); margin-bottom: -1px; }
+.floor { display: flex; gap: 8px 34px; flex-wrap: wrap; padding: 6px var(--gutter) calc(26px + var(--dock)); background: #1b2d39; }
+.floor a { display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); font-weight: 500; }
+.floor a:hover { color: #fff; }

@@ -1,3 +1,4 @@
+import {TrailBar} from '../../components/trail-bar';
 import {randomUUID} from 'node:crypto';
 import {WorkspaceDialog} from '../../workspace-dialog';
 import {authenticatedUser,checkProjectPermission} from '../../../lib/authorization';
@@ -5,9 +6,9 @@ import {notFound,redirect} from 'next/navigation';
 import Link from 'next/link';
 import {db} from '../../../lib/db';
 import {asc,eq} from 'drizzle-orm';
-import {evidence,opportunities,projects,trialPacks} from '../../../lib/schema';
+import {evidence,opportunities,projects} from '../../../lib/schema';
 import {hasOrganizerSession} from '../../../lib/organizer-auth';
-import {readPackVersion} from '../../../lib/trials/trial-packs';
+import {listTrialDrafts} from '../../../lib/trials/trial-packs';
 import {DraftActionState,changeState} from './actions';
 import {TrialPackEditor,type Draft} from './editor';
 import {PendingButton} from './pending-button';
@@ -58,8 +59,8 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
     try{await checkProjectPermission(db,user.id,project,'publish');canPublish=true}catch{canPublish=false}
   }
 
-  const [allPacks,allProducts,sources]=await Promise.all([
-    db.select().from(trialPacks).orderBy(trialPacks.id),
+  const [visible,allProducts,sources]=await Promise.all([
+    listTrialDrafts(project?[project]:undefined),
     db.select({id:projects.id,name:projects.name,website:projects.website}).from(projects).orderBy(asc(projects.name)),
     db.select({id:evidence.id,productId:opportunities.projectA,claim:evidence.claim,url:evidence.sourceUrl,revision:evidence.revision,opportunityId:opportunities.id})
       .from(evidence).innerJoin(opportunities,eq(evidence.opportunityId,opportunities.id))
@@ -68,8 +69,6 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
   const scopedProduct=project?allProducts.find(item=>item.id===project):undefined;
   if(project&&!scopedProduct)notFound();
   const products=project?allProducts.filter(item=>item.id===project):organizer?allProducts:[];
-  const versions=await Promise.all(allPacks.map(async pack=>({pack,definition:await readPackVersion(pack.id,pack.latestVersion)})));
-  const visible=versions.filter(item=>!project||item.definition.product.id===project);
   const packs=visible.map(item=>item.pack);
   const selected= packs.find(item=>item.id===room);
   if(room&&!selected)notFound();
@@ -81,7 +80,7 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
     request:(definition.request?.kind==='externally-sourced'||(!definition.request&&definition.problemMap))
       ?{kind:'externally-sourced',evidenceId:source?.id??0}
       :{kind:'builder-declared',text:definition.request?.text??''},
-    application:definition.application,preparedResource:definition.preparedResource,prerequisites:definition.prerequisites??[],
+    application:definition.application,preparedResource:definition.preparedResource,readiness:definition.readiness,prerequisites:definition.prerequisites??[],
     safety:definition.safety,tasks:definition.tasks,testingMode:definition.testingMode,
   };
   const routeScope=project?`?project=${encodeURIComponent(project)}${builderContext?'&workflow=builder':''}`:'';
@@ -94,19 +93,19 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
     application:latestProductRoom?{...latestProductRoom.application}:{name:scopedProduct?.name??'',url:httpsWebsite(scopedProduct?.website),network:'',version:''}};
   const current=selected&&definition?{pack:selected,definition}:null;
 
-  return <section className="section stack trial-management final-page">
-    <div className="trial-management-heading">
-      {project&&<Link className="trial-back-link" href={'/builder/'+encodeURIComponent(project)}>← {scopedProduct?.name??'Product'} workspace</Link>}
+  return <>{project&&<TrailBar href={'/builder/'+encodeURIComponent(project)}>{scopedProduct?.name??'Product'}</TrailBar>}<div>
+    <div className="work-top">
+      
       <h1>{scopedProduct?`${scopedProduct.name} trials`:'Manage trials'}</h1>
-      <p className="lead">Create a clear testing guide, save it as a draft, and publish it when it is ready.</p>
+      <p>Write the steps, save a draft, and publish when you are ready.</p>
     </div>
 
-    {(error||notice)&&<div className={error?'trial-page-message error':'trial-page-message'} role={error?'alert':'status'}>
+    {(error||notice)&&<div className="message" role={error?'alert':'status'}>
       {error|| (notice==='saved'?'Draft saved. Review it below before publishing.':'Trial status updated.')}
     </div>}
 
-    <section className="trial-create-section" aria-labelledby="trial-create-heading">
-      <div className="trial-section-heading"><div><h2 id="trial-create-heading">Create a trial</h2>
+    <section className="work-area" aria-labelledby="trial-create-heading">
+      <div className="work-head"><div><h2 id="trial-create-heading">Create a trial</h2>
         <p>{current?'Start another trial for this product.':'A public app or demo is enough to get started.'}</p></div>
         {current&&<Link className="button" href={createHref}>Create a trial</Link>}
       </div>
@@ -114,54 +113,54 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
         editing={false} scopedProduct={project} builderContext={builderContext} managementHref={managementHref}/>}
     </section>
 
-    <section className="trial-list-section" aria-labelledby="trial-list-heading">
-      <div className="trial-section-heading"><div><h2 id="trial-list-heading">Your trials</h2>
+    <section className="work-area" aria-labelledby="trial-list-heading">
+      <div className="work-head"><div><h2 id="trial-list-heading">Your trials</h2>
         <p>See which trials are live, still drafts, or paused.</p></div></div>
-      {packs.length ? <div className="trial-management-list">{productRooms.map(({pack,definition:roomDefinition})=>
-        <article className="trial-management-card" key={pack.id}>
-          <div className="trial-management-card-main"><div><span className={`trial-status status-${pack.state}`}>{statusLabel(pack)}</span>
+      {packs.length ? <div>{productRooms.map(({pack,definition:roomDefinition})=>
+        <article className="item" key={pack.id}>
+          <div><span className={`trial-status status-${pack.state}`}>{statusLabel(pack)}</span>
             <h3>{roomDefinition.description || roomDefinition.product.name}</h3>
             <p>{roomDefinition.product.name} · {roomDefinition.application.name} · {pack.latestVersion===pack.publishedVersion?'Version '+pack.latestVersion:`Draft v${pack.latestVersion}${pack.publishedVersion?` · live v${pack.publishedVersion}`:''}`}</p>
-          </div><Link className="button secondary" href={`${path}?room=${encodeURIComponent(pack.id)}${routeScope?routeScope.replace(/^\?/,'&'):''}`}>Manage trial</Link></div>
+          </div><Link className="button secondary" href={`${path}?room=${encodeURIComponent(pack.id)}${routeScope?routeScope.replace(/^\?/,'&'):''}`}>Manage</Link>
         </article>)}
-      </div> : <div className="trial-empty"><h3>No trials yet</h3><p>Your first trial will appear here after you save it as a draft.</p></div>}
+      </div> : <div className="idle"><h3>No trials yet</h3><p>Your first trial will appear here after you save it as a draft.</p></div>}
     </section>
 
-    {current&&<section className="trial-detail-section" aria-labelledby="selected-trial-heading">
-      <div className="trial-section-heading"><div><h2 id="selected-trial-heading">Review this trial</h2>
+    {current&&<section className="work-area" aria-labelledby="selected-trial-heading">
+      <div className="work-head"><div><h2 id="selected-trial-heading">Review this trial</h2>
         <p>{statusLabel(current.pack)} · Draft version {current.pack.latestVersion}{current.pack.publishedVersion!==null?` · Published version ${current.pack.publishedVersion}`:''}</p></div>
-        {current.pack.publishedVersion!==null&&<div className="trial-tester-link"><Link href={`/trials/rooms/${encodeURIComponent(current.pack.id)}`} target="_blank">Open tester link ↗</Link>
+        {current.pack.publishedVersion!==null&&<div className="bar"><Link className="quiet" href={`/trials/rooms/${encodeURIComponent(current.pack.id)}`} target="_blank">See what testers see</Link>
           <CopyLinkButton href={`/trials/rooms/${encodeURIComponent(current.pack.id)}`} label="Copy tester link"/></div>}
       </div>
-      <article className="trial-review-card">
+      <article className="paper letter">
         <h3>{current.definition.product.name}</h3>
         <p>{current.definition.description}</p>
         <p><strong>{current.definition.application.name}</strong> · {current.definition.application.network} · {current.definition.application.version}</p>
-        <p><a className="source" href={current.definition.application.url} target="_blank" rel="noreferrer">Check application link ↗</a></p>
-        {current.definition.request&&<section className="trial-request-summary"><h4>Testing request</h4><p>{current.definition.request.text}</p>
+        <p><a className="quiet" href={current.definition.application.url} target="_blank" rel="noreferrer">Check application link ↗</a></p>
+        {current.definition.request&&<section><h4>Testing request</h4><p>{current.definition.request.text}</p>
           <small>{current.definition.request.kind==='externally-sourced'
             ? 'Public source request. Product team participation has not been confirmed.'
             : current.definition.request.verification===ORGANIZER_REQUEST_VERIFICATION
               ? 'Entered by a Trycove organizer. The product team has not confirmed this request.'
               : 'Entered through the product workspace. Independent confirmation has not been recorded.'}</small>
-          {current.definition.request.sourceUrl&&<p><a className="source" href={current.definition.request.sourceUrl} target="_blank" rel="noreferrer">Open public source ↗</a></p>}
+          {current.definition.request.sourceUrl&&<p><a className="quiet" href={current.definition.request.sourceUrl} target="_blank" rel="noreferrer">Open public source ↗</a></p>}
         </section>}
         <h4>Steps testers will follow</h4><ol>{current.definition.tasks.map(task=><li key={task.id}><strong>{task.title}</strong><p>{task.instructions}</p><ul>{task.observe.map((item,index)=><li key={index}>{item}</li>)}</ul></li>)}</ol>
         {!!current.definition.prerequisites?.length&&<><h4>What testers need</h4><ul>{current.definition.prerequisites.map((item,index)=><li key={index}>{item}</li>)}</ul></>}
-        <details className="trial-safety-details"><summary>Safety instructions</summary><ul>{current.definition.safety.map((item,index)=><li key={index}>{item}</li>)}</ul></details>
-        {canPublish&&current.pack.state!=='closed'&&<div className="trial-actions">
+        <details><summary>Safety instructions</summary><ul>{current.definition.safety.map((item,index)=><li key={index}>{item}</li>)}</ul></details>
+        {canPublish&&current.pack.state!=='closed'&&<div className="bar">
           {(current.pack.state==='draft'||current.pack.state==='paused'||current.pack.latestVersion!==current.pack.publishedVersion)&&
             <form action={changeState}><input type="hidden" name="id" value={current.pack.id}/><input type="hidden" name="version" value={current.pack.latestVersion}/><input type="hidden" name="project" value={project??''}/><input type="hidden" name="workflow" value={builderContext?'builder':'organizer'}/><input type="hidden" name="state" value="published"/><PendingButton label={current.pack.state==='paused'&&current.pack.latestVersion===current.pack.publishedVersion?'Resume new testers':'Publish this version'} pendingLabel="Updating trial…"/></form>}
           {current.pack.state==='published'&&<form action={changeState}><input type="hidden" name="id" value={current.pack.id}/><input type="hidden" name="version" value={current.pack.latestVersion}/><input type="hidden" name="project" value={project??''}/><input type="hidden" name="workflow" value={builderContext?'builder':'organizer'}/><input type="hidden" name="state" value="paused"/><PendingButton label="Pause new testers" pendingLabel="Pausing trial…" secondary/></form>}
-          <WorkspaceDialog label="Edit this trial"><TrialPackEditor key={current.pack.id+'/'+current.pack.latestVersion} initial={editable??{...empty,productId:current.definition.product.id}}
+          <WorkspaceDialog key={current.pack.id+'/'+current.pack.latestVersion} label="Edit this trial"><TrialPackEditor initial={editable??{...empty,productId:current.definition.product.id}}
             products={products.length?products:[{id:current.definition.product.id,name:current.definition.product.name}]} sources={project?sources.filter(item=>item.productId===project):sources}
             editing scopedProduct={current.definition.product.id} builderContext={builderContext} managementHref={managementHref}/></WorkspaceDialog>
-          <details className="trial-more-actions"><summary>More trial actions</summary><form action={changeState}>
+          <details><summary>Close this trial</summary><form action={changeState}>
             <input type="hidden" name="id" value={current.pack.id}/><input type="hidden" name="version" value={current.pack.latestVersion}/><input type="hidden" name="project" value={project??''}/><input type="hidden" name="workflow" value={builderContext?'builder':'organizer'}/><input type="hidden" name="state" value="closed"/>
             <p>Closing a trial is permanent and prevents new sessions from starting.</p><PendingButton label="Close this trial" pendingLabel="Closing trial…" secondary/>
           </form></details>
         </div>}
       </article>
     </section>}
-  </section>;
+  </div></>;
 }

@@ -31,14 +31,11 @@ function Filter({name, label, placeholder, options, value, onChange}: {
   </div>;
 }
 
-type Filters = {q: string; category: string; needCategory: string};
+type Filters = {q: string; category: string};
 
-export function CatalogFilters({productCategories, needCategories, productCategory, needCategory, query}: {
-  productCategories: string[]; needCategories: ReadonlyArray<readonly [string, string]>;
-  productCategory: string; needCategory: string; query: string;
-}) {
+export function CatalogFilters({productCategories, productCategory, query}: {productCategories: string[]; productCategory: string; query: string}) {
   const router = useRouter();
-  const [filters, setFilters] = useState<Filters>({q: query, category: productCategory, needCategory});
+  const [filters, setFilters] = useState<Filters>({q: query, category: productCategory});
   const latest = useRef(filters);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pending, startTransition] = useTransition();
@@ -47,7 +44,7 @@ export function CatalogFilters({productCategories, needCategories, productCatego
     function restore() {
       if (timer.current) clearTimeout(timer.current);
       const params = new URLSearchParams(window.location.search);
-      const restored = {q: params.get('q') ?? '', category: params.get('category') ?? '', needCategory: params.get('needCategory') ?? ''};
+      const restored = {q: params.get('q') ?? '', category: params.get('category') ?? ''};
       latest.current = restored;
       setFilters(restored);
     }
@@ -76,10 +73,9 @@ export function CatalogFilters({productCategories, needCategories, productCatego
     else navigate(next, 'push');
   }
 
-  return <form className="search" action="/projects" onSubmit={event => {event.preventDefault(); if (timer.current) clearTimeout(timer.current); navigate(latest.current, 'push')}}>
-    <input name="q" value={filters.q} maxLength={100} onChange={event => update('q', event.target.value)} placeholder="Search products, capabilities, needs or dependencies" aria-label="Search products, capabilities, needs or dependencies"/>
-    <Filter name="category" label="Filter by product purpose" placeholder="All product purposes" value={filters.category} onChange={value => update('category', value)} options={productCategories.map(value => ({value, label: value}))}/>
-    <Filter name="needCategory" label="Filter by builder need" placeholder="All builder needs" value={filters.needCategory} onChange={value => update('needCategory', value)} options={needCategories.map(([value, label]) => ({value, label}))}/>
+  return <form className="catalog-search" action="/projects" onSubmit={event => {event.preventDefault(); if (timer.current) clearTimeout(timer.current); navigate(latest.current, 'push')}}>
+    <input name="q" value={filters.q} maxLength={100} onChange={event => update('q', event.target.value)} type="search" placeholder="Search" aria-label="Search products"/>
+    <Filter name="category" label="Kind of product" placeholder="All kinds" value={filters.category} onChange={value => update('category', value)} options={productCategories.map(value => ({value, label: value}))}/>
     <button type="submit">Search</button>
     <span className="sr-only" role="status">{pending ? 'Updating results' : ''}</span>
   </form>;

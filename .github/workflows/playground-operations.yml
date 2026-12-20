@@ -1,0 +1,69 @@
+name: Playground operations
+
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playground-operations
+  cancel-in-progress: false
+
+jobs:
+  operations:
+    if: github.ref == 'refs/heads/main' && vars.TRYCOVE_OPERATIONS == 'enabled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: playground-operations
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: |
+          npm install --global pnpm@11.28.11 --ignore-scripts
+          pnpm install --frozen-lockfile
+      - name: Observe ready Pudge sessions
+        env:
+          DATABASE_URL: ${{ secrets.TRYCOVE_OBSERVER_DATABASE_URL }}
+        run: |
+          if [[ -n "$DATABASE_URL" ]]; then
+            timeout 90s pnpm exec tsx scripts/pudge-counterparty.ts
+          fi
+      - name: Process a dedicated payout pool
+        env:
+          DATABASE_URL: ${{ secrets.TRYCOVE_FUNDING_DATABASE_URL }}
+          SIGNER_KEY: ${{ secrets.TRYCOVE_PUDGE_SIGNER }}
+          POOL_ID: ${{ vars.TRYCOVE_PUDGE_POOL }}
+          EXPIRES_AT: ${{ vars.TRYCOVE_PUDGE_EXPIRY }}
+        run: |
+          if [[ -z "$SIGNER_KEY" ]]; then exit 0; fi
+          umask 077
+          worker_dir=$(mktemp -d)
+          trap 'rm -rf "$worker_dir"' EXIT
+          printf '%s' "$SIGNER_KEY" > "$worker_dir/signer"
+          unset SIGNER_KEY
+          node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({poolId:process.env.POOL_ID,expiresAt:process.env.EXPIRES_AT,signerKeyFile:process.argv[2]}))' "$worker_dir/config.json" "$worker_dir/signer"
+          timeout 90s pnpm exec tsx scripts/pudge-funding-worker.ts "$worker_dir/config.json"
+      - name: Process an optional second dedicated payout pool
+        env:
+          DATABASE_URL: ${{ secrets.TRYCOVE_PUDGE_SLOT2_DATABASE_URL }}
+          SIGNER_KEY: ${{ secrets.TRYCOVE_PUDGE_SLOT2_SIGNER }}
+          POOL_ID: ${{ vars.TRYCOVE_PUDGE_SLOT2_POOL }}
+          EXPIRES_AT: ${{ vars.TRYCOVE_PUDGE_SLOT2_EXPIRY }}
+        run: |
+          if [[ -z "$SIGNER_KEY" ]]; then exit 0; fi
+          test -n "$DATABASE_URL" && test -n "$POOL_ID" && test -n "$EXPIRES_AT"
+          umask 077
+          worker_dir=$(mktemp -d)
+          trap 'rm -rf "$worker_dir"' EXIT
+          printf '%s' "$SIGNER_KEY" > "$worker_dir/signer"
+          unset SIGNER_KEY
+          node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({poolId:process.env.POOL_ID,expiresAt:process.env.EXPIRES_AT,signerKeyFile:process.argv[2]}))' "$worker_dir/config.json" "$worker_dir/signer"
+          timeout 90s pnpm exec tsx scripts/pudge-funding-worker.ts "$worker_dir/config.json"

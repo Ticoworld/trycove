@@ -67,9 +67,9 @@ export function PlaygroundLaunch({packId,sessionId,launchUrl,label,provision=fal
   }catch{if(waitingForActivation.current)fail('Trycove could not prepare application access. Check the connection and retry.');}
  }
  const buttonLabel=phase==='preparing'?'Preparing access…':phase==='connecting'?'Connecting to application…':phase==='confirmed'?'Resume access':phase==='failed'&&error.includes('blocked')?'Retry connection':label;
- return <><button type="button" className="studio-launch" onClick={open} disabled={!hydrated||phase==='preparing'||phase==='connecting'}>{buttonLabel}</button>
+ return <><button type="button" className="button" onClick={open} disabled={!hydrated||phase==='preparing'||phase==='connecting'}>{buttonLabel}</button>
   {phase==='confirmed'&&<p role="status">Access confirmed. Follow the guide in the application. Return here to record task outcomes and feedback. If access is lost, use Resume access.</p>}
-  {phase==='failed'&&<p role="alert">{error} <button type="button" className="studio-launch" onClick={open}>Retry or resume access</button></p>}
+  {phase==='failed'&&<p role="alert">{error} <button type="button" className="button" onClick={open}>Retry or resume access</button></p>}
   {phase==='preparing'&&<p role="status">Preparing your authorized trial access…</p>}
   {phase==='connecting'&&<p role="status">Waiting for the application to confirm access. You can return here and retry if it does not connect.</p>}
  </>;

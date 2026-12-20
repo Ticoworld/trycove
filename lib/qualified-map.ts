@@ -1,4 +1,4 @@
-import {and, eq, exists, notInArray, or, sql} from 'drizzle-orm';
+import {and, eq, exists, isNull, notInArray, or, sql} from 'drizzle-orm';
 import {projects, sourceRecords, trialPacks, trialPackVersions} from './schema';
 import manifest from '../evidence/data-01c/qualified-catalog.json';
 import baseline from '../evidence/data-01b/publication-manifest.json';
@@ -27,7 +27,10 @@ export function projectQualifiedMemberships(id: string, memberships: Map<string,
 
 export function qualifiedCatalogCondition() {
   const notReference = sql`${projects.id} not like 'organizer-ref-%'`;
-  if (!qualifiedPreviewEnabled()) return notReference;
+  const registered = eq(projects.registryState, 'published');
+  const legacy = and(notReference, isNull(projects.registryState));
+  const visible = eq(projects.moderationHidden, false);
+  if (!qualifiedPreviewEnabled()) return and(visible, or(registered, legacy));
   const historical = manifest.decisions.filter(row => row.outcome === 'QUALIFIED').map(row => and(
     eq(projects.id, row.id),
     eq(projects.revision, row.revision),
@@ -45,7 +48,8 @@ export function qualifiedCatalogCondition() {
       on ${trialPackVersions.packId} = ${trialPacks.id}
       and ${trialPackVersions.version} = ${trialPacks.publishedVersion}
       where ${trialPacks.state} = 'published'
+      and ${trialPacks.moderationHidden} = false
       and ${trialPackVersions.definition}::jsonb -> 'product' ->> 'id' = ${projects.id})`),
   ) : undefined;
-  return and(notReference, or(...historical, publishedLegacy));
+  return and(visible, or(registered, and(legacy, or(...historical, publishedLegacy))));
 }

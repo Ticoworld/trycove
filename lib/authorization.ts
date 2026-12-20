@@ -6,8 +6,7 @@ import {appUsers, projectMemberships, projects} from './schema';
 export const authenticatedUser = cache(async () => {
   const auth=await import('./neon-auth');
   if (!auth.authConfigured()) return null;
-  const {data, error} = await auth.serverAuth().getSession();
-  return error ? null : data?.user ?? null;
+  return auth.readAuthSession();
 });
 
 export async function ensureProfile(id: string) {

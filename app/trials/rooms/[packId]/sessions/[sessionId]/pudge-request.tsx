@@ -28,7 +28,7 @@ export async function PudgeRequest({packId,sessionId,version,userId,finished,pre
         {preparation&&<p>Builder estimate for this app · {pudgePreparationTotal(preparation)} CKB total. {pool.allocationCkb<pudgePreparationTotal(preparation)
           ? 'Check your existing balance and obtain the remaining capacity before using the app.' : 'Check your balance and wallet fees before using the app.'}</p>}
         <label>Pudge receiving address <input name="address" placeholder="ckt1…" required maxLength={254}/></label>
-        <button>Request testnet CKB</button>
+        <button className="button">Request testnet CKB</button>
       </ActionForm>}
   </section>;
 }

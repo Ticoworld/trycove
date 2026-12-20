@@ -1,7 +1,6 @@
 'use client';
 
-import {useActionState, useEffect, useRef, useState} from 'react';
-import {useRouter} from 'next/navigation';
+import {useActionState, useRef, useState} from 'react';
 import type {z} from 'zod';
 import {DraftSchema} from '../../../lib/trials/room-definitions';
 import {saveDraft, type DraftActionState} from './actions';
@@ -40,14 +39,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
   const [declared, setDeclared] = useState(initial.request.kind === 'builder-declared' ? initial.request.text : '');
   const [sourceId, setSourceId] = useState(initial.request.kind === 'externally-sourced' ? initial.request.evidenceId : 0);
   const [sourced, setSourced] = useState(initial.request.kind === 'externally-sourced');
-  const [result, submit, pending] = useActionState(async (previous: DraftActionState, form: FormData) => {
-    try {
-      return await saveDraft(previous, form);
-    } catch {
-      return {kind:'error',message:'Trycove could not reach the server. Your entries are still here; check your connection and try again.'} as DraftActionState;
-    }
-  }, initialResult);
-  const router = useRouter();
+  const [result, submit, pending] = useActionState(saveDraft, initialResult);
   const formRef = useRef<HTMLFormElement>(null);
   const accessDetails = useRef<HTMLDetailsElement>(null);
   const sections = ['Set up the trial', 'Add testing steps', 'Review and publish'];
@@ -56,12 +48,8 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
   const payload = {...draft,
     prerequisites: nonempty(draft.prerequisites), safety: nonempty(draft.safety),
     request: sourced ? {kind:'externally-sourced' as const,evidenceId:sourceId} : {kind:'builder-declared' as const,text:declared},
-    tasks: draft.tasks.map(task => ({...task,observe:nonempty(task.observe),guide:nonempty(task.guide ?? [])})),
+    tasks: draft.tasks.map(task => ({...task,expected:task.expected?.trim()||undefined,observe:nonempty(task.observe),guide:nonempty(task.guide ?? [])})),
   };
-
-  useEffect(() => {
-    if (result.kind === 'success' && result.href) router.push(result.href);
-  }, [result, router]);
 
   function next() {
     const section = formRef.current?.querySelector<HTMLElement>(`[data-step="${step}"]`);
@@ -127,7 +115,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
     update('tasks',[...draft.tasks,blankTask(`task-${number}`)]);
   }
 
-  return <form ref={formRef} action={submit} className="card stack pack-editor trial-editor"
+  return <form ref={formRef} action={submit} className="paper trial-editor"
     onSubmit={event=>{if(step<2){event.preventDefault();event.stopPropagation()}}}
     onInvalid={event => { const section = (event.target as HTMLElement).closest<HTMLElement>('[data-step]'); if (section) setStep(Number(section.dataset.step)); }}>
     {editing && <header className="trial-editor-heading"><h2>Edit this trial</h2></header>}
@@ -231,6 +219,9 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
           <textarea required rows={3} maxLength={2000} value={task.instructions} placeholder="Write short, direct instructions. A read-only task is fine."
             onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,instructions:event.target.value}:item))}/>
         </label>
+        <label>Expected result (optional)
+          <textarea rows={2} maxLength={2000} value={task.expected??''} placeholder="Describe what should happen when this step works." onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,expected:event.target.value}:item))}/>
+        </label>
         <label>What would be useful for the tester to notice or report?
           <textarea required rows={2} maxLength={2000} value={task.observe.join('\n')} placeholder={'Use one point per line, such as:\nWas the information easy to find?\nWas anything confusing?'}
             onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,observe:lines(event.target.value)}:item))}/>
@@ -252,14 +243,14 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
       <h3>Review and publish</h3>
       <p className="trial-step-intro">Check what testers will see. Saving creates a private draft; you can publish it from the next screen.</p>
       <div className="trial-review-card">
-        <div className="trial-review-title"><div><span>Product</span><strong>{product?.name || 'Choose a product'}</strong></div><button type="button" className="trial-text-button" onClick={()=>setStep(0)}>Edit setup</button></div>
+        <div className="trial-review-title"><div><span>Product</span><strong>{product?.name || 'Choose a product'}</strong></div><button type="button" className="quiet" onClick={()=>setStep(0)}>Edit setup</button></div>
         <p>{draft.description || 'Add a short description of what testers will try.'}</p>
         <p><strong>{draft.application.name || product?.name || 'Application'}</strong> · {draft.application.network || 'Network not set'} · {draft.application.version || 'Version not set'}</p>
-        {draft.application.url && <a className="source" href={draft.application.url} target="_blank" rel="noreferrer">Check the application link ↗</a>}
+        {draft.application.url && <a className="quiet" href={draft.application.url} target="_blank" rel="noreferrer">Check the application link ↗</a>}
         <h4>Testing request</h4><p>{sourced ? matchingSources.find(item=>item.id===sourceId)?.claim || 'Choose the public request.' : declared || 'Add a sentence about what you want to learn.'}</p>
         {!builderContext && sourced && <small>Public source request. Product team participation has not been confirmed.</small>}
         {!builderContext && !sourced && <small>Entered by a Trycove organizer. The product team has not confirmed this request.</small>}
-        <div className="trial-review-title"><h4>Steps testers will follow</h4><button type="button" className="trial-text-button" onClick={()=>setStep(1)}>Edit steps</button></div>
+        <div className="trial-review-title"><h4>Steps testers will follow</h4><button type="button" className="quiet" onClick={()=>setStep(1)}>Edit steps</button></div>
         <ol>{draft.tasks.map((task,index)=><li key={task.id}><strong>{task.title || `Step ${index+1}`}</strong><p>{task.instructions || 'Add instructions for this step.'}</p>{nonempty(task.observe).length>0&&<ul>{nonempty(task.observe).map((point,i)=><li key={i}>{point}</li>)}</ul>}</li>)}</ol>
       </div>
 
@@ -273,6 +264,54 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
           <small>Tell testers what to avoid. Never ask for passwords, recovery phrases, or private keys.</small>
           <textarea required rows={3} value={draft.safety.join('\n')} onChange={event=>update('safety',lines(event.target.value))}/>
         </label>
+      </details>
+
+      <details>
+        <summary>Application availability and device requirements</summary>
+        <label><input type="checkbox" checked={!!draft.readiness} onChange={event=>update('readiness',event.target.checked
+          ? {devices:['desktop'],wallet:'none',availability:'available',pudge:false} : undefined)}/> Add readiness details</label>
+        {draft.readiness&&<fieldset className="stack">
+          <legend>Builder-reported readiness</legend>
+          <label>Supported devices <select value={draft.readiness.devices.length===2?'both':draft.readiness.devices[0]}
+            onChange={event=>update('readiness',{...draft.readiness!,devices:event.target.value==='both'?['desktop','mobile']:[event.target.value as 'desktop'|'mobile']})}>
+            <option value="desktop">Desktop</option><option value="mobile">Mobile</option><option value="both">Desktop and mobile</option>
+          </select></label>
+          <label>Wallet requirement <select value={draft.readiness.wallet}
+            onChange={event=>update('readiness',{...draft.readiness!,wallet:event.target.value as NonNullable<Draft['readiness']>['wallet']})}>
+            <option value="none">No wallet</option><option value="browser-extension">Browser extension</option>
+            <option value="mobile-wallet">Mobile wallet</option><option value="provider-identity">Managed test identity</option>
+          </select></label>
+          <label>Wallet name (optional) <input maxLength={100} value={draft.readiness.walletName??''}
+            onChange={event=>update('readiness',{...draft.readiness!,walletName:event.target.value.trim()?event.target.value:undefined})}/></label>
+          <label>Application availability <select value={draft.readiness.availability}
+            onChange={event=>update('readiness',{...draft.readiness!,availability:event.target.value as NonNullable<Draft['readiness']>['availability']})}>
+            <option value="available">Available</option><option value="intermittent">Intermittent</option><option value="unavailable">Unavailable</option>
+          </select></label>
+            <label><input type="checkbox" checked={draft.readiness.pudge}
+              onChange={event=>update('readiness',{...draft.readiness!,pudge:event.target.checked,expectedTransfer:undefined,pudgePreparation:undefined})}/> Uses Pudge testnet</label>
+            {draft.readiness.pudge&&<>
+              <label><input type="checkbox" checked={!!draft.readiness.pudgePreparation}
+                onChange={event=>update('readiness',{...draft.readiness!,pudgePreparation:event.target.checked
+                  ? {spendCkb:0,reserveCkb:0,feeCkb:0}:undefined})}/> Add application funding guidance</label>
+              {draft.readiness.pudgePreparation&&<fieldset className="stack"><legend>Estimated CKB per tester</legend>
+                <small>Include any capacity the app locks or requires the wallet to retain. Use whole CKB estimates.</small>
+                {([['spendCkb','Transaction amount'],['reserveCkb','Capacity to retain'],['feeCkb','Fee allowance']] as const).map(([key,label])=><label key={key}>{label}
+                  <input type="number" min={0} max={100000} step={1} required value={draft.readiness!.pudgePreparation![key]}
+                    onChange={event=>update('readiness',{...draft.readiness!,pudgePreparation:{...draft.readiness!.pudgePreparation!,[key]:Number(event.target.value)}})}/>
+                </label>)}
+                <label>Wallet preparation instructions (optional)<textarea maxLength={1000} value={draft.readiness.pudgePreparation.instructions??''}
+                  onChange={event=>update('readiness',{...draft.readiness!,pudgePreparation:{...draft.readiness!.pudgePreparation!,instructions:event.target.value.trim()?event.target.value:undefined}})}/></label>
+              </fieldset>}
+            </>}
+          {draft.readiness.pudge&&<label><input type="checkbox" checked={!!draft.readiness.expectedTransfer}
+            onChange={event=>update('readiness',{...draft.readiness!,expectedTransfer:event.target.checked?{address:'',shannons:''}:undefined})}/> Verify an expected CKB output</label>}
+          {draft.readiness.expectedTransfer&&<>
+            <label>Expected Pudge recipient <input required value={draft.readiness.expectedTransfer.address}
+              onChange={event=>update('readiness',{...draft.readiness!,expectedTransfer:{...draft.readiness!.expectedTransfer!,address:event.target.value.trim()}})}/></label>
+            <label>Expected amount (shannons) <input required inputMode="numeric" value={draft.readiness.expectedTransfer.shannons}
+              onChange={event=>update('readiness',{...draft.readiness!,expectedTransfer:{...draft.readiness!.expectedTransfer!,shannons:event.target.value.trim()}})}/></label>
+          </>}
+        </fieldset>}
       </details>
 
       <details ref={accessDetails} className="trial-advanced-access">
@@ -307,7 +346,6 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
         {step===2&&<button key="save" type="submit" className="button" disabled={pending||importing}>{pending?'Saving draft…':'Save draft and review'}</button>}
       </div>
       {pending && <span role="status" aria-live="polite">Saving your trial draft…</span>}
-      {result.kind==='success' && <span role="status">{result.message}</span>}
     </div>
 
     {!editing && <details className="trial-import">

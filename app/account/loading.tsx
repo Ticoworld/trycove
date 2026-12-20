@@ -1,1 +1,5 @@
-export default function Loading(){return <section className="section route-loading" role="status" aria-live="polite"><p className="eyebrow">For product teams</p><h1>Opening My products…</h1><p>Loading your products and access requests.</p><span className="route-loading-bar" aria-hidden="true"/></section>}
+import {LoadingScene} from '../loading-scene';
+
+export default function Loading() {
+  return <LoadingScene label="Opening your products"/>;
+}

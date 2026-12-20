@@ -1,5 +1,5 @@
+import {TrailBar} from '../components/trail-bar';
 import {WorkspaceDialog} from '../workspace-dialog';
-import '../evidence-pages.css';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {db} from '../../lib/db';
@@ -35,12 +35,12 @@ export default async function Page({searchParams}:{searchParams:Promise<{product
  const failedInspections=report.sourceScan.sourceInspections.filter(item=>item.sourceInspectionStatus.startsWith('failed'));
  const passportHref=selectedRole?`/projects/${encodeURIComponent(selectedRole.projectId)}`:'/projects';
 
- return <div className="evidence-paper discovery-page">
-  <section className="hero evidence-intro">
-   <Link className="evidence-return" href={passportHref}>{selectedRole?`${names.get(selectedRole.projectId)??selectedRole.projectId} Product Passport`:'Explore projects'}</Link>
+ return <><TrailBar href={passportHref}>{selectedRole?`${names.get(selectedRole.projectId)??selectedRole.projectId}`:'Explore'}</TrailBar><div className="paper letter">
+  <section className="hero">
+   
    <h1>Looking for useful connections</h1>
    <p>We reviewed how these projects look up CKB data. The source review did not find a connection that clearly added value.</p>
-   <p className="discovery-summary">{report.frozenCohort.selectedCount} repositories reviewed · No connection selected</p>
+   <p>{report.frozenCohort.selectedCount} repositories reviewed · No connection selected</p>
   </section>
 
   <WorkspaceDialog closeOnBackdrop label="How we reviewed"><section className="section">
@@ -53,9 +53,9 @@ export default async function Page({searchParams}:{searchParams:Promise<{product
    <p><strong>Trycove revisions:</strong> baseline <code>{report.baselineCommit}</code> · implementation baseline <code>{report.implementationBaseline}</code></p>
   </section></WorkspaceDialog>
 
-  <section className="section discovery-roles">
-   <div className="discovery-section-heading"><h2>{selectedRole?'Project reviewed':'Projects reviewed'}</h2><p>Open a project for the source details.</p></div>
-   <div className="discovery-role-list">{visibleRoles.map(role=>{const name=names.get(role.projectId)??role.projectId;const hasCalls=role.consumerCallCount>0;const hasMethods=role.providerApiCount>0;return <article className="discovery-role" key={role.projectId}><div><h3>{name}</h3><p>{hasCalls||hasMethods?'Source observations recorded':'No matching code found in this review'}</p></div><WorkspaceDialog closeOnBackdrop label={`Details for ${name}`} buttonLabel="View details"><p><strong>Repository:</strong> {githubUrl(role.repository)?<a className="source" href={githubUrl(role.repository)!}>{role.repository}</a>:role.repository}</p><p>Owner {role.owner} · revision <code>{role.revision??'unknown'}</code></p><p><strong>Observed consumer calls:</strong> {role.consumerOperations.join(', ')||'none'} ({role.consumerCallCount} source observations)</p><p><strong>Observed provider methods:</strong> {role.providerOperations.join(', ')||'none'} ({role.providerApiCount} source observations)</p><p><strong>Networks mentioned:</strong> {role.networks.join(', ')||'unknown'}</p>{role.missing.length>0&&<p><strong>Missing evidence:</strong> {role.missing.join('; ')}</p>}</WorkspaceDialog></article>})}</div>
+  <section className="section">
+   <div><h2>{selectedRole?'Project reviewed':'Projects reviewed'}</h2><p>Open a project for the source details.</p></div>
+   <div>{visibleRoles.map(role=>{const name=names.get(role.projectId)??role.projectId;const hasCalls=role.consumerCallCount>0;const hasMethods=role.providerApiCount>0;return <article className="item" key={role.projectId}><div><h3>{name}</h3><p>{hasCalls||hasMethods?'Source observations recorded':'No matching code found in this review'}</p></div><WorkspaceDialog closeOnBackdrop label={`Details for ${name}`} buttonLabel="View details"><p><strong>Repository:</strong> {githubUrl(role.repository)?<a className="quiet" href={githubUrl(role.repository)!}>{role.repository}</a>:role.repository}</p><p>Owner {role.owner} · revision <code>{role.revision??'unknown'}</code></p><p><strong>Observed consumer calls:</strong> {role.consumerOperations.join(', ')||'none'} ({role.consumerCallCount} source observations)</p><p><strong>Observed provider methods:</strong> {role.providerOperations.join(', ')||'none'} ({role.providerApiCount} source observations)</p><p><strong>Networks mentioned:</strong> {role.networks.join(', ')||'unknown'}</p>{role.missing.length>0&&<p><strong>Missing evidence:</strong> {role.missing.join('; ')}</p>}</WorkspaceDialog></article>})}</div>
    {failedInspections.length>0&&<WorkspaceDialog closeOnBackdrop label="Unavailable source reviews">{failedInspections.map(item=><p key={item.repositoryPath}>{item.repositoryPath} · {item.revision??'unpinned'} · {item.sourceInspectionStatus}</p>)}</WorkspaceDialog>}
   </section>
 
@@ -69,9 +69,9 @@ export default async function Page({searchParams}:{searchParams:Promise<{product
     return <article className="discovery-idea" key={item.id}>
      <div><h3>{consumerName} and {providerName}</h3><p>Not selected in this review.</p></div><WorkspaceDialog closeOnBackdrop label={`Why ${consumerName} and ${providerName} were not selected`} buttonLabel="View why"><div className="review-answer"><p>Both projects use the same type of CKB data query.</p><p>This review did not find a clear added benefit from connecting them. That is a finding from the available source code, not a verdict on either product.</p></div><WorkspaceDialog closeOnBackdrop label={`Source details for ${consumerName} and ${providerName}`} buttonLabel="View source details">
      <p><strong>Consumer:</strong> {item.consumer.call.fact} · {item.consumer.callCount} calls · {item.consumer.networks.join(', ')||'network unknown'}.</p>
-     <p>{consumerHref?<a className="source" href={consumerHref} target="_blank" rel="noreferrer">{item.consumer.call.path}:{item.consumer.call.startLine} at {item.consumer.revision.slice(0,12)} ↗</a>:`${item.consumer.call.path}:${item.consumer.call.startLine}`} · excerpt SHA-256 <code>{item.consumer.call.evidenceTextSha256}</code></p>
+     <p>{consumerHref?<a className="quiet" href={consumerHref} target="_blank" rel="noreferrer">{item.consumer.call.path}:{item.consumer.call.startLine} at {item.consumer.revision.slice(0,12)} ↗</a>:`${item.consumer.call.path}:${item.consumer.call.startLine}`} · excerpt SHA-256 <code>{item.consumer.call.evidenceTextSha256}</code></p>
      <p><strong>Provider:</strong> {item.provider.api.fact} · {item.provider.apiCount} matching exports/handlers · {item.provider.networks.join(', ')||'network unknown'}.</p>
-     <p>{providerHref?<a className="source" href={providerHref} target="_blank" rel="noreferrer">{item.provider.api.path}:{item.provider.api.startLine} at {item.provider.revision.slice(0,12)} ↗</a>:`${item.provider.api.path}:${item.provider.api.startLine}`} · excerpt SHA-256 <code>{item.provider.api.evidenceTextSha256}</code></p>
+     <p>{providerHref?<a className="quiet" href={providerHref} target="_blank" rel="noreferrer">{item.provider.api.path}:{item.provider.api.startLine} at {item.provider.revision.slice(0,12)} ↗</a>:`${item.provider.api.path}:${item.provider.api.startLine}`} · excerpt SHA-256 <code>{item.provider.api.evidenceTextSha256}</code></p>
      <p><strong>Potential boundary:</strong> {item.interfaceMapping}</p>
      <ul>{item.compatibility.map(check=><li key={check.dimension}><strong>{check.dimension} · {check.state}:</strong> {check.explanation}</li>)}</ul>
      <p><strong>Value assessment:</strong> {item.valueAssessment.explanation}</p>
@@ -90,6 +90,6 @@ export default async function Page({searchParams}:{searchParams:Promise<{product
    <p>Verify the frozen cohort with <code>pnpm tc01e:freeze:functional -- --verify</code>. Recompute this discovery from its pinned scan using <code>pnpm tc01e:discover:functional -- --scan {report.sourceScan.path}</code> against the retained local CKBdapps/Pulse database snapshot.</p>
    <p>That command is a repeated local computation, not independent reproduction. No integration existed to reproduce independently. Database verification used PGlite; a PostgreSQL server was unavailable.</p>
   </section></WorkspaceDialog>
- </div>;
+ </div></>;
 }
 

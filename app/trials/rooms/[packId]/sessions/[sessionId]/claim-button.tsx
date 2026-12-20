@@ -5,7 +5,7 @@ export function ClaimButton({action,packId,sessionId,label,disabled}:{action:typ
  const [message,formAction,pending]=useActionState(action,'');
  return <form action={formAction}>
   <input type="hidden" name="packId" value={packId}/><input type="hidden" name="sessionId" value={sessionId}/>
-  <button className="studio-launch" disabled={pending || disabled}>{pending?'Preparing access…':label}</button>
+  <button className="button" disabled={pending || disabled}>{pending?'Preparing access…':label}</button>
   {message&&<p role="status">{message}</p>}
  </form>;
 }

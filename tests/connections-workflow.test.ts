@@ -22,6 +22,7 @@ beforeAll(async()=>{
  client=new PGlite();
  const files=['0001_initial.sql','0002_connections.sql','0003_footprints.sql','0004_intelligence.sql','0005_trial_evidence.sql','0006_project_repositories.sql','0007_signal_intents.sql','0008_candidate_lifecycle.sql','0009_need_items.sql','0010_need_taxonomy.sql','0011_need_lineage_and_decisions.sql','0012_opportunity_qualification.sql','0013_opportunity_prior_work_reconciliations.sql','0014_external_source_snapshots.sql','0015_guided_trial_rooms.sql','0016_devrel_handoffs.sql','0017_trial_packs.sql','0018_identity.sql','0019_participation.sql','0020_hosted_evidence.sql','0021_connection_operations.sql'];
  for(const file of files)await client.exec(await readFile(`migrations/${file}`,'utf8'));
+ await client.exec(await readFile('migrations/0028_builder_registry.sql','utf8'));
  database=drizzle(client,{schema});fixture.db=database;
  await database.insert(schema.projects).values({id:'private-project',name:'Private',description:'secret',sourceUrl:'https://example.test/project',revision:'r',observedAt:new Date()});
  await database.insert(schema.appUsers).values({id:actor,organizer:true});

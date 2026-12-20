@@ -1,10 +1,41 @@
 'use client';
-import {useEffect,useState} from 'react';
-type View='feedback'|'connections'|'technical';
-function readView():View{const url=new URL(window.location.href);if(url.hash==='#builder-connections')return 'connections';if(url.hash==='#product-testing')return 'feedback';const value=url.searchParams.get('view');return value==='connections'||value==='technical'?value:'feedback'}
-export function ResultsTabs({feedback,connections,technical,initialView='feedback'}:{feedback:React.ReactNode;connections:React.ReactNode;technical:React.ReactNode;initialView?:View}){
- const [view,setView]=useState<View>(initialView);
- useEffect(()=>{const sync=()=>setView(readView());sync();window.addEventListener('popstate',sync);window.addEventListener('hashchange',sync);return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('hashchange',sync)}},[]);
- function choose(event:React.MouseEvent<HTMLAnchorElement>,next:View){if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();const url=new URL(window.location.href);url.hash='';url.searchParams.set('view',next);window.history.pushState(null,'',url);setView(next)}
- return <><nav className="results-tabs" aria-label="Results sections">{([['feedback','Product feedback'],['connections','Builder connections'],['technical','Technical executions']] as const).map(([key,label])=><a key={key} href={`?view=${key}`} aria-current={view===key?'page':undefined} onClick={event=>choose(event,key)}>{label}</a>)}</nav><div id="product-testing" hidden={view!=='feedback'}>{feedback}</div><div id="builder-connections" hidden={view!=='connections'}>{connections}</div><div id="technical-executions" hidden={view!=='technical'}>{technical}</div></>
+import {useEffect, useState, type MouseEvent, type ReactNode} from 'react';
+import styles from './results.module.css';
+
+export type ResultsView = 'feedback' | 'connections' | 'technical';
+type Section = {view: ResultsView; label: string; content: ReactNode};
+const ANCHOR = {feedback: 'product-testing', connections: 'builder-connections', technical: 'technical-executions'} as const;
+
+/** Only kinds with something in them are passed in, so the switch appears once there is a choice to make. */
+export function ResultsTabs({sections, initialView}: {sections: Section[]; initialView: ResultsView}) {
+  const known = (wanted: string | null | undefined) => sections.find(section => section.view === wanted)?.view ?? sections[0].view;
+  const [view, setView] = useState<ResultsView>(() => known(initialView));
+  useEffect(() => {
+    const sync = () => {
+      const url = new URL(window.location.href);
+      const anchored = sections.find(section => `#${ANCHOR[section.view]}` === url.hash)?.view;
+      setView(known(anchored ?? url.searchParams.get('view')));
+    };
+    sync();
+    window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener('hashchange', sync);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the sections are fixed for one server render
+  }, []);
+  function choose(event: MouseEvent<HTMLAnchorElement>, next: ResultsView) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const url = new URL(window.location.href);
+    url.hash = '';
+    url.searchParams.set('view', next);
+    window.history.pushState(null, '', url);
+    setView(next);
+  }
+  return <>
+    {sections.length > 1 && <nav className={`tabs ${styles.tabs}`} aria-label="Kinds of report">{sections.map(section => <a key={section.view} href={`?view=${section.view}`} aria-current={view === section.view ? 'page' : undefined} onClick={event => choose(event, section.view)}>{section.label}</a>)}</nav>}
+    {sections.map(section => <div id={ANCHOR[section.view]} key={section.view} hidden={view !== section.view}>{section.content}</div>)}
+  </>;
 }

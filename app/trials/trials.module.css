@@ -1,16 +1,22 @@
 /* Above the waterline is open air. Below it, the page gets darker the deeper a trial goes. */
-.sky { display: grid; gap: 20px; justify-items: start; padding: clamp(30px, 5vw, 76px) var(--gutter) clamp(64px, 7vw, 104px); }
+.sky { display: grid; gap: 20px; justify-items: start; padding: clamp(30px, 5vw, 76px) max(var(--gutter), calc((100% - 1720px) / 2 + var(--gutter))) clamp(84px, 7vw, 110px); }
 .sky h1 { max-width: 11em; }
 .sky p { max-width: 34em; color: var(--soft); font-size: 19px; }
 
-.water { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 140px clamp(30px, 3.4vw, 60px); align-items: start; padding: 0 var(--gutter) 70px; background: linear-gradient(#4c6574, #283b48 420px, #1e323f); }
+.water { --edge: max(var(--gutter), calc((100% - 1720px) / 2 + var(--gutter))); position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); padding: 0 var(--edge); overflow-x: clip; }
 .water:empty { display: none; }
-/* A slow swell along the surface, drawn twice so it can slide without a seam. */
-.water::before, .trial::before { content: ''; position: absolute; inset: -13px 0 auto; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='14'%3E%3Cpath d='M0 8q60-10 120 0t120 0v6H0z' fill='%234c6574'/%3E%3Cpath d='M0 8q60-10 120 0t120 0' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") repeat-x; animation: swell 14s linear infinite; }
-@media (min-width: 641px) { .trial::before { display: none; } }
-@keyframes swell { to { background-position-x: 240px; } }
+/*
+ * Every row floats on water of its own, however many apps there are. Each app draws the same stretch of sea, 17 columns wide and
+ * clipped to the page. Two swells fit one column exactly, so neighbours in a row draw over each other without a seam.
+ * The wave image keeps its first and last pixel rows clear, or the browser smears one into the other as a second line.
+ */
+.trial::before { content: ''; position: absolute; z-index: -1; inset: 0 -800%; background: linear-gradient(#4c6574, #283b48 420px, #1b2f3c); }
+.trial::after { content: ''; position: absolute; z-index: -1; inset: -13px -800% auto; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 14' preserveAspectRatio='none'%3E%3Cpath d='M0 7q60-10 120 0t120 0v6H0z' fill='%234c6574'/%3E%3Cpath d='M0 7q60-10 120 0t120 0' fill='none' stroke='white' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / calc(100% / 34) 14px repeat-x; animation: swell 14s linear infinite; }
+/* One swell along: a percentage position moves by the space left over, so 33 of 33 spare swells is 1/33 of it. */
+@keyframes swell { to { background-position-x: calc(100% / 33); } }
 
-.trial { position: relative; display: grid; justify-items: start; max-width: 420px; }
+.trial { position: relative; display: grid; align-content: start; justify-items: start; padding: 0 clamp(24px, 3vw, 50px) 150px 0; }
+.trial:last-child { padding-bottom: 80px; }
 .trial > :global(.trial-mark) { z-index: 1; width: 92px; height: 92px; margin-top: -70px; font-size: 34px; animation: bob 5s ease-in-out infinite alternate; }
 .trial:nth-child(even) > :global(.trial-mark) { animation-delay: -2.6s; }
 @keyframes bob { from { transform: translateY(-5px) rotate(-3deg); } to { transform: translateY(5px) rotate(3deg); } }
@@ -24,9 +30,8 @@
 /* On a phone the line hangs under the float, beside the name. Each app floats on water of its own, so one clearly ends where the next begins. */
 @media (max-width: 640px) {
   .sky { padding-bottom: 96px; }
-  .water { gap: 0; padding: 0; background: none; }
-  .water::before { display: none; }
-  .trial { max-width: none; grid-template-columns: 76px minmax(0, 1fr); column-gap: 18px; padding: 0 var(--gutter) 122px; background: linear-gradient(#4c6574, #283b48 300px, #1b2f3c); }
+  .water { padding: 0; }
+  .trial { max-width: none; grid-template-columns: 76px minmax(0, 1fr); column-gap: 18px; padding: 0 var(--gutter) 122px; }
   .trial:last-child { padding-bottom: 56px; }
   .trial > :global(.trial-mark) { width: 76px; height: 76px; margin-top: -58px; }
   .trial h2 { margin-top: 12px; font-size: 31px; }

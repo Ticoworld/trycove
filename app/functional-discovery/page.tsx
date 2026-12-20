@@ -35,7 +35,7 @@ export default async function Page({searchParams}:{searchParams:Promise<{product
  const failedInspections=report.sourceScan.sourceInspections.filter(item=>item.sourceInspectionStatus.startsWith('failed'));
  const passportHref=selectedRole?`/projects/${encodeURIComponent(selectedRole.projectId)}`:'/projects';
 
- return <><TrailBar href={passportHref}>{selectedRole?`${names.get(selectedRole.projectId)??selectedRole.projectId}`:'Explore'}</TrailBar><div className="paper letter">
+ return <><TrailBar href={selectedRole?passportHref:'/opportunities'}>{selectedRole?`${names.get(selectedRole.projectId)??selectedRole.projectId}`:'Help wanted'}</TrailBar><div className="paper letter">
   <section className="hero">
    
    <h1>Looking for useful connections</h1>

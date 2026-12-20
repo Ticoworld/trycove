@@ -41,6 +41,12 @@
 .entries article:last-child::before { display: none; }
 
 @media (max-width: 800px) { .records { grid-template-columns: 1fr; } .list { gap: 70px; } }
+/* Stacked on a phone, every request gets a rule of its own above it. */
+@media (max-width: 640px) {
+  .list { gap: 44px; }
+  .list > * + * { padding-top: 40px; border-top: 1px solid var(--line-strong); }
+  .found { padding-left: 0; border-left: 0; }
+}
 
 :is(.tie, .found) > :global(.quiet), .tie :global(.quiet) { margin-top: 6px; transition: background-color .15s, color .15s; }
 :is(.tie, .found):is(:hover, :focus-visible) :global(.quiet) { background: #fff; color: #1b2f3c; }

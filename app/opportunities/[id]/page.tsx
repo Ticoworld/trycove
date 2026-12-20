@@ -95,10 +95,11 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
   </RelationshipVisual></section>
   {privileged&&<nav className={`tabs ${styles.tabs}`} aria-label="Working notes">{([['opportunity','Public page',overviewHref],['evidence','Evidence',recordsHref],['reviews','Reviews',reviewHref],['follow-up','Follow-up',followHref]] as const).map(([key,label,href])=><Link key={key} scroll={false} href={href} aria-current={section===key?'page':undefined}>{label}</Link>)}</nav>}
   {!showRecords&&<div className={styles.about}>
-   <p>{opportunity.reasoning}</p>
+   {provider&&<p>{opportunity.reasoning}</p>}
    <div className="bar">{[consumerProfile,providerProfile].filter(profile=>profile&&(profile.visible||permitted.has(profile.id))).map(profile=><Link className="button secondary" key={profile!.id} href={`/projects/${encodeURIComponent(profile!.id)}`}>{profile!.name}</Link>)}</div>
    <p className={styles.note}>{provider?testingRequest?'A public request. Nobody has confirmed they’re taking part.':'Nobody has confirmed that they fit, or that they’ve spoken.':'From a public record. It may be old, and someone may already have answered.'}</p>
    <details><summary>The details</summary><div className={styles.prose}>
+    {!provider&&opportunity.reasoning&&<><h3>Where this came from</h3><p>{opportunity.reasoning}</p></>}
     {connectionDetails?.boundary&&connectionDetails.adapter?<><h3>Where they would meet</h3><p>{connectionDetails.boundary}</p><h3>What would join them</h3><p>{connectionDetails.adapter}</p></>:opportunity.requirements&&<><h3>What it would take</h3><p>{opportunity.requirements}</p></>}
     {opportunity.experiment&&<><h3>How to find out</h3><p>{opportunity.experiment}</p></>}
     {trials.map(trial=><p key={trial.id}><strong>Trial, {trial.result}.</strong> {trial.details}</p>)}

@@ -3,10 +3,11 @@
 .sky h1 { max-width: 11em; }
 .sky p { max-width: 34em; color: var(--soft); font-size: 19px; }
 
-.water { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 80px clamp(30px, 3.4vw, 60px); align-items: start; padding: 0 var(--gutter) 70px; background: linear-gradient(#4c6574, #283b48 420px, #1e323f); }
+.water { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 140px clamp(30px, 3.4vw, 60px); align-items: start; padding: 0 var(--gutter) 70px; background: linear-gradient(#4c6574, #283b48 420px, #1e323f); }
 .water:empty { display: none; }
 /* A slow swell along the surface, drawn twice so it can slide without a seam. */
-.water::before { content: ''; position: absolute; inset: -13px 0 auto; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='14'%3E%3Cpath d='M0 8q60-10 120 0t120 0v6H0z' fill='%234c6574'/%3E%3Cpath d='M0 8q60-10 120 0t120 0' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") repeat-x; animation: swell 14s linear infinite; }
+.water::before, .trial::before { content: ''; position: absolute; inset: -13px 0 auto; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='14'%3E%3Cpath d='M0 8q60-10 120 0t120 0v6H0z' fill='%234c6574'/%3E%3Cpath d='M0 8q60-10 120 0t120 0' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") repeat-x; animation: swell 14s linear infinite; }
+@media (min-width: 641px) { .trial::before { display: none; } }
 @keyframes swell { to { background-position-x: 240px; } }
 
 .trial { position: relative; display: grid; justify-items: start; max-width: 420px; }
@@ -20,13 +21,15 @@
 .below:empty { display: none; }
 .below { max-width: 1720px; margin-inline: auto; padding: 60px var(--gutter) 70px; }
 
-/* On a phone the line hangs under the float, beside the name. */
+/* On a phone the line hangs under the float, beside the name. Each app floats on water of its own, so one clearly ends where the next begins. */
 @media (max-width: 640px) {
   .sky { padding-bottom: 96px; }
-  .water { gap: 96px; }
-  .trial { max-width: none; grid-template-columns: 76px minmax(0, 1fr); column-gap: 18px; }
+  .water { gap: 0; padding: 0; background: none; }
+  .water::before { display: none; }
+  .trial { max-width: none; grid-template-columns: 76px minmax(0, 1fr); column-gap: 18px; padding: 0 var(--gutter) 122px; background: linear-gradient(#4c6574, #283b48 300px, #1b2f3c); }
+  .trial:last-child { padding-bottom: 56px; }
   .trial > :global(.trial-mark) { width: 76px; height: 76px; margin-top: -58px; }
-  .trial h2 { margin-top: -6px; font-size: 31px; }
+  .trial h2 { margin-top: 12px; font-size: 31px; }
   .trial > p { grid-column: 2; margin-top: 2px; }
   .trial > ol { grid-column: 1 / -1; margin: 0 0 18px 27px; padding-top: 20px; }
   .trial > ol li { padding-bottom: 14px; }

@@ -4,7 +4,6 @@ import { SiteFooter } from './components/site-footer';
 import { SiteNav } from './site-nav';
 import './globals.css';
 import './workspace.css';
-import { CkbConnectorProvider } from './ccc-provider';
 
 const display = Libre_Caslon_Display({ subsets: ['latin'], weight: '400', variable: '--font-display', display: 'swap' });
 const chart = Libre_Caslon_Text({ subsets: ['latin'], weight: '400', style: 'italic', variable: '--font-chart', display: 'swap' });
@@ -41,9 +40,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <header>
           <SiteNav />
         </header>
-        <CkbConnectorProvider>
-          <main id="main-content" tabIndex={-1}>{children}</main>
-        </CkbConnectorProvider>
+        <main id="main-content" tabIndex={-1}>{children}</main>
         <SiteFooter />
       </body>
     </html>

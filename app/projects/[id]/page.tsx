@@ -1,5 +1,6 @@
 import {TrailBar} from '../../components/trail-bar';
 import {authenticatedUser, isOrganizer, checkProjectPermission} from '../../../lib/authorization';
+import {hasOrganizerSession} from '../../../lib/organizer-auth';
 import {qualifiedCatalogCondition, isQualifiedHistorical} from '../../../lib/qualified-map';
 import {trialLabel} from '../../../lib/trials/trial-label';
 import {BuilderDeclarations} from '../../components/builder-declarations';
@@ -9,12 +10,13 @@ import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {and,desc,eq,inArray,isNull,or} from 'drizzle-orm';
 import {db} from '../../../lib/db';
+import {publicData} from '../../../lib/public-cache';
 import {externalSourceSnapshots,feedbackListingConsents,handoffReports,footprintObservations,opportunities,projectRepositories,projects,signals,signalIntents,needItems,sourceRecords,technicalFootprints,trialEvidenceRecords,trialRuns} from '../../../lib/schema';
 import {CkbDappsProjectSchema,localized,safeHttpUrl,type CkbDappsProject} from '../../../lib/sources/ckbdapps-json';
 import {githubRepoPath,normalizedIdentityPath,parsePulseRepo} from '../../../lib/sources/pulse';
 import {listPublishedTrials} from '../../../lib/trials/trial-packs';
 import functionalDiscovery from '../../../evidence/tc-01e/gate-c-functional/functional-discovery-ui.json';
-import {getProjectProblemDomains} from '../../../lib/problem-map-data';
+import {getProblemMapOverview,getProjectProblemDomains} from '../../../lib/problem-map-data';
 import {getProblemDomain, UNCLASSIFIED_DOMAIN} from '../../../lib/problem-map';
 import {areaBySlug,COVE_AREAS,createDepth,floatPosition,LEVELS,toSheet} from '../../../lib/chart/cove';
 import {getCoveData} from '../../../lib/chart/data';
@@ -38,17 +40,16 @@ const publicProduct=cache(async(id:string)=>(await db.select().from(projects).wh
 
 export async function generateMetadata({params}:{params:Promise<{id:string}>}){
  const {id}=await params;
- const project=await publicProduct(id);
+ const project=(await getProblemMapOverview()).projects.find(item=>item.id===id)??await publicProduct(id);
  if(!project)return {title:'CKB product',robots:{index:false,follow:false}};
  return publicPageMetadata(`${project.name} on CKB`,project.description||`Review public details and source records for ${project.name} on Trycove.`,`/projects/${encodeURIComponent(id)}`);
 }
 
-export default async function Page({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{region?:string}>}){
- const {id}=await params;
- const query=await searchParams;
+/** Everything the database holds about one product. `mayManage` says which requests that are not public this person may see. */
+async function gather(id:string,mayManage:(row:typeof opportunities.$inferSelect)=>Promise<boolean>){
  // Everything that needs only the id goes out together: each separate trip to the database is time someone spends waiting.
- const [publicProject,everyTrial,cove,problemDomains,everyOpportunity,facts,intents,needs,sources,repositories,footprints,allProjects,shared]=await Promise.all([
-  publicProduct(id),listPublishedTrials(),getCoveData(),getProjectProblemDomains(id),listOpportunities(),
+ const [[project],everyOpportunity,facts,intents,needs,sources,repositories,footprints,allProjects,shared]=await Promise.all([
+  db.select().from(projects).where(eq(projects.id,id)).limit(1),listOpportunities(),
   db.select().from(signals).where(eq(signals.projectId,id)),
   db.select().from(signalIntents).where(eq(signalIntents.projectId,id)),
   db.select().from(needItems).where(eq(needItems.projectId,id)),
@@ -57,22 +58,11 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
   db.select().from(technicalFootprints).where(eq(technicalFootprints.projectId,id)).orderBy(desc(technicalFootprints.analyzedAt)).limit(5),
   db.select({id:projects.id,name:projects.name}).from(projects),
   db.select({token:handoffReports.shareToken}).from(handoffReports).innerJoin(feedbackListingConsents,eq(handoffReports.id,feedbackListingConsents.reportId)).where(and(eq(handoffReports.projectId,id),eq(handoffReports.kind,'feedback'),isNull(handoffReports.revokedAt))).orderBy(desc(handoffReports.createdAt)),
-  declarations(id,false),
  ]);
- let project=publicProject;
- if(!project){
-  const user=await authenticatedUser();
-  if(user){
-   const permitted=await isOrganizer(user.id)||await checkProjectPermission(db,user.id,id,'edit').then(()=>true,()=>false);
-   if(permitted) [project]=await db.select().from(projects).where(eq(projects.id,id));
-  }
- }
- if(!project)notFound();
- const guidedTrials=everyTrial.filter(room=>room.product.id===project.id);
- const guidedTrial=guidedTrials[0];
+ if(!project)return null;
  const allOps=everyOpportunity.filter(row=>row.projectA===id||row.projectB===id);
- const publicIds=await publicOpportunityIds(allOps,new Set(cove.products.map(item=>item.id)));
- const ops=(await Promise.all(allOps.map(async row=>publicIds.has(row.id)||await canManageOpportunity(row)?row:null))).filter((row):row is typeof allOps[number]=>row!==null);
+ const publicIds=await publicOpportunityIds(allOps);
+ const ops=(await Promise.all(allOps.map(async row=>publicIds.has(row.id)||await mayManage(row)?row:null))).filter((row):row is typeof allOps[number]=>row!==null);
  const opportunityIds=ops.map(x=>x.id);const footprintIds=footprints.map(x=>x.id);
  const repoClaims=[...new Set([project.repository,...repositories.map(x=>x.repository)].filter((x):x is string=>Boolean(x)))];
  const repoPaths=[...new Set(repoClaims.map(githubRepoPath).filter((x):x is string=>Boolean(x)))];
@@ -83,19 +73,41 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
   opportunityIds.length?db.select().from(trialRuns).where(inArray(trialRuns.opportunityId,opportunityIds)).orderBy(desc(trialRuns.observedAt)):Promise.resolve([]),
   repoPaths.length?db.select().from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'github-repository-identity'),inArray(externalSourceSnapshots.key,repoPaths))).orderBy(desc(externalSourceSnapshots.checkedAt)):Promise.resolve([]),
  ]);
+ const aliases=new Map<string,string>();const seenIdentity=new Set<string>();for(const row of identityRows){if(seenIdentity.has(row.key))continue;seenIdentity.add(row.key);if(row.status!=='ok'||!row.raw)continue;try{const identity=JSON.parse(row.raw) as {id?:unknown;full_name?:unknown};if(Number.isSafeInteger(identity.id)&&typeof identity.full_name==='string')aliases.set(row.key,normalizedIdentityPath(identity.full_name))}catch{}}
+ const pulseKeys=[...new Set([...repoPaths,...aliases.values()])];
+ const pulseRows=await (pulseKeys.length?db.select().from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'ckb-pulse-repo'),inArray(externalSourceSnapshots.key,pulseKeys))).orderBy(desc(externalSourceSnapshots.checkedAt)):Promise.resolve([]));
+ return {project,ops,facts,intents,needs,sources,repositories,footprints,allProjects,shared,repoPaths,observations,interfaceObservations,trials,trialEvents,aliases,pulseRows};
+}
+/** The same for everybody who is not signed in, so it is shared. Only asked for products in the public catalog. */
+const publicRecord=publicData('product',(id:string)=>gather(id,async()=>false));
+
+export default async function Page({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{region?:string}>}){
+ const {id}=await params;
+ const query=await searchParams;
+ const [everyTrial,cove,problemDomains,viewer]=await Promise.all([listPublishedTrials(),getCoveData(),getProjectProblemDomains(id),
+  hasOrganizerSession().then(async organizer=>organizer||Boolean(await authenticatedUser()))]);
+ const listed=cove.products.some(item=>item.id===id);
+ const publicProject=listed||Boolean(await publicProduct(id));
+ if(!publicProject){
+  const user=await authenticatedUser();
+  if(!user||!(await isOrganizer(user.id)||await checkProjectPermission(db,user.id,id,'edit').then(()=>true,()=>false)))notFound();
+ }
+ const [record]=await Promise.all([listed&&!viewer?publicRecord(id):gather(id,canManageOpportunity),declarations(id,false)]);
+ if(!record)notFound();
+ const {project,ops,facts,intents,needs,sources,repositories,footprints,allProjects,shared,repoPaths,observations,interfaceObservations,trials,trialEvents,aliases,pulseRows}=record;
+ const guidedTrials=everyTrial.filter(room=>room.product.id===project.id);
+ const guidedTrial=guidedTrials[0];
  const hasFunctionalDiscovery=functionalDiscovery.matcher.result.roleAssessments.some(role=>role.projectId===id);
  const names=new Map(allProjects.map(x=>[x.id,x.name]));
  const latestDirectoryRecord=sources.filter(x=>x.source==='CKBdapps JSON').sort((a,b)=>b.observedAt.getTime()-a.observedAt.getTime())[0];let directory:CkbDappsProject|null=null;
  if(latestDirectoryRecord){try{const parsed=JSON.parse(latestDirectoryRecord.raw) as {record?:unknown};const result=CkbDappsProjectSchema.safeParse(parsed.record);if(result.success)directory=result.data}catch{}}
- const aliases=new Map<string,string>();const seenIdentity=new Set<string>();for(const row of identityRows){if(seenIdentity.has(row.key))continue;seenIdentity.add(row.key);if(row.status!=='ok'||!row.raw)continue;try{const identity=JSON.parse(row.raw) as {id?:unknown;full_name?:unknown};if(Number.isSafeInteger(identity.id)&&typeof identity.full_name==='string')aliases.set(row.key,normalizedIdentityPath(identity.full_name))}catch{}}
- const pulseKeys=[...new Set([...repoPaths,...aliases.values()])];
  const membershipSlugs=COVE_AREAS.map(area=>area.slug).filter(slug=>problemDomains.has(slug));
  const district=query.region&&membershipSlugs.includes(query.region)?query.region:membershipSlugs[0];
  // The same spot this product has on the map.
  const place=areaBySlug(district??UNCLASSIFIED_DOMAIN.slug)!;
  const neighbours=cove.products.filter(item=>district?item.area===district:!item.area);
  const start=Math.max(0,neighbours.findIndex(item=>item.id===id)),around=[...neighbours.slice(start+1),...neighbours.slice(0,start)].filter(item=>item.id!==id).slice(0,6);
- const [pulseRows,nearLogos]=await Promise.all([pulseKeys.length?db.select().from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'ckb-pulse-repo'),inArray(externalSourceSnapshots.key,pulseKeys))).orderBy(desc(externalSourceSnapshots.checkedAt)):Promise.resolve([]),trialLogos(around.map(item=>item.id))]);
+ const nearLogos=await trialLogos(around.map(item=>item.id));
  const latestPulse=new Map<string,typeof pulseRows[number]>();for(const row of pulseRows)if(!latestPulse.has(row.key))latestPulse.set(row.key,row);
  const pulseByProduct=repoPaths.map(path=>({requestedPath:path,canonicalPath:aliases.get(path)??path,snapshot:latestPulse.get(path)??latestPulse.get(aliases.get(path)??path)})).filter(x=>x.snapshot);
  const activeNeeds=needs.filter(n=>n.supersededAt===null);const sortedNeeds=[...activeNeeds].sort((a,b)=>b.observedAt.getTime()-a.observedAt.getTime()||a.startOffset-b.startOffset);

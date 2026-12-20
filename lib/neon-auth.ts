@@ -18,6 +18,8 @@ export async function readAuthSession() {
   const cookieSecret = process.env.NEON_AUTH_COOKIE_SECRET;
   if (!baseUrl || !cookieSecret) return null;
   const incoming = await headers();
+  // Without a sign-in cookie nobody is signed in, so there is nothing to ask the sign-in service.
+  if (!extractNeonAuthCookies(incoming)) return null;
   const auth = createAuthServer({
     baseUrl, cookieSecret,
     context: () => ({

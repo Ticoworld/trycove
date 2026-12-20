@@ -63,6 +63,20 @@ export const listPublishedTrials = publicData('published-trials', async () => {
   });
 });
 
+/** The open trials whose product, and request if they answer one, are still there. */
+export const startableTrials = publicData('startable-trials', async () => {
+  const rooms = await listPublishedTrials();
+  const productIds = [...new Set(rooms.map(room => room.product.id))];
+  const requestIds = [...new Set(rooms.flatMap(room => room.problemMap?.opportunityId ?? []))];
+  const [products, requests] = await Promise.all([
+    productIds.length ? db.select({id: projects.id}).from(projects).where(inArray(projects.id, productIds)) : [],
+    requestIds.length ? db.select({id: opportunities.id}).from(opportunities).where(inArray(opportunities.id, requestIds)) : [],
+  ]);
+  const there = new Set([...products, ...requests].map(row => row.id));
+  return new Set(rooms.filter(room => there.has(room.product.id) &&
+    (!room.problemMap?.opportunityId || there.has(room.problemMap.opportunityId))).map(room => room.id));
+});
+
 export async function saveTrialDraft(input: unknown, database = db,
   authorize?: (tx: Transaction, productId: string) => Promise<void>,
   options: {mode?: 'create' | 'edit'; requestContext?: 'product-workspace' | 'organizer'} = {}) {

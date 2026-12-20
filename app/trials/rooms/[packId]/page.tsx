@@ -1,10 +1,10 @@
 import {TrailBar} from '../../../components/trail-bar';
 import {cache} from 'react';
 import {notFound} from 'next/navigation';
-import {listPublishedTrials,readPublicTrialPack} from '../../../../lib/trials/trial-packs';
+import {listPublishedTrials,readPublicTrialPack,startableTrials} from '../../../../lib/trials/trial-packs';
 import {siblingLabel} from '../../../../lib/trials/trial-label';
 import {ReportListing} from '../../../components/report-listing';
-import {requestOriginLabel} from '../../../../lib/trials/room-definitions';
+import {requestOriginLabel,type GuidedTrialDefinition} from '../../../../lib/trials/room-definitions';
 import {GuidedTrialStart} from './start-client';
 import {trialLogos} from '../../trial-media';
 import {TrialMark} from '../../trial-visual';
@@ -17,27 +17,42 @@ import {TrialReadiness} from './readiness';
 import styles from './room.module.css';
 
 export const dynamic='force-dynamic';
-/** Read once, for the title and the page. */
-const readRoom=cache(readPublicTrialPack);
+/**
+ * An open trial comes from the saved list. Anything else, paused or closed, is read live. Either way Start checks again,
+ * live and under a lock, so a trial that was just paused can't be started from a page that hasn't caught up.
+ */
+const readRoom=cache(async(packId:string)=>{
+  const open=(await listPublishedTrials()).find(room=>room.id===packId);
+  if(open)return {state:'published',definition:open};
+  const room=await readPublicTrialPack(packId);
+  return room&&{state:room.pack.state,definition:room.definition};
+});
+
+async function canStart(packId:string,definition:GuidedTrialDefinition){
+  if((await listPublishedTrials()).some(room=>room.id===packId))return (await startableTrials()).has(packId);
+  const [product,opportunity]=await Promise.all([
+    db.select({id:projects.id}).from(projects).where(eq(projects.id,definition.product.id)).limit(1),
+    definition.problemMap?.opportunityId?db.select({id:opportunities.id}).from(opportunities).where(eq(opportunities.id,definition.problemMap.opportunityId)).limit(1):null,
+  ]);
+  return product.length>0&&(opportunity===null||opportunity.length>0);
+}
 
 export async function generateMetadata({params}:{params:Promise<{packId:string}>}){
   const {packId}=await params;
   const room=await readRoom(packId);
-  if(!room||room.pack.state!=='published')return {title:'Guided application trial',robots:{index:false,follow:false}};
+  if(!room||room.state!=='published')return {title:'Guided application trial',robots:{index:false,follow:false}};
   return publicPageMetadata(`${room.definition.application.name} guided trial`,room.definition.description||`Explore the guided trial for ${room.definition.product.name} on Trycove.`,`/trials/rooms/${encodeURIComponent(packId)}`);
 }
 
 export default async function GuidedTrialPage({params}:{params:Promise<{packId:string}>}) {
   const room=await readRoom((await params).packId);
   if(!room)notFound();
-  const {pack,definition}=room;
-  const [logos,product,opportunity,rooms]=await Promise.all([
+  const {state,definition}=room;
+  const [logos,available,rooms]=await Promise.all([
     trialLogos([definition.product.id]),
-    db.select({id:projects.id}).from(projects).where(eq(projects.id,definition.product.id)).limit(1),
-    definition.problemMap?.opportunityId?db.select({id:opportunities.id}).from(opportunities).where(eq(opportunities.id,definition.problemMap.opportunityId)).limit(1):Promise.resolve(null),
+    canStart(definition.id,definition),
     listPublishedTrials(),
   ]);
-  const available=product.length>0&&(opportunity===null||opportunity.length>0);
   const {product: app, application, tasks, readiness, request, prerequisites, safety} = definition;
   const label = siblingLabel(definition, rooms);
   return <><TrailBar href="/trials">all trials</TrailBar><div className="bleed">
@@ -46,9 +61,9 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
         <div className={styles.who}><TrialMark name={app.name} logo={logos.get(app.id)}/><span>{label && <><b>{label}</b><br/></>}{application.network}</span></div>
         <h1>Try {app.name}</h1>
         <p>{definition.description}</p>
-        {pack.state !== 'published' && <p className={styles.closed} role="status">{pack.state === 'paused' ? 'Paused for now.' : 'Closed to new testers.'}</p>}
+        {state !== 'published' && <p className={styles.closed} role="status">{state === 'paused' ? 'Paused for now.' : 'Closed to new testers.'}</p>}
         {!available && <p className={styles.closed} role="status">This can’t be started right now.</p>}
-        <GuidedTrialStart packId={definition.id} enrollmentOpen={pack.state === 'published' && available && readiness?.availability !== 'unavailable'}/>
+        <GuidedTrialStart packId={definition.id} enrollmentOpen={state === 'published' && available && readiness?.availability !== 'unavailable'}/>
       </div>
       <div className={styles.line}><h2>{tasks.length} {tasks.length === 1 ? 'step' : 'steps'}</h2><LeadLine label="Steps in this trial" marks={tasks.map(task => ({id: task.id, label: task.title}))}/></div>
     </section>
@@ -72,7 +87,7 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
       <div className="bar">
         <a className="quiet" href={application.url} target="_blank" rel="noreferrer">See the app</a>
         {request?.sourceUrl && <a className="quiet" href={request.sourceUrl} target="_blank" rel="noreferrer">See the request</a>}
-        {pack.state === 'published' && available && <ReportListing projectId={app.id} trialId={definition.id}/>}
+        {state === 'published' && available && <ReportListing projectId={app.id} trialId={definition.id}/>}
       </div>
     </div>
   </div></>;

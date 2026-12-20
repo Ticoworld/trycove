@@ -51,7 +51,7 @@ export default async function Home() {
     <section className="dive-top"><div>
       <h1>Nobody knows until somebody tries.</h1>
       <p>{products.length} things built on CKB. Try one, and tell the builder how it went.</p>
-      <div className="bar"><Link className="button" href="/trials">Try an app</Link><a className="button secondary" href="#line">Go under</a></div>
+      <div className="bar"><Link className="button" href="/trials">Try an app</Link><a className="button secondary" href="#line">See how it works</a></div>
     </div></section>
     <section id="line"><div>
       <h2>A chart can’t tell you what’s down there.</h2>

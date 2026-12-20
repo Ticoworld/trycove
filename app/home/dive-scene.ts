@@ -549,11 +549,13 @@ export function startDive(options: DiveOptions): (() => void) | null {
     labels.style.setProperty('--strength', String(strength));
     labels.dataset.hidden = String(strength === 0);
     if (strength && q < 0.5 && placed.some(label => label.dx === undefined)) spreadLabels();
+    const taken: [number, number, number, number][] = [];
     if (strength) for (const label of placed) {
       const [x, y] = project(label.x, 0, label.z), width = label.width ??= label.el.offsetWidth;
       let left = (label.centred ? x - width / 2 : x) + (label.dx ?? 0);
       if (q < 0.5) left = min(W - width - 6, max(6, left));
       label.el.style.transform = `translate(${left.toFixed(1)}px,${(y - 22 + (label.dy ?? 0)).toFixed(1)}px)`;
+      taken.push([left - 4, y - 20 + (label.dy ?? 0), left + width + 4, y + 20 + (label.dy ?? 0)]);
     }
     // One name on a white tag: the float beside the boat, or the one under the pointer.
     let near: FloatPoint | null = held, best = 1.3;
@@ -564,11 +566,17 @@ export function startDive(options: DiveOptions): (() => void) | null {
         near = p;
       }
     }
-    tag.style.visibility = near ? 'visible' : 'hidden';
-    if (!near) return;
+    if (!near) {
+      tag.style.visibility = 'hidden';
+      return;
+    }
     if (tag.textContent !== near.name) tag.textContent = near.name;
-    const [x, y] = project(near.x, near.y, near.z), width = tag.offsetWidth, below = !held && bz < near.z;
-    tag.style.transform = `translate(${min(W - width - 8, max(8, x - width / 2)).toFixed(1)}px,${(y + (below ? 13 : -50)).toFixed(1)}px)`;
+    const [x, y] = project(near.x, near.y, near.z), width = tag.offsetWidth, below = !held && bz < near.z, left = min(W - width - 8, max(8, x - width / 2));
+    // It never covers a name that is already there: it tries the other side of the float, then stays away.
+    const clear = (top: number) => !strength || taken.every(([l, t, r, b]) => left > r || left + width < l || top > b || top + 32 < t);
+    const top = [y + 13, y - 50].sort((a, b) => below ? b - a : a - b).find(clear) ?? (held ? y - 50 : undefined);
+    tag.style.visibility = top === undefined ? 'hidden' : 'visible';
+    if (top !== undefined) tag.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px)`;
   };
 
   let raf = 0, time = 0, ready = false, visible = !document.hidden, lost = false;

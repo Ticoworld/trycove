@@ -16,6 +16,6 @@ export function GuidedTrialStart({packId,enrollmentOpen}:{packId:string;enrollme
   {direct&&<p role="status">Your session is ready. <a href={direct}>Open your session</a></p>}
   {error&&<p role="alert">{error}</p>}
   {saved.length>0&&<div className={styles.resume}><strong>Carry on</strong>{saved.map(s=><Link className="quiet" key={s.id} href={`/trials/rooms/${encodeURIComponent(packId)}/sessions/${s.id}`}>Started {new Date(s.startedAt).toLocaleString()}</Link>)}</div>}
-  {enrollmentOpen&&<p>Starting means you’ve read <a href="#safety">how to stay safe</a> and agree to record your own testnet experience. Only you and whoever runs this server see your notes, unless you share them.</p>}
+  {enrollmentOpen&&<p>Starting means you’ve read <a href="#safety">how to stay safe</a> and agree to record your own testnet experience. Only you and the people who run Trycove see your notes, unless you share them.</p>}
  </div>;
 }

@@ -59,7 +59,7 @@ export default async function Page({searchParams}:{searchParams:Promise<{q?:stri
  };
  // Only shown before the catalogue has been reviewed, so only fetched then.
  const showLeads=!qualifiedPreviewEnabled();
- const [productCategories,{productCategory,rows},{trials},[pulseChecks,pulseBodies,repoLinks,projectLinks]]=await Promise.all([claims,find(),getCoveData(),
+ const [productCategories,{productCategory,rows},{trials,products:listed},[pulseChecks,pulseBodies,repoLinks,projectLinks]]=await Promise.all([claims,find(),getCoveData(),
   showLeads?Promise.all([
   db.select({status:externalSourceSnapshots.status,checkedAt:externalSourceSnapshots.checkedAt}).from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'ckb-pulse-state'),eq(externalSourceSnapshots.key,'state'))).orderBy(desc(externalSourceSnapshots.checkedAt)).limit(1),
   db.select().from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'ckb-pulse-state'),eq(externalSourceSnapshots.key,'state'),eq(externalSourceSnapshots.status,'ok'))).orderBy(desc(externalSourceSnapshots.checkedAt)).limit(1),
@@ -67,19 +67,24 @@ export default async function Page({searchParams}:{searchParams:Promise<{q?:stri
   ]):Promise.resolve([[],[],[],[]] as const)]);
  let pulseState:ReturnType<typeof parsePulseState>|null=null;try{if(pulseBodies[0]?.raw)pulseState=parsePulseState(pulseBodies[0].raw)}catch{}
  const linkedPaths=new Set([...repoLinks.map(x=>githubRepoPath(x.repository)),...projectLinks.map(x=>x.repository?githubRepoPath(x.repository):null)].filter((x):x is string=>Boolean(x)));
- const [identityRows,logos]=await Promise.all([linkedPaths.size?db.select().from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'github-repository-identity'),inArray(externalSourceSnapshots.key,[...linkedPaths]))).orderBy(desc(externalSourceSnapshots.checkedAt)):Promise.resolve([]),trialLogos(rows.map(row=>row.id))]);const seenAliases=new Set<string>();for(const row of identityRows){if(seenAliases.has(row.key))continue;seenAliases.add(row.key);if(row.status!=='ok'||!row.raw)continue;try{const identity=JSON.parse(row.raw) as {id?:unknown;full_name?:unknown};if(Number.isSafeInteger(identity.id)&&typeof identity.full_name==='string')linkedPaths.add(identity.full_name.toLowerCase())}catch{}}
+ const [identityRows,logos]=await Promise.all([linkedPaths.size?db.select().from(externalSourceSnapshots).where(and(eq(externalSourceSnapshots.source,'github-repository-identity'),inArray(externalSourceSnapshots.key,[...linkedPaths]))).orderBy(desc(externalSourceSnapshots.checkedAt)):Promise.resolve([]),trialLogos([...rows.map(row=>row.id),...trials.map(trial=>trial.productId)])]);const seenAliases=new Set<string>();for(const row of identityRows){if(seenAliases.has(row.key))continue;seenAliases.add(row.key);if(row.status!=='ok'||!row.raw)continue;try{const identity=JSON.parse(row.raw) as {id?:unknown;full_name?:unknown};if(Number.isSafeInteger(identity.id)&&typeof identity.full_name==='string')linkedPaths.add(identity.full_name.toLowerCase())}catch{}}
  const pulseLeads=pulseState?.repos.filter(isCkbPulseLead).filter(repo=>!linkedPaths.has(repo.name.toLowerCase())).sort((a,b)=>(b.n24??0)-(a.n24??0)||a.name.localeCompare(b.name)).slice(0,9)??[];
  const pulseCheckStale=Boolean(pulseChecks[0]&&pulseChecks[0].status!=='ok'&&pulseChecks[0].status!=='not_modified');
  const openToTry=new Set(trials.map(trial=>trial.productId));
  // The ones you can try come first.
  const shelf=[...rows].sort((a,b)=>Number(openToTry.has(b.id))-Number(openToTry.has(a.id)));
+ // Something open to try is never a dead end, even while its product waits to be reviewed: it leads to the trial, not to a product page.
+ const unlisted=category||productCategory?[]:trials.filter((trial,index)=>!listed.some(product=>product.id===trial.productId)&&trials.findIndex(other=>other.productId===trial.productId)===index
+  &&`${trial.name} ${trial.description}`.toLowerCase().includes(q.toLowerCase()));
  const filtered=Boolean(q||category||productCategory);
  return <div className="product-catalog">
   <section className="catalog-top">
-   <div className="catalog-head"><h1>{filtered?<span aria-live="polite">{rows.length} found</span>:<>{rows.length} things built on CKB</>}</h1><ExploreSwitch view="list"/></div>
+   <div className="catalog-head"><h1>{filtered?<span aria-live="polite">{rows.length+unlisted.length} found</span>:<>{rows.length} things built on CKB</>}</h1><ExploreSwitch view="list"/></div>
    <CatalogFilters productCategories={productCategories} productCategory={productCategory ?? ''} query={q}/>
   </section>
-  {shelf.length?<div className="float-line">{shelf.map(project=><Link href={`/projects/${encodeURIComponent(project.id)}`} className="float-item" data-open={openToTry.has(project.id)} key={project.id}>
+  {shelf.length||unlisted.length?<div className="float-line">{unlisted.map(trial=><Link href={`/trials/rooms/${encodeURIComponent(trial.id)}`} className="float-item" data-open="true" key={trial.id}>
+   <TrialMark name={trial.name} logo={logos.get(trial.productId)}/><h2>{trial.name}</h2><b>Open to try</b><p>{trial.description}</p>
+  </Link>)}{shelf.map(project=><Link href={`/projects/${encodeURIComponent(project.id)}`} className="float-item" data-open={openToTry.has(project.id)} key={project.id}>
    <TrialMark name={project.name} logo={logos.get(project.id)}/><h2>{project.name}</h2>{openToTry.has(project.id)?<b>Open to try</b>:null}<p>{project.description}</p>
   </Link>)}</div>
    :<div className="catalog-empty"><h2>Nothing by that name.</h2><Link className="button secondary" href="/projects">Show everything</Link></div>}

@@ -26,8 +26,9 @@ const NEAREST = 7, FURTHEST = 0.87;
 /** How far the drawing reaches past the sheet, so its edge never comes into view. */
 const DRAWN = {left: -230, right: 1370, top: -220, bottom: 1020};
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-const settle = ({x, y, zoom}: View): View => {
-  const z = clamp(zoom, FURTHEST, NEAREST), w = SHEET.width / 2 / z, h = SHEET.height / 2 / z;
+/** `spill` is how much taller the window is than the sheet it looks at, which is more than 1 on a phone. */
+const settle = ({x, y, zoom}: View, spill: number): View => {
+  const z = clamp(zoom, FURTHEST, NEAREST), w = SHEET.width / 2 / z, h = SHEET.height / 2 / z * spill;
   return {x: clamp(x, Math.max(60, DRAWN.left + w), Math.min(1060, DRAWN.right - w)), y: clamp(y, Math.max(30, DRAWN.top + h), Math.min(780, DRAWN.bottom - h)), zoom: z};
 };
 
@@ -56,6 +57,7 @@ function reasonLabel(reason: ClassificationEvidence) {
 
 export function MapExplorer({domains, products, trials = NO_TRIALS, children}: Props) {
   const stage = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null);
+  const spill = () => Math.max(1, (stage.current?.parentElement?.clientHeight ?? 1) / (stage.current?.clientHeight || 1));
   const [visibleResults, setVisibleResults] = useState(5);
   const [region, setRegion] = useState('');
   const [project, setProject] = useState('');
@@ -96,9 +98,9 @@ export function MapExplorer({domains, products, trials = NO_TRIALS, children}: P
     const float = productId ? floats.find(item => item.area === slug && item.product.id === productId) : undefined;
     const middle = float ?? toSheet(area.x, area.z), width = stage.current?.parentElement?.clientWidth ?? 1100, narrow = width < 800;
     const radius = 0.6 * Math.sqrt(Math.max(2, members(slug).length)) * SHEET.scale + 46;
-    const zoom = float ? 5 : clamp((narrow ? 190 : 350) / radius, 2, 4.6);
+    const zoom = (float ? 5 : clamp((narrow ? 190 : 350) / radius, 2, 4.6)) * spill();
     // Leave room for the panel: it sits on the right of a wide screen and along the bottom of a narrow one.
-    setView(settle({x: middle.x + (narrow ? 0 : 150 / zoom), y: middle.y + (narrow ? 120 / zoom : -20 / zoom), zoom}));
+    setView(settle({x: middle.x + (narrow ? 0 : 150 / zoom), y: middle.y + (narrow ? 120 / zoom : -20 / zoom), zoom}, spill()));
   }, [floats, members]);
 
   useEffect(() => {
@@ -166,13 +168,13 @@ export function MapExplorer({domains, products, trials = NO_TRIALS, children}: P
     const other = others[0], grow = other ? Math.hypot(now.x - other.x, now.y - other.y) / (Math.hypot(before.x - other.x, before.y - other.y) || 1) : 1;
     setView(old => settle({
       x: old.x - (now.x - before.x) / (other ? 2 : 1) / unit() / old.zoom, y: old.y - (now.y - before.y) / (other ? 2 : 1) / unit() / old.zoom, zoom: old.zoom * grow,
-    }));
+    }, spill()));
   };
   const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
     fingers.current.delete(event.pointerId);
     if (!fingers.current.size) setDragging(false);
   };
-  const zoomBy = (amount: number) => setView(old => settle({...old, zoom: old.zoom * amount}));
+  const zoomBy = (amount: number) => setView(old => settle({...old, zoom: old.zoom * amount}, spill()));
   useEffect(() => {
     const element = stage.current?.parentElement;
     if (!element) return;
@@ -183,7 +185,7 @@ export function MapExplorer({domains, products, trials = NO_TRIALS, children}: P
         // Keep whatever is under the pointer under the pointer.
         const zoom = clamp(old.zoom * Math.exp(-event.deltaY * (event.deltaMode ? 0.05 : 0.0016)), FURTHEST, NEAREST);
         const dx = (event.clientX - box.left - box.width / 2) / scale, dy = (event.clientY - box.top - box.height / 2) / scale;
-        return settle({x: old.x + dx / old.zoom - dx / zoom, y: old.y + dy / old.zoom - dy / zoom, zoom});
+        return settle({x: old.x + dx / old.zoom - dx / zoom, y: old.y + dy / old.zoom - dy / zoom, zoom}, spill());
       });
     };
     element.addEventListener('wheel', onWheel, {passive: false});

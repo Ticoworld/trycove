@@ -1,7 +1,8 @@
 import {TrailBar} from '../../../components/trail-bar';
 import {cache} from 'react';
 import {notFound} from 'next/navigation';
-import {readPublicTrialPack} from '../../../../lib/trials/trial-packs';
+import {listPublishedTrials,readPublicTrialPack} from '../../../../lib/trials/trial-packs';
+import {siblingLabel} from '../../../../lib/trials/trial-label';
 import {ReportListing} from '../../../components/report-listing';
 import {requestOriginLabel} from '../../../../lib/trials/room-definitions';
 import {GuidedTrialStart} from './start-client';
@@ -30,17 +31,19 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
   const room=await readRoom((await params).packId);
   if(!room)notFound();
   const {pack,definition}=room;
-  const [logos,product,opportunity]=await Promise.all([
+  const [logos,product,opportunity,rooms]=await Promise.all([
     trialLogos([definition.product.id]),
     db.select({id:projects.id}).from(projects).where(eq(projects.id,definition.product.id)).limit(1),
     definition.problemMap?.opportunityId?db.select({id:opportunities.id}).from(opportunities).where(eq(opportunities.id,definition.problemMap.opportunityId)).limit(1):Promise.resolve(null),
+    listPublishedTrials(),
   ]);
   const available=product.length>0&&(opportunity===null||opportunity.length>0);
   const {product: app, application, tasks, readiness, request, prerequisites, safety} = definition;
+  const label = siblingLabel(definition, rooms);
   return <><TrailBar href="/trials">all trials</TrailBar><div className="bleed">
     <section className={styles.top}>
       <div className={styles.say}>
-        <div className={styles.who}><TrialMark name={app.name} logo={logos.get(app.id)}/><span>{application.network}</span></div>
+        <div className={styles.who}><TrialMark name={app.name} logo={logos.get(app.id)}/><span>{label && <><b>{label}</b><br/></>}{application.network}</span></div>
         <h1>Try {app.name}</h1>
         <p>{definition.description}</p>
         {pack.state !== 'published' && <p className={styles.closed} role="status">{pack.state === 'paused' ? 'Paused for now.' : 'Closed to new testers.'}</p>}

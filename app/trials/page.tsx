@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import {scenarioPreviewAccess} from '../../lib/trials/scenario-preview-access';
 import {declarations} from '../../lib/declarations';
+import {siblingLabel} from '../../lib/trials/trial-label';
 import {listPublishedTrials} from '../../lib/trials/trial-packs';
 import {BuilderDeclarations} from '../components/builder-declarations';
 import {LeadLine} from '../components/lead-line';
@@ -32,12 +33,13 @@ export default async function TrialsPage() {
     <section className={styles.water} aria-label="Open trials">
       {deepestLast.map(room => {
         const href = `/trials/rooms/${encodeURIComponent(room.id)}`;
+        const label = siblingLabel(room, rooms), steps = `${room.tasks.length} ${room.tasks.length === 1 ? 'step' : 'steps'}`;
         return <article className={styles.trial} key={room.id}>
           <TrialMark name={room.product.name} logo={logos.get(room.product.id)}/>
           <h2>{room.product.name}</h2>
-          <p>{rooms.filter(other => other.product.id === room.product.id).length > 1 && room.application.name !== room.product.name ? room.application.name : `${room.tasks.length} ${room.tasks.length === 1 ? 'step' : 'steps'}`}</p>
+          <p>{label && <><b>{label}</b>, </>}{steps}</p>
           <LeadLine label={`Steps for ${room.product.name}`} marks={room.tasks.map(task => ({id: task.id, label: task.title}))}/>
-          <Link className="button" href={href} aria-label={`Try ${room.application.name}`}>Try it</Link>
+          <Link className="button" href={href} aria-label={`Try ${label ? `${room.product.name}: ${label}` : room.application.name}`}>Try it</Link>
         </article>;
       })}
     </section>

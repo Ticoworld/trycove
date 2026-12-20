@@ -64,6 +64,10 @@
   .map-toolbar { right: var(--gutter); gap: 8px; }
   .map-toolbar input { flex: 1; width: 0; }
   .map-area { font-size: 19px; }
+}
+/* On an upright screen the chart draws back a little, so no area's name starts off the edge. */
+@media (max-width: 800px) and (orientation: portrait) { .map-stage { left: calc(50% - 36px); width: 103.2cqh; height: 75cqh; } .map-explorer .map-area { font-size: 17px; } }
+@media (max-width: 800px) {
   .map-panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 48%; padding: 22px 20px 24px; }
   .map-results h2 { font-size: 28px; }
   .map-explorer[data-open=true] .map-zoom { display: none; }

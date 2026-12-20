@@ -1,6 +1,7 @@
 import {TrailBar} from '../../components/trail-bar';
 import {authenticatedUser, isOrganizer, checkProjectPermission} from '../../../lib/authorization';
 import {qualifiedCatalogCondition, isQualifiedHistorical} from '../../../lib/qualified-map';
+import {trialLabel} from '../../../lib/trials/trial-label';
 import {BuilderDeclarations} from '../../components/builder-declarations';
 import {cache} from 'react';
 import {declarations} from '../../../lib/declarations';
@@ -145,7 +146,7 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
     <li data-known={shared.length>0}><h3>{shared.length?`${shared.length} ${shared.length===1?'report':'reports'} came back`:'Nobody has reported back'}</h3><p>{shared.length?'In their own words.':openTrial?'You could be the first.':'That part is still dark.'}</p>{shared[0]&&<Link className="quiet" href={`/share/${shared[0].token}`}>Read the latest</Link>}</li>
    </ol>
   </section>
-  {guidedTrials.length>1&&<section><h2>More to try</h2><div className="bar">{guidedTrials.slice(1).map(room=><Link className="button secondary" key={room.id} href={`/trials/rooms/${room.id}`}>{room.application.name}</Link>)}</div></section>}
+  {guidedTrials.length>1&&<section><h2>More to try</h2><div className="bar">{guidedTrials.slice(1).map(room=><Link className="button secondary" key={room.id} href={`/trials/rooms/${room.id}`}>{trialLabel(room)??room.product.name}</Link>)}</div></section>}
   {sortedNeeds.length>0&&<section><h2>{project.name} is looking for</h2><ul className="passport-asks">{sortedNeeds.slice(0,3).map(need=><li key={need.id}><blockquote>{need.excerpt}</blockquote><small>{date(need.observedAt)}{sourceClaim(need.sourceUrl)&&<> · <a href={sourceClaim(need.sourceUrl)} rel="noreferrer">where they said it</a></>}</small></li>)}</ul>
    {sortedNeeds.length>3&&<details><summary>{sortedNeeds.length-3} more</summary><ul className="passport-asks">{sortedNeeds.slice(3).map(need=><li key={need.id}><blockquote>{need.excerpt}</blockquote><small>{date(need.observedAt)}{sourceClaim(need.sourceUrl)&&<> · <a href={sourceClaim(need.sourceUrl)} rel="noreferrer">where they said it</a></>}</small></li>)}</ul></details>}</section>}
   {ops.length>0&&<section><h2>{others.length?'Who it might work with':'Asking for help'}</h2><div className="passport-ties">{ops.map(o=>{const other=o.projectA===id?o.projectB:o.projectA;return <Link key={o.id} href={`/opportunities/${encodeURIComponent(o.id)}`}><strong>{other?names.get(other):'Open to anyone'}</strong><span>{displayOpportunityText(o.problem)}</span><span className="quiet">Read more</span></Link>})}</div></section>}

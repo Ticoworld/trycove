@@ -22,6 +22,7 @@
 @keyframes bob { from { transform: translateY(-5px) rotate(-3deg); } to { transform: translateY(5px) rotate(3deg); } }
 .trial h2 { margin-top: 24px; font-size: 36px; }
 .trial > p { margin-top: 10px; color: var(--soft); }
+.trial > p b { color: #fff; font-weight: 600; }
 .trial > ol { margin: 22px 0 22px; }
 
 .below:empty { display: none; }

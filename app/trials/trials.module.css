@@ -23,7 +23,8 @@
 .trial h2 { margin-top: 24px; font-size: 36px; }
 .trial > p { margin-top: 10px; color: var(--soft); }
 .trial > p b { color: #fff; font-weight: 600; }
-.trial > ol { margin: 22px 0 22px; }
+.trial > :global(.button) { margin-top: 22px; }
+.trial > ol { margin: 30px 0 0; }
 
 .below:empty { display: none; }
 .below { max-width: 1720px; margin-inline: auto; padding: 60px var(--gutter) 70px; }
@@ -37,7 +38,7 @@
   .trial > :global(.trial-mark) { width: 76px; height: 76px; margin-top: -58px; }
   .trial h2 { margin-top: 12px; font-size: 31px; }
   .trial > p { grid-column: 2; margin-top: 2px; }
-  .trial > ol { grid-column: 1 / -1; margin: 0 0 18px 27px; padding-top: 20px; }
+  .trial > ol { grid-column: 1 / -1; margin: 0 0 0 27px; padding-top: 20px; }
   .trial > ol li { padding-bottom: 14px; }
   .trial > :global(.button) { width: 100%; grid-column: 1 / -1; }
 }

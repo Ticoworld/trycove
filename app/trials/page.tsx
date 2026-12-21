@@ -38,8 +38,8 @@ export default async function TrialsPage() {
           <TrialMark name={room.product.name} logo={logos.get(room.product.id)}/>
           <h2>{room.product.name}</h2>
           <p>{label && <><b>{label}</b>, </>}{steps}</p>
-          <LeadLine label={`Steps for ${room.product.name}`} marks={room.tasks.map(task => ({id: task.id, label: task.title}))}/>
           <Link className="button" href={href} aria-label={`Try ${label ? `${room.product.name}: ${label}` : room.application.name}`}>Try it</Link>
+          <LeadLine label={`Steps for ${room.product.name}`} marks={room.tasks.map(task => ({id: task.id, label: task.title}))}/>
         </article>;
       })}
     </section>

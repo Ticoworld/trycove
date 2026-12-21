@@ -50,7 +50,9 @@ html:has(.dive) { background: #1b2f3c; scroll-behavior: smooth; }
   .dive-poster svg { width: 113vw; height: 113vw; transform: translate(-50%, calc(-50% + 30.5lvh)); }
   .dive section > div { width: 100%; }
   .dive .dive-top { align-items: flex-start; padding-top: 92px; }
-  .dive h1 { font-size: clamp(42px, 12.6vw, 88px); }
+  .dive h1 { font-size: clamp(42px, 12.6vw, 72px); }
+  /* On a tall screen the chart rises behind the words; shade the water under them so they always read. */
+  .dive .dive-top::before { content: ''; position: absolute; z-index: -1; inset: 0 0 auto; height: 64%; background: linear-gradient(#1b2f3cd9 55%, #1b2f3c00); pointer-events: none; }
   .dive section h2, .dive .dive-step h2 { font-size: clamp(35px, 9.6vw, 66px); }
   .dive .dive-top p { margin-bottom: 18px; }
   .dive section:not(.dive-top) { align-items: flex-end; padding-bottom: 34svh; }

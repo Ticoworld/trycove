@@ -74,20 +74,23 @@ export function MapExplorer({domains, products, trials = NO_TRIALS, children}: P
     : product.memberships.some(membership => membership.slug === slug)), [products]);
   const regionProducts = useMemo(() => selected ? members(selected) : [], [members, selected]);
   const chosen = regionProducts.find(product => product.id === project);
-  const unplaced = useMemo(() => members(ADRIFT.slug), [members]);
+  /** Open trials whose product has no area are moored inside the cove, as on the homepage, not left out at sea. */
+  const spares = useMemo(() => trials.map(trial => trial.productId)
+    .filter((id, index, all) => all.indexOf(id) === index && !products.some(product => product.id === id && product.memberships.length > 0)), [products, trials]);
+  const unplaced = useMemo(() => members(ADRIFT.slug).filter(product => !spares.includes(product.id)), [members, spares]);
 
   /** Every product sits at each area it is recorded in. */
-  const floats = useMemo(() => [...COVE_AREAS, ADRIFT].flatMap(area => members(area.slug).map((product, index) => {
+  const floats = useMemo(() => [...COVE_AREAS, ADRIFT].flatMap(area => members(area.slug).filter(product => area.slug !== ADRIFT.slug || !spares.includes(product.id)).map((product, index) => {
     const spot = floatPosition(area, index), at = toSheet(spot.x, spot.z);
     return {key: `${area.slug}/${product.id}`, area: area.slug as string, product, x: at.x, y: at.y, trial: trials.find(trial => trial.productId === product.id)};
-  })), [members, trials]);
-  /** Open trials whose product is not in the catalogue still get a light. */
+  })), [members, spares, trials]);
+  /** Their lights link straight to the trial. */
   const moored = useMemo(() => trials
-    .filter((trial, index) => !products.some(product => product.id === trial.productId) && trials.findIndex(other => other.productId === trial.productId) === index)
-    .map((trial, index) => {
-      const spot = mooring(index);
+    .filter((trial, index) => spares.includes(trial.productId) && trials.findIndex(other => other.productId === trial.productId) === index)
+    .map(trial => {
+      const spot = mooring(spares.indexOf(trial.productId));
       return {...trial, ...toSheet(spot.x, spot.z)};
-    }), [products, trials]);
+    }), [spares, trials]);
 
   const focusOn = useCallback((slug: string, productId = '') => {
     const area = areaBySlug(slug);

@@ -24,7 +24,7 @@ async function main() {
     confirmRequest: async (request) => request.method !== 'sign_transaction' || process.env.TRYCOVE_ALLOW_KHIE_SIGN === '1',
   });
   const node = await createLibp2p({
-    addresses: { listen: ['/p2p-circuit'] }, transports: [webSockets(), circuitRelayTransport()],
+    addresses: { listen: ['/ip4/127.0.0.1/tcp/0/ws', '/p2p-circuit'] }, transports: [webSockets(), circuitRelayTransport()],
     connectionEncrypters: [noise()], streamMuxers: [yamux()], peerStore: { maxAddressAge: Infinity },
     services: {
       identify: identify(), identifyPush: identifyPush(),
@@ -42,7 +42,9 @@ async function main() {
   await (node as any).components.transportManager.listen([multiaddr('/p2p-circuit')]);
   const relayPeer = multiaddr(relay).getComponents().find((item: any) => item.name === 'p2p')?.value;
   if (!relayPeer) throw new Error('Relay address is missing its peer ID.');
-  const advertised = [multiaddr(relay).encapsulate(`/p2p-circuit/p2p/${node.peerId}`)];
+  const advertised = [...node.getMultiaddrs(), multiaddr(relay).encapsulate(`/p2p-circuit/p2p/${node.peerId}`)];
+  await new Promise((resolve) => setTimeout(resolve, 5_000));
+  console.log(JSON.stringify({ listenAddresses: node.getMultiaddrs().map((item: any) => item.toString()) }));
   const endpoint = await Libp2p.encodePairingEndpoint('https://trycove.net/khie-signer', advertised, node.services.pairing.secret, 'provider');
   console.log(JSON.stringify({ address: await signer.getRecommendedAddress(), peerId: node.peerId.toString(), relayPeer, endpoint }));
   await new Promise<void>((resolve) => process.once('SIGINT', resolve));

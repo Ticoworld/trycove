@@ -58,6 +58,7 @@ class ServerSigner extends Signer {
 export function KhieTemporaryWalletProvider({packId,sessionId,resourceId}:WalletResource) {
   const [endpoint,setEndpoint] = useState('');
   const [status,setStatus] = useState('Starting wallet provider…');
+  const [copyStatus,setCopyStatus] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -102,7 +103,12 @@ export function KhieTemporaryWalletProvider({packId,sessionId,resourceId}:Wallet
     {endpoint && <details>
       <summary>Pair a compatible CKB application</summary>
       <p>Open the application’s Khie pairing flow and scan or paste this code.</p>
-      <textarea readOnly value={endpoint} aria-label="Khie pairing code"/>
+      <button type="button" className="button secondary" onClick={async () => {
+        try {await navigator.clipboard.writeText(endpoint);setCopyStatus('Pairing code copied.');}
+        catch {setCopyStatus('Select the pairing code below to copy it.');}
+      }}>Copy pairing code</button>
+      {copyStatus&&<p role="status">{copyStatus}</p>}
+      <textarea readOnly value={endpoint} aria-label="Khie pairing code" onFocus={event=>event.currentTarget.select()}/>
     </details>}
   </section>;
 }

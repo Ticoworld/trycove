@@ -56,9 +56,10 @@ async function prepareResourceForSession(loaded:Awaited<ReturnType<typeof author
   const candidate=requestHeaders.get('x-nf-client-connection-ip')?.trim() || (process.env.NODE_ENV!=='production'?'local-development':'');
   if(!candidate || (candidate!=='local-development' && !isIP(candidate)))return 'Test access could not verify this connection. Please retry shortly.';
   const application=playgroundApplication(config.applicationId ?? 'legacy');
-  const throttleSecret=application?.secret ?? process.env.TRYCOVE_CLAIM_THROTTLE_SECRET;
+  const managed=usesManagedPocket(loaded.session.packId,config.applicationId);
+  const throttleSecret=(managed?process.env.TRYCOVE_MANAGED_PREVIEW_THROTTLE_SECRET:undefined) ?? application?.secret ?? process.env.TRYCOVE_CLAIM_THROTTLE_SECRET;
   if(!throttleSecret)return 'Test access is temporarily unavailable. Your trial session remains open.';
-  const providerLimit=usesManagedPocket(loaded.session.packId,config.applicationId)?managedPocketClaimsPerConnection():
+  const providerLimit=managed?managedPocketClaimsPerConnection():
     existing.provision?application?.provisionClaimLimit:undefined;
   if(!await consumeTrialResourceClaim(candidate,loaded.session.packId,throttleSecret,undefined,undefined,providerLimit))return 'Too many test access requests came from this connection. Please retry later; your trial session remains open.';
   const assigned=await claimPreparedResource(loaded.session.id,loaded.session.packId,token);

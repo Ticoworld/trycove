@@ -7,7 +7,9 @@ type Database=ReturnType<typeof pgliteDrizzle<typeof schema>>;
 const globalDb=globalThis as typeof globalThis & {tcDb?:Database};
 function getDb(): Database {
  if (globalDb.tcDb) return globalDb.tcDb;
- const connectionString = process.env.DATABASE_URL;
+ const previewDatabase=process.env.TRYCOVE_MANAGED_PREVIEW_DATABASE_URL;
+ if(process.env.TRYCOVE_MANAGED_PREVIEW_REQUIRED==='1'&&!previewDatabase)throw new Error('The isolated room database is unavailable.');
+ const connectionString = previewDatabase || process.env.DATABASE_URL;
  const isolatedRoomPreview=!process.env.VERCEL && process.env.TRYCOVE_ROOM_PREVIEW_PGLITE==='1' &&
   process.env.TRYCOVE_ROOM_PREVIEW_HOST && process.env.TRYCOVE_PGLITE_PATH;
  if (!connectionString && !isolatedRoomPreview && (process.env.NODE_ENV === 'production' || process.env.VERCEL)) {

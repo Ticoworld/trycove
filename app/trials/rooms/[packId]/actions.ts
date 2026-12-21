@@ -29,7 +29,7 @@ export async function startGuidedTrial(packId: string, selfReported: boolean, pr
   });
   const loaded=await guidedTrialStore.loadSession(created.sessionId,created.accessToken);
   if(usesManagedPocket(packId,loaded?.definition.preparedResource?.applicationId)){
-    const secret=process.env.TRYCOVE_CLAIM_THROTTLE_SECRET;
+    const secret=process.env.TRYCOVE_MANAGED_PREVIEW_THROTTLE_SECRET ?? process.env.TRYCOVE_CLAIM_THROTTLE_SECRET;
     const incoming=await headers();
     const address=incoming.get('x-nf-client-connection-ip')?.trim() || (process.env.NODE_ENV!=='production'?'local-development':'');
     if(secret && (isIP(address) || address==='local-development') &&

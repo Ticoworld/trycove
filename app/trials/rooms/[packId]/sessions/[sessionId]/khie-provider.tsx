@@ -12,6 +12,9 @@ class ServerSigner extends Signer {
 
   get type() {return SignerType.CKB}
   get signType() {return SignerSignType.CkbSecp256k1}
+  private get endpoint() {
+    return '/trials/rooms/'+encodeURIComponent(this.resource.packId)+'/sessions/'+encodeURIComponent(this.resource.sessionId)+'/wallet';
+  }
   async connect() {await this.walletIdentity()}
   async isConnected() {return true}
   async getInternalAddress() {return (await this.walletIdentity()).address}
@@ -36,13 +39,13 @@ class ServerSigner extends Signer {
 
   private async walletIdentity():Promise<{address:string;publicKey:string}> {
     const query = new URLSearchParams(this.resource);
-    const response = await fetch('/api/temporary-wallet/address?'+query,{cache:'no-store'});
+    const response = await fetch(this.endpoint+'/address?'+query,{cache:'no-store'});
     if (!response.ok) throw new Error('Temporary wallet unavailable.');
     return response.json();
   }
 
   private async call(operation:string,body:Record<string,unknown>) {
-    const response = await fetch('/api/temporary-wallet/sign',{
+    const response = await fetch(this.endpoint+'/sign',{
       method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({...body,...this.resource,operation,sessionToken:''}),
     });

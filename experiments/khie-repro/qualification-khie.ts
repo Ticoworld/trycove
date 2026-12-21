@@ -21,6 +21,7 @@ export async function withTrycoveKhie<T>(
   signer: SignerCkbPrivateKey,
   authorize: (transaction: Transaction) => boolean | Promise<boolean>,
   run: (connector: SignerJsonRpc) => Promise<T>,
+  relayAddress?:string,
 ): Promise<T> {
   const [{createLibp2p}, {webSockets}, {circuitRelayTransport,circuitRelayServer}, {noise}, {yamux},
     {identify,identifyPush}, {Libp2p}] = await Promise.all([
@@ -31,7 +32,7 @@ export async function withTrycoveKhie<T>(
     transports: [webSockets(), circuitRelayTransport()],
     connectionEncrypters: [noise()], streamMuxers: [yamux()],
   };
-  const relay = await createLibp2p({
+  const relay = relayAddress ? undefined : await createLibp2p({
     ...network, addresses:{listen:['/ip4/127.0.0.1/tcp/0/ws']},
     services:{identify:identify(), circuitRelay:circuitRelayServer()},
   });
@@ -48,7 +49,7 @@ export async function withTrycoveKhie<T>(
     onEndpointChange:value => {endpoint = value;}, onError:error => {failure = error;},
   });
   try {
-    if (!await session.value.connectRelay(String(relay.getMultiaddrs()[0])) || !endpoint) {
+    if (!await session.value.connectRelay(relayAddress ?? String(relay?.getMultiaddrs()[0])) || !endpoint) {
       throw failure ?? new Error('Trycove Khie provider did not advertise a reserved circuit.');
     }
     const connectorNode = await createLibp2p({
@@ -70,6 +71,6 @@ export async function withTrycoveKhie<T>(
   } finally {
     await session.dispose();
     await provider.dispose();
-    await relay.stop();
+    await relay?.stop();
   }
 }

@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {drizzle} from 'drizzle-orm/pglite';
@@ -9,6 +9,7 @@ import {createGuidedTrialStore} from '../lib/trials/guided-room-store';
 import {claimPreparedResource,getPreparedResource} from '../lib/trials/prepared-resources';
 import {consumeTrialResourceClaim,TRIAL_RESOURCE_CLAIM_LIMIT,TRIAL_RESOURCE_CLAIM_WINDOW_MS} from '../lib/trials/resource-claim-throttle';
 import {issuePlaygroundHandoff,redeemPlaygroundHandoff} from '../lib/trials/playground-handoffs';
+import {sealManagedWallet} from '../lib/trials/managed-pocket-wallet';
 
 describe('prepared trial resources',()=>{
  it('authorizes sessions, assigns exclusively, resumes and expires without putting access in receipts',async()=>{
@@ -121,6 +122,30 @@ describe('prepared trial resources',()=>{
    expect(carried.find(resource=>resource.id==='carry-unused')?.packVersion).toBe(2);
    expect(carried.find(resource=>resource.id==='carry-active')?.packVersion).toBe(1);
    expect(carried.find(resource=>resource.id==='carry-retired')?.packVersion).toBe(1);
-  } finally {await client.close();}
+   await client.exec(await readFile('migrations/0035_managed_quota_cell_wallets.sql','utf8'));
+   const managed='managed-pocket-room';
+   vi.stubEnv('TRYCOVE_MANAGED_QUOTA_CELL_PACK',managed);
+   vi.stubEnv('TRYCOVE_MANAGED_WALLET_KEY','5'.repeat(64));
+   await saveTrialDraft({...carryDefinition,id:managed,preparedResource:{...carryDefinition.preparedResource,applicationId:'quotacell-playground'}},database);
+   await setTrialPackState(managed,1,'published',database);
+   const left=await store.createSession(managed,true),right=await store.createSession(managed,true);
+   const managedIds=['expected-one','expected-two'];
+   await database.insert(schema.preparedResources).values([...managedIds,'unmanaged'].map(id=>({
+    id,packId:managed,packVersion:1,label:'Pocket',kind:'identity',launchUrl:'https://example.com/app',providerReady:true,
+   })));
+   await database.insert(schema.managedQuotaCellWallets).values(managedIds.map((resourceId,index)=>({
+    resourceId,pocket:'0x'+String(index+1).repeat(64),recipient:'0x'+'4'.repeat(40),
+    sealedKey:sealManagedWallet(resourceId,'0x'+String(index+1).repeat(64)),delegateAddress:'delegate-'+index,
+   })));
+   vi.stubEnv('TRYCOVE_MANAGED_WALLET_KEY','6'.repeat(64));
+   expect(await claimPreparedResource(left.sessionId,managed,left.accessToken,database)).toBeNull();
+   vi.stubEnv('TRYCOVE_MANAGED_WALLET_KEY','5'.repeat(64));
+   const managedClaims=await Promise.all([left,right].map(item=>claimPreparedResource(item.sessionId,managed,item.accessToken,database)));
+   expect(new Set(managedClaims.map(item=>item?.id))).toEqual(new Set(managedIds));
+   expect((await claimPreparedResource(left.sessionId,managed,left.accessToken,database))?.id).toBe(managedClaims[0]?.id);
+   expect(await getPreparedResource(right.sessionId,managed,left.accessToken,database)).toBeNull();
+   const exhausted=await store.createSession(managed,true);
+   expect(await claimPreparedResource(exhausted.sessionId,managed,exhausted.accessToken,database)).toBeNull();
+  } finally {vi.unstubAllEnvs();await client.close();}
  },60000);
 });

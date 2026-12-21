@@ -10,5 +10,7 @@ node_modules/
 .neon/
 .neon
 .next-production/
+.next-phase1-room/
+.next-phase1-production/
 .netlify/
 .vercel

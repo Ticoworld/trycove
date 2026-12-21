@@ -46,9 +46,13 @@ const allocation = process.env.TRYCOVE_QUOTACELL_ALLOCATION ?? '';
 if (allocation && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(allocation)) throw new Error('Invalid Pocket allocation name.');
 const ownerWallet = process.env.TRYCOVE_QUOTACELL_OWNER_WALLET ?? 'phase1-pudge-owner';
 const delegateWallet = process.env.TRYCOVE_QUOTACELL_DELEGATE_WALLET ?? 'phase1-pudge';
-const directory = join(homedir(),'.trycove',ownerWallet,'quotacell',allocation);
+if (![ownerWallet,delegateWallet].every(name=>/^[a-z0-9][a-z0-9-]{0,63}$/.test(name))) throw new Error('Invalid isolated wallet directory.');
+const ownerDirectory = join(homedir(),'.trycove',ownerWallet,'quotacell');
+const directory = join(ownerDirectory,allocation);
 const storagePath = join(directory,'operations.json');
 const rpcModule = resolve(process.env.TRYCOVE_QUOTACELL_CHECKOUT ?? '../QuotaCell','frontend/src/browserPudge.ts');
+const register = process.argv.includes('--register');
+const recover = process.argv.includes('--recover-only');
 
 async function readWithFreshIndex<T>(read:()=>Promise<T>):Promise<T> {
   for (let retry=0;;retry++) {
@@ -90,19 +94,83 @@ function useQuotaCellJournal() {
   }[]);
 }
 
+async function moveManagedFeeCell(label:string,from:SignerCkbPrivateKey,to:SignerCkbPrivateKey,amount?:bigint,sponsor?:SignerCkbPrivateKey) {
+  const destination=await to.getRecommendedAddressObj();
+  const journal=join(directory,label+'.json');
+  const previous=await readFile(journal,'utf8').catch(error=>{
+    if(error.code!=='ENOENT')throw error;
+    return null;
+  });
+  const fee=100_000n;
+  let payment:Transaction;
+  if(previous)payment=Transaction.fromBytes(JSON.parse(previous).transaction);
+  else {
+    const source=await from.getRecommendedAddressObj();
+    const {cells}=await client.findCellsPaged({script:source.script,scriptType:'lock',scriptSearchMode:'exact'},'asc',64);
+    const threshold=(amount??6_100_000_000n)+(sponsor?0n:fee)+(amount?6_100_000_000n:0n);
+    const cell=cells.find(cell=>!cell.cellOutput.type&&cell.outputData==='0x'&&cell.cellOutput.capacity>=threshold);
+    if(!cell&&sponsor&&!cells.length)return;
+    if(!cell)throw new Error('The isolated wallet cannot cover '+label+'.');
+    const payout=amount??cell.cellOutput.capacity-(sponsor?0n:fee);
+    const outputs=[{lock:destination.script,capacity:payout}];
+    if(amount) outputs.push({lock:source.script,capacity:cell.cellOutput.capacity-payout-fee});
+    const inputs=[{previousOutput:cell.outPoint}];
+    if(sponsor){
+      const feeSource=await sponsor.getRecommendedAddressObj();
+      const available=await client.findCellsPaged({script:feeSource.script,scriptType:'lock',scriptSearchMode:'exact'},'asc',64);
+      const feeCell=available.cells.find(item=>!item.cellOutput.type&&item.outputData==='0x'&&item.cellOutput.capacity>=6_100_000_000n+fee);
+      if(!feeCell)throw new Error('The recovery owner has no eligible fee cell.');
+      inputs.push({previousOutput:feeCell.outPoint});
+      outputs.push({lock:feeSource.script,capacity:feeCell.cellOutput.capacity-fee});
+    }
+    let tx=await from.prepareTransaction(Transaction.from({inputs,outputs,outputsData:outputs.map(()=> '0x')}));
+    if(sponsor)tx=await sponsor.prepareTransaction(tx);
+    payment=await from.signOnlyTransaction(tx);
+    if(sponsor)payment=await sponsor.signOnlyTransaction(payment);
+    await writeFile(journal,JSON.stringify({transaction:payment.toHex()}),{mode:0o600,flag:'wx'});
+  }
+  const hash=payment.hash();
+  if(!payment.outputs[0].lock.eq(destination.script)||payment.outputs[0].type||
+    (amount!==undefined&&payment.outputs[0].capacity!==amount))throw new Error('Journaled '+label+' does not match its destination.');
+  const expected={address:destination.toString(),shannons:payment.outputs[0].capacity.toString()};
+  const initial=await inspectPudgeTransaction(hash,expected);
+  if(initial.status==='unknown'){
+    await client.estimateCycles(payment);
+    if(await client.sendTransaction(payment)!==hash)throw new Error('Pudge returned a different fee-cell transaction.');
+  }
+  for(let attempt=0;attempt<50;attempt++){
+    const receipt=await inspectPudgeTransaction(hash,expected);
+    if(receipt.status==='committed'&&receipt.confirmations>=2){
+      if(receipt.expectedAction!=='matched')throw new Error('The confirmed '+label+' does not match.');
+      console.log(JSON.stringify({stage:label,hash,...receipt}));
+      return;
+    }
+    if(receipt.status==='rejected')throw new Error(label+' was rejected by Pudge.');
+    await new Promise(resolve=>setTimeout(resolve,4_000));
+  }
+  throw new Error(label+' is awaiting confirmation. Rerun to reuse the journal.');
+}
+
+const fundManagedDelegate=(owner:SignerCkbPrivateKey,delegate:SignerCkbPrivateKey)=>
+  moveManagedFeeCell('delegate-funding',owner,delegate,6_200_000_000n);
+const recoverManagedWallet=(delegate:SignerCkbPrivateKey,owner:SignerCkbPrivateKey)=>
+  moveManagedFeeCell('delegate-recovery',delegate,owner);
+
 async function main() {
   if (process.argv.includes('--help')) {
     console.log('Run from Trycove with the checked-out QuotaCell receiver and funded isolated Pudge wallets.');
     console.log('Set TRYCOVE_QUOTACELL_ALLOCATION to a unique ID. Use --prepare-only to create, fund and verify one allocation without paying or closing it.');
     console.log('Use the same allocation ID without --prepare-only to qualify payment and recover the remaining funds.');
+    console.log('Use --register with a unique allocation ID to replenish the configured room, or --recover-only after the room allocation ends.');
     console.log('Set TRYCOVE_QUOTACELL_CHECKOUT, TRYCOVE_QUOTACELL_OWNER_WALLET, TRYCOVE_QUOTACELL_OWNER_ADDRESS, TRYCOVE_QUOTACELL_DELEGATE_WALLET and TRYCOVE_QUOTACELL_DELEGATE_ADDRESS to override local defaults.');
     return;
   }
+  if ((register||recover)&&!allocation) throw new Error('Managed room operations require a unique allocation ID.');
   await checkPudge();
   await mkdir(directory,{recursive:true});
   // One operator owns the local journal. Leave it in place after an unclean exit
   // until the previous process is confirmed stopped.
-  const lockPath = join(directory,'run.lock');
+  const lockPath = join(ownerDirectory,'run.lock');
   const lock = await open(lockPath,'wx',0o600);
   try {
     await lock.writeFile(String(process.pid));
@@ -114,10 +182,18 @@ async function main() {
     const ids = await persisted('request-ids.json',() => ({
       genesis:randomUUID(),deposit:randomUUID(),payment:randomUUID(),close:randomUUID(),
     }));
-    const [owner,delegate] = await Promise.all([
-      qualificationWallet(ownerWallet,process.env.TRYCOVE_QUOTACELL_OWNER_ADDRESS ?? ownerAddress),
-      qualificationWallet(delegateWallet,process.env.TRYCOVE_QUOTACELL_DELEGATE_ADDRESS ?? delegateAddress),
-    ]);
+    const owner = await qualificationWallet(ownerWallet,process.env.TRYCOVE_QUOTACELL_OWNER_ADDRESS ?? ownerAddress);
+    const room = register||recover ? await import('./room-pocket-inventory') : undefined;
+    const managed = room ? await persisted('managed-identity.json',()=>({id:randomUUID(),key:'0x'+randomBytes(32).toString('hex')})) : null;
+    const delegate = managed ? new SignerCkbPrivateKey(client,managed.key) :
+      await qualificationWallet(delegateWallet,process.env.TRYCOVE_QUOTACELL_DELEGATE_ADDRESS ?? delegateAddress);
+    if (room&&managed) {
+      if (recover) await room.retireRoomPocket(managed.id);
+      else {
+        await room.reserveRoomPocket({resourceId:managed.id,delegateAddress:await delegate.getRecommendedAddress(),privateKey:managed.key});
+        await fundManagedDelegate(owner,delegate);
+      }
+    }
     const [ownerKey,delegateKey,secondKey] = await Promise.all([
       owner.getIdentity(),delegate.getIdentity(),new SignerCkbPrivateKey(client,keys.secondDelegate).getIdentity(),
     ]);
@@ -192,14 +268,27 @@ async function main() {
       id:ids.deposit,publicKey:ownerKey,operation:'deposit',amount:'134',
     }),owner);
 
+    if (recover&&room&&managed) {
+      await execute(pocket,ids.close,'close',() => app.prepareBrowserOwner(pocket,{
+        id:ids.close,publicKey:ownerKey,operation:'close',
+      }),owner);
+      const state=await readWithFreshIndex(()=>app.browserState(pocket,ownerKey));
+      if(!state.closed||state.hasFund||state.policyCapacity!=='13400000000')throw new Error('Pocket recovery is not yet confirmed.');
+      await recoverManagedWallet(delegate,owner);
+      await moveManagedFeeCell('recipient-recovery',new SignerCkbPrivateKey(client,keys.firstRecipient),owner,undefined,owner);
+      await room.recordRoomPocketRecovery(managed.id,pocket);
+      return;
+    }
+
     const payment = {id:ids.payment,publicKey:delegateKey,amount:'61',recipient:recipient.script.args,role:'alice' as const};
-    if (process.argv.includes('--prepare-only')) {
+    if (register||process.argv.includes('--prepare-only')) {
       const state = await readWithFreshIndex(() => app.browserState(pocket,delegateKey));
       const grant = state.delegates?.find(item => item.role === 'alice');
       if (state.closed || state.fundShannons !== '13400000000' || state.sharedUsed !== '0' ||
         !grant?.enabled || grant.publicKey !== delegateKey || grant.recipient !== recipient.script.args ||
         grant.limit !== minimum || grant.perPayment !== minimum) throw new Error('Fresh allocation is not ready.');
-      console.log(JSON.stringify({stage:'ready',pocket,delegate:await delegate.getRecommendedAddress(),
+      if (room&&managed) await room.publishRoomPocket(managed.id,{pocket,recipient:recipient.script.args});
+      console.log(JSON.stringify({stage:'ready',pocket,resourceId:managed?.id,delegate:await delegate.getRecommendedAddress(),
         recipient:recipient.toString(),paymentCkb:61,allocation,signingGrant:{pocket,recipient:recipient.script.args}}));
       return;
     }
@@ -252,4 +341,4 @@ async function main() {
   }
 }
 
-void main().catch(error => {console.error(error);process.exitCode=1;});
+void main().then(()=>process.exit(0)).catch(error => {console.error(error);process.exit(1);});

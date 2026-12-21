@@ -67,6 +67,7 @@
     "@ckb-ccc/libp2p": "0.3.6",
     "@electric-sql/pglite": "0.5.16",
     "@libp2p/circuit-relay-v2": "^4.2.20",
+    "@libp2p/crypto": "5.2.1",
     "@libp2p/identify": "^4.1.21",
     "@libp2p/interface": "^3.4.0",
     "@libp2p/webrtc": "^8.0.2",

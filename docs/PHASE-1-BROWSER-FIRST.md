@@ -44,3 +44,37 @@ Use a fresh isolated HTTPS preview and a disposable database branch. Keep two te
 Phase 1 passes only when the rows above have current evidence from this run and the physical-device check. Phase 2 is browser-based Fiber WASM, starting from the existing qualified OffCKB/Fiber experiments after that gate.
 
 
+
+## Managed QuotaCell Trial Room
+
+The managed pack is opt-in through `TRYCOVE_MANAGED_QUOTA_CELL_PACK`. The room
+allocates a verified Pocket and isolated fee wallet from its inventory. Wallet
+requests stay under the private session path, so the session cookie reaches the
+signing route without broadening its scope. Browser access is limited to the
+assigned Pocket, approved recipient, and one 61 CKB payment. The result check
+verifies the saved transaction against Pudge.
+
+The operator runs `pnpm exec tsx experiments/khie-repro/maintain-room-pockets.ts`
+on the existing provisioning host. Set the managed wallet encryption key,
+the dedicated owner wallet, the existing PostgreSQL connection, the inventory
+target, and the lifetime terminal capacity budget. The worker first resumes
+incomplete setups, then recovers finished or expired allocations, and finally
+replenishes below the configured target. The isolated PGlite preview uses the
+same provisioner directly with `--register` and `--recover-only`. Keep its wallet
+journals and keys outside the checkout.
+
+Each new Pocket reserves 134 CKB against the lifetime budget before genesis.
+An active Pocket needs 600 CKB for the policy, 134 CKB for its fund, a separate
+62 CKB delegate fee cell, and fees and ordinary change. Closing releases 466 CKB
+of policy capacity and returns the protected balance, while 134 CKB remains in
+the terminal policy. A terminal Pocket cannot reopen. The deployed admin
+operation can increase counters and reactivate existing delegates, but preserves
+the delegate keys and payout locks. Reusing it would share an identity across
+testers, so managed Pocket assignments are single use.
+
+The relay can hold a stable peer ID with `TRYCOVE_KHIE_RELAY_KEY_FILE` and
+advertise the configured public WSS hostname through
+`TRYCOVE_KHIE_RELAY_PUBLIC_HOST`. Keep this process separate from the wallet
+worker. A Cloudflare Quick Tunnel is suitable for acceptance runs. An
+always-on host and a stable hostname are still needed for reliable public
+operation. The upstream proposal remains in [Khie remote pairing investigation](khie-upstream-proposal.md).

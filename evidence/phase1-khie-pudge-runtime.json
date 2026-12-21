@@ -31,6 +31,23 @@
       "restartReconciliationReusedAllHashes": true
     }
   ],
+  "managedRoomInventoryRun": {
+    "relay": "Pinned peer over disposable WSS tunnel. The peer ID persisted across service restart and a fresh Khie identity check passed afterward.",
+    "officialRelay": "Direct WSS and Identify passed. End-to-end Khie circuit dial timed out during Noise negotiation.",
+    "preparedPockets": [
+      "0x3f4e3c3feb4e2a42be352aaae077633b80664baac77cba8a933d72546445ced4",
+      "0xee6a0b5aa6baa427435f807e51abe9da74b536233c881d0e6c6c435763ab2ef7"
+    ],
+    "roomAllocationIsolation": "Two concurrent claims and wrong-session denial validated with the migrated PGlite schema.",
+    "retiredUnusedPocket": "0xee6a0b5aa6baa427435f807e51abe9da74b536233c881d0e6c6c435763ab2ef7",
+    "close": "0x269c743aa045ef7074de2a16ac40594ad3940132e569b61ae99aa96d2e173b2e",
+    "delegateRecovery": "0xa7566ce315bd6a74a190cc8ddfcc830122b09698eb7b55e1e810039db25fbcd1",
+    "returnedProtectedCkb": 134,
+    "releasedPolicyCkb": 466,
+    "returnedDelegateCkb": 61.999,
+    "terminalPolicyCkb": 134,
+    "hostedBrowser": "The isolated room rendered over HTTPS. Start remained disabled in the development preview. The optimized preview built, but the execution review blocked its launch. Browser payment and physical-device acceptance remain open."
+  },
   "observedInBothRuns": {
     "depositedCkb": 134,
     "delegatedPaymentCkb": 61,

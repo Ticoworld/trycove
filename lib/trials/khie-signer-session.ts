@@ -118,7 +118,7 @@ export class KhieSignerSession {
           this.resources.relayAddress = connection?.remoteAddr;
           this.resources.relayPeer = connection?.remotePeer;
           this.events?.onRelayConnectionChange?.(connection !== undefined);
-          if (connection) void this.syncEndpoint(node);
+          void this.syncEndpoint(node).catch(error=>this.events?.onError?.(asError(error)));
         },
       });
       this.resources.relayController = controller;
@@ -371,22 +371,9 @@ export class KhieSignerSession {
   private async syncEndpoint(node: KhieSignerNode) {
     const {Libp2p} = await import('@ckb-ccc/libp2p');
     const updateId = ++this.endpointUpdateId;
-    const addresses = node.getMultiaddrs();
-    if (addresses.length === 0 && this.resources.relayAddress && this.resources.relayPeer) {
-      // Some browser/libp2p combinations keep the circuit relay connection
-      // open without publishing the reserved listen address. The relay
-      // connection is still a valid Khie route. Advertise the circuit address
-      // explicitly so the official CCC connector can dial this peer.
-      addresses.push(
-        this.resources.relayAddress
-          .encapsulate(`/p2p/${this.resources.relayPeer.toString()}`)
-          .encapsulate('/p2p-circuit')
-          .encapsulate(`/p2p/${node.peerId.toString()}`),
-      );
-    }
-    if (addresses.length === 0 && this.resources.relayController) {
-      this.events?.onError?.(new Error("Khie relay connected without an advertised multiaddr"));
-    }
+    const relayPeer = this.resources.relayPeer?.toString();
+    const addresses = relayPeer ? node.getMultiaddrs().filter(address =>
+      address.toString().includes('/p2p/'+relayPeer+'/p2p-circuit/')) : [];
     const endpoint =
       addresses.length === 0
         ? ""

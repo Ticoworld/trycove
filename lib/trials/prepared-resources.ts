@@ -1,10 +1,15 @@
-import {and,eq,gt,isNull} from 'drizzle-orm';
+import {and,eq,exists,isNotNull,isNull} from 'drizzle-orm';
 import {db} from '../db';
-import {guidedTrialSessions,preparedResources,trialPackVersions} from '../schema';
+import {guidedTrialSessions,managedQuotaCellWallets,preparedResources,trialPackVersions} from '../schema';
 import {createHash} from 'node:crypto';
 import {DefinitionSchema} from './room-definitions';
 import {tokenMatches} from './guided-room-store';
 import {confirmPlaygroundResource,playgroundApplication,provisionPlaygroundIdentity} from './playground-apps';
+import {managedWalletReady,usesManagedPocket} from './managed-pocket-wallet';
+
+const readyManagedPocket=(database:Pick<typeof db,'select'>)=>exists(database.select({id:managedQuotaCellWallets.resourceId})
+ .from(managedQuotaCellWallets).where(and(eq(managedQuotaCellWallets.resourceId,preparedResources.id),
+ isNotNull(managedQuotaCellWallets.pocket),isNull(managedQuotaCellWallets.recoveredAt))));
 
 // The session and pack-version rows serialize claims, including retries and expiry.
 export async function claimPreparedResource(sessionId:string, packId:string, token:string, database= db, verify=confirmPlaygroundResource) {
@@ -22,10 +27,11 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
   // A retry must never silently assign a second identity or environment.
   const [existing]=await tx.select().from(preparedResources).where(eq(preparedResources.assignedSessionId,sessionId)).for('update');
   if(existing)return existing.expiresAt && existing.expiresAt>now ? existing : null;
-  const [available]=await tx.select().from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),parsed.data.preparedResource.applicationId ? eq(preparedResources.providerReady,true) : undefined)).limit(1).for('update');
   const applicationId=parsed.data.preparedResource.applicationId;
+  const managed=usesManagedPocket(packId,applicationId);
+  const [available]=await tx.select().from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),applicationId ? eq(preparedResources.providerReady,true) : undefined,managed ? readyManagedPocket(tx) : undefined)).limit(1).for('update');
   if(!available){
-   if(!applicationId)return null;
+   if(!applicationId||managed)return null;
    const app=playgroundApplication(applicationId);
    if(!app?.provisionPacks.includes(packId) || new URL(parsed.data.application.url).origin!==app.origin)return null;
    const provisioned=await provisionPlaygroundIdentity({applicationId,packId,packVersion:version,sessionId,minutes});
@@ -36,7 +42,8 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
     retired:true,enabled:false}).onConflictDoNothing().returning();
    return assigned??null;
   }
-  if(applicationId){
+  if(managed && (available.launchUrl!==new URL(parsed.data.application.url).href || !await managedWalletReady(available.id,tx)))return null;
+  if(applicationId&&!managed){
    const application=playgroundApplication(applicationId);
    let origin=''; try {origin=new URL(available.launchUrl).origin;} catch { /* Invalid stored URL fails closed. */ }
    if(!application || origin!==application.origin || !await verify(applicationId,available.id)){
@@ -53,19 +60,20 @@ export async function getPreparedResource(sessionId:string, packId:string, token
  const [session]=await database.select().from(guidedTrialSessions).where(and(eq(guidedTrialSessions.id,sessionId),eq(guidedTrialSessions.packId,packId)));
  if(!session || !tokenMatches(token,session.accessTokenSha256,session.startedAt))return null;
  const version=Number(session.definitionVersion);
- let integrated=true, provision=false;
+ let integrated=true, provision=false,managed=false;
  try {
   const parsed=DefinitionSchema.safeParse(JSON.parse(session.definitionSnapshot));
   integrated=!parsed.success || !!parsed.data.preparedResource?.applicationId;
   const id=parsed.success && parsed.data.preparedResource?.applicationId;
+  managed=usesManagedPocket(packId,id||undefined);
   if(id && !session.completedAt && createHash('sha256').update(session.definitionSnapshot).digest('hex')===session.definitionSha256){
    const app=playgroundApplication(id);
-   provision=!!app?.provisionPacks.includes(packId) && new URL(parsed.data.application.url).origin===app.origin;
+   provision=!managed && !!app?.provisionPacks.includes(packId) && new URL(parsed.data.application.url).origin===app.origin;
   }
  } catch { /* Fail closed. */ }
  const now=new Date();
  const [assigned]=await database.select().from(preparedResources).where(and(eq(preparedResources.assignedSessionId,sessionId),eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version)));
  const [expiredAssignment]=assigned?.expiresAt && assigned.expiresAt<=now ? [assigned] : [];
- const available=await database.select({id:preparedResources.id}).from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),integrated ? eq(preparedResources.providerReady,true) : undefined)).limit(1);
+ const available=await database.select({id:preparedResources.id}).from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),integrated ? eq(preparedResources.providerReady,true) : undefined,managed ? readyManagedPocket(database) : undefined)).limit(1);
  return {assigned:assigned && assigned.expiresAt && assigned.expiresAt>now ? assigned : null,available:available.length>0 || (!assigned && provision),expired:!!expiredAssignment,provision:provision && !assigned && available.length===0};
 }

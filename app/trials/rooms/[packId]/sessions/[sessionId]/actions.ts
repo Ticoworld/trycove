@@ -11,6 +11,7 @@ import {claimPreparedResource,getPreparedResource} from '../../../../../../lib/t
 import {consumeTrialResourceClaim} from '../../../../../../lib/trials/resource-claim-throttle';
 import {issuePlaygroundHandoff} from '../../../../../../lib/trials/playground-handoffs';
 import {playgroundApplication} from '../../../../../../lib/trials/playground-apps';
+import {managedPocketClaimsPerConnection,usesManagedPocket} from '../../../../../../lib/trials/managed-pocket-wallet';
 
 export async function beginPlayground(form:FormData) {
   const loaded=await authorizedTrial(form);
@@ -57,7 +58,8 @@ async function prepareResourceForSession(loaded:Awaited<ReturnType<typeof author
   const application=playgroundApplication(config.applicationId ?? 'legacy');
   const throttleSecret=application?.secret ?? process.env.TRYCOVE_CLAIM_THROTTLE_SECRET;
   if(!throttleSecret)return 'Test access is temporarily unavailable. Your trial session remains open.';
-  const providerLimit=existing.provision?application?.provisionClaimLimit:undefined;
+  const providerLimit=usesManagedPocket(loaded.session.packId,config.applicationId)?managedPocketClaimsPerConnection():
+    existing.provision?application?.provisionClaimLimit:undefined;
   if(!await consumeTrialResourceClaim(candidate,loaded.session.packId,throttleSecret,undefined,undefined,providerLimit))return 'Too many test access requests came from this connection. Please retry later; your trial session remains open.';
   const assigned=await claimPreparedResource(loaded.session.id,loaded.session.packId,token);
   return assigned?'':'No prepared test identity is available right now. Your trial session remains open.';

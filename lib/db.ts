@@ -8,7 +8,9 @@ const globalDb=globalThis as typeof globalThis & {tcDb?:Database};
 function getDb(): Database {
  if (globalDb.tcDb) return globalDb.tcDb;
  const connectionString = process.env.DATABASE_URL;
- if (!connectionString && (process.env.NODE_ENV === 'production' || process.env.VERCEL)) {
+ const isolatedRoomPreview=!process.env.VERCEL && process.env.TRYCOVE_ROOM_PREVIEW_PGLITE==='1' &&
+  process.env.TRYCOVE_ROOM_PREVIEW_HOST && process.env.TRYCOVE_PGLITE_PATH;
+ if (!connectionString && !isolatedRoomPreview && (process.env.NODE_ENV === 'production' || process.env.VERCEL)) {
   throw new Error('Hosted Trycove requires DATABASE_URL.');
  }
  globalDb.tcDb = (connectionString

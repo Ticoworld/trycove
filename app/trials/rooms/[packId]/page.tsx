@@ -63,7 +63,7 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
         <p>{definition.description}</p>
         {state !== 'published' && <p className={styles.closed} role="status">{state === 'paused' ? 'Paused for now.' : 'Closed to new testers.'}</p>}
         {!available && <p className={styles.closed} role="status">This can’t be started right now.</p>}
-        <GuidedTrialStart packId={definition.id} enrollmentOpen={state === 'published' && available && readiness?.availability !== 'unavailable'}/>
+        <GuidedTrialStart previewProtected={definition.id===process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK&&Boolean(process.env.TRYCOVE_MANAGED_POCKET_PREVIEW_ACCESS)} packId={definition.id} enrollmentOpen={state === 'published' && available && readiness?.availability !== 'unavailable'}/>
       </div>
       <div className={styles.line}><h2>{tasks.length} {tasks.length === 1 ? 'step' : 'steps'}</h2><LeadLine label="Steps in this trial" marks={tasks.map(task => ({id: task.id, label: task.title}))}/></div>
     </section>

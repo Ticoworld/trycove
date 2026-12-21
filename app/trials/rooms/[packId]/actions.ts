@@ -2,14 +2,22 @@
 
 import {cookies,headers} from 'next/headers';
 import {isIP} from 'node:net';
+import {timingSafeEqual} from 'node:crypto';
 import {guidedTrialStore} from '../../../../lib/trials/guided-room-store';
 import {GUIDED_TRIAL_ACCESS_COOKIE, GUIDED_TRIAL_ACCESS_MAX_AGE_SECONDS} from '../../../../lib/trials/room-auth';
 import {managedPocketClaimsPerConnection,usesManagedPocket} from '../../../../lib/trials/managed-pocket-wallet';
 import {claimPreparedResource} from '../../../../lib/trials/prepared-resources';
 import {consumeTrialResourceClaim} from '../../../../lib/trials/resource-claim-throttle';
 
-export async function startGuidedTrial(packId: string, selfReported: boolean) {
+export async function startGuidedTrial(packId: string, selfReported: boolean, previewCode = '') {
   if (selfReported !== true) throw new Error('Confirm the private-session and self-report note before starting.');
+  const requiredCode = packId === process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK && process.env.TRYCOVE_MANAGED_POCKET_PREVIEW_ACCESS;
+  if (requiredCode) {
+    if (typeof previewCode !== 'string' || previewCode.length > 128) return null;
+    const received = Buffer.from(previewCode.trim());
+    const expected = Buffer.from(requiredCode);
+    if (received.length !== expected.length || !timingSafeEqual(received,expected)) return null;
+  }
   const created = await guidedTrialStore.createSession(packId, selfReported);
   const path = `/trials/rooms/${packId}/sessions/${created.sessionId}`;
   (await cookies()).set(GUIDED_TRIAL_ACCESS_COOKIE, created.accessToken, {

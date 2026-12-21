@@ -8,7 +8,7 @@ import {refreshPublicData} from '../../../../../../lib/public-cache';
 import {GuidedTrialStatusSchema, guidedTrialStore} from '../../../../../../lib/trials/guided-room-store';
 import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../../../lib/trials/room-auth';
 import {claimPreparedResource,getPreparedResource} from '../../../../../../lib/trials/prepared-resources';
-import {consumeTrialResourceClaim} from '../../../../../../lib/trials/resource-claim-throttle';
+import {consumeTrialResourceClaim,trialClaimConnection} from '../../../../../../lib/trials/resource-claim-throttle';
 import {issuePlaygroundHandoff} from '../../../../../../lib/trials/playground-handoffs';
 import {playgroundApplication} from '../../../../../../lib/trials/playground-apps';
 import {managedPocketClaimsPerConnection,usesManagedPocket} from '../../../../../../lib/trials/managed-pocket-wallet';
@@ -53,7 +53,7 @@ async function prepareResourceForSession(loaded:Awaited<ReturnType<typeof author
   if(existing?.assigned)return '';
   if(existing?.expired || !existing?.available)return 'No prepared test identity is available right now. Your trial session remains open.';
   const requestHeaders=await headers();
-  const candidate=requestHeaders.get('x-nf-client-connection-ip')?.trim() || (process.env.NODE_ENV!=='production'?'local-development':'');
+  const candidate=trialClaimConnection(requestHeaders);
   if(!candidate || (candidate!=='local-development' && !isIP(candidate)))return 'Test access could not verify this connection. Please retry shortly.';
   const application=playgroundApplication(config.applicationId ?? 'legacy');
   const managed=usesManagedPocket(loaded.session.packId,config.applicationId);

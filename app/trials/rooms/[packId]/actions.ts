@@ -7,7 +7,7 @@ import {guidedTrialStore} from '../../../../lib/trials/guided-room-store';
 import {GUIDED_TRIAL_ACCESS_COOKIE, GUIDED_TRIAL_ACCESS_MAX_AGE_SECONDS} from '../../../../lib/trials/room-auth';
 import {managedPocketClaimsPerConnection,usesManagedPocket} from '../../../../lib/trials/managed-pocket-wallet';
 import {claimPreparedResource} from '../../../../lib/trials/prepared-resources';
-import {consumeTrialResourceClaim} from '../../../../lib/trials/resource-claim-throttle';
+import {consumeTrialResourceClaim,trialClaimConnection} from '../../../../lib/trials/resource-claim-throttle';
 
 export async function startGuidedTrial(packId: string, selfReported: boolean, previewCode = '') {
   if (selfReported !== true) throw new Error('Confirm the private-session and self-report note before starting.');
@@ -31,7 +31,7 @@ export async function startGuidedTrial(packId: string, selfReported: boolean, pr
   if(usesManagedPocket(packId,loaded?.definition.preparedResource?.applicationId)){
     const secret=process.env.TRYCOVE_MANAGED_PREVIEW_THROTTLE_SECRET ?? process.env.TRYCOVE_CLAIM_THROTTLE_SECRET;
     const incoming=await headers();
-    const address=incoming.get('x-nf-client-connection-ip')?.trim() || (process.env.NODE_ENV!=='production'?'local-development':'');
+    const address=trialClaimConnection(incoming);
     if(secret && (isIP(address) || address==='local-development') &&
       await consumeTrialResourceClaim(address,packId,secret,undefined,undefined,managedPocketClaimsPerConnection())){
       await claimPreparedResource(created.sessionId,packId,created.accessToken);

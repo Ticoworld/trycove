@@ -6,6 +6,11 @@ import {trialResourceClaimLimits,preparedResources} from '../schema';
 export const TRIAL_RESOURCE_CLAIM_LIMIT=1;
 export const TRIAL_RESOURCE_CLAIM_WINDOW_MS=10*60_000;
 
+export function trialClaimConnection(incoming:Pick<Headers,'get'>) {
+ const clientIpHeader=process.env.VERCEL==='1'?'x-vercel-forwarded-for':'x-nf-client-connection-ip';
+ return incoming.get(clientIpHeader)?.trim() || (process.env.NODE_ENV!=='production'?'local-development':'');
+}
+
 export async function consumeTrialResourceClaim(ip:string,packId:string,secret:string,database=db,now=new Date(),provisionClaimLimit?:number) {
  if(secret.length<32)throw new Error('Trial claim throttling is not configured.');
  const bucketKey=createHmac('sha256',secret).update(`${packId}\n${ip}`).digest('hex');

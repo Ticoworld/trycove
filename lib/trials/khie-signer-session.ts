@@ -11,6 +11,7 @@ import type {
   PeerId,
 } from "@libp2p/interface";
 import { multiaddr } from "@multiformats/multiaddr";
+import {waitForKhieAdvertisedAddress} from './khie-network';
 
 type BrowserJsonRpcComponents = Libp2p.JsonRpcServiceComponents & {
   pairing: Libp2p.PairingService;
@@ -33,6 +34,8 @@ type KhieSignerSessionResources = {
   pairedPeer?: PeerId;
   pairedPeerName?: string;
   relayController?: Libp2p.RelayConnectionController;
+  relayAddress?: ReturnType<typeof multiaddr>;
+  relayPeer?: PeerId;
 };
 
 export type KhieSignerSessionConfig = {
@@ -62,6 +65,7 @@ export const DEFAULT_KHIE_RELAY_ADDRESS = "/dns4/relay.ckbccc.com/tcp/443/wss";
 const KHIE_PAIRING_PROTOCOL = "/nervos-ckb/khie/pairing/0.0.1";
 const KHIE_JSON_RPC_PROTOCOL = "/nervos-ckb/khie/json-rpc/0.0.1";
 const DEFAULT_PAIRED_PEER_TIMEOUT_MS = 30 * 60 * 1000;
+const KHIE_RELAY_CONNECT_TIMEOUT_MS = 15_000;
 
 export class KhieSignerSession {
   private readonly resources: KhieSignerSessionResources = {
@@ -71,9 +75,17 @@ export class KhieSignerSession {
   private events?: KhieSignerSessionConfig;
   private endpointUpdateId = 0;
   private remotePeerUpdateId = 0;
+  private readonly nodeReady: Promise<KhieSignerNode>;
+  private resolveNodeReady!: (node: KhieSignerNode) => void;
+  private rejectNodeReady!: (error: unknown) => void;
 
   private constructor(private readonly config: KhieSignerSessionConfig) {
     this.events = config;
+    this.nodeReady = new Promise((resolve, reject) => {
+      this.resolveNodeReady = resolve;
+      this.rejectNodeReady = reject;
+    });
+    void this.nodeReady.catch(() => undefined);
   }
 
   static open(config: KhieSignerSessionConfig) {
@@ -84,7 +96,10 @@ export class KhieSignerSession {
 
   async connectRelay(relayAddress: string) {
     const address = relayAddress.trim();
-    const node = this.resources.node;
+    const node = this.resources.node ?? await Promise.race([
+      this.nodeReady,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Khie provider node startup timed out.')), 15_000)),
+    ]);
     if (!node || !address || this.resources.abortController.signal.aborted) {
       return false;
     }
@@ -97,16 +112,31 @@ export class KhieSignerSession {
           if (this.resources.relayController !== controller) {
             return;
           }
+          this.resources.relayAddress = connection?.remoteAddr;
+          this.resources.relayPeer = connection?.remotePeer;
           this.events?.onRelayConnectionChange?.(connection !== undefined);
+          if (connection) void this.syncEndpoint(node);
         },
       });
       this.resources.relayController = controller;
       await previous?.stop();
-      await controller.connect();
-      await (node as any).components.transportManager.listen([multiaddr(address).encapsulate("/p2p-circuit")]);
+      this.resources.relayAddress = undefined;
+      this.resources.relayPeer = undefined;
+      await Promise.race([
+        controller.connect(),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Khie relay connection timed out.')), KHIE_RELAY_CONNECT_TIMEOUT_MS)),
+      ]);
+      const connection = (controller as any).connection;
+      if (connection) {
+        this.resources.relayAddress ??= connection.remoteAddr;
+        this.resources.relayPeer ??= connection.remotePeer;
+      }
+      await (node as any).components.transportManager.listen([multiaddr('/p2p-circuit')]);
+      await waitForKhieAdvertisedAddress(() => node.getMultiaddrs(), 15_000);
       await this.syncEndpoint(node);
       return true;
     } catch (cause) {
+      void controller?.stop().catch(() => undefined);
       if (
         (controller && this.resources.relayController !== controller) ||
         this.resources.abortController.signal.aborted
@@ -193,9 +223,11 @@ export class KhieSignerSession {
         abortController.signal,
       );
       this.resources.node = node;
+      this.resolveNodeReady(node);
       this.observeNode(node);
       this.events?.onReady?.(this);
     } catch (cause) {
+      this.rejectNodeReady(cause);
       this.events?.onError?.(asError(cause));
     }
   }
@@ -335,7 +367,19 @@ export class KhieSignerSession {
   private async syncEndpoint(node: KhieSignerNode) {
     const updateId = ++this.endpointUpdateId;
     const addresses = node.getMultiaddrs();
-    if (addresses.length === 0) {
+    if (addresses.length === 0 && this.resources.relayAddress && this.resources.relayPeer) {
+      // Some browser/libp2p combinations keep the circuit relay connection
+      // open without publishing the reserved listen address. The relay
+      // connection is still a valid Khie route. Advertise the circuit address
+      // explicitly so the official CCC connector can dial this peer.
+      addresses.push(
+        this.resources.relayAddress
+          .encapsulate(`/p2p/${this.resources.relayPeer.toString()}`)
+          .encapsulate('/p2p-circuit')
+          .encapsulate(`/p2p/${node.peerId.toString()}`),
+      );
+    }
+    if (addresses.length === 0 && this.resources.relayController) {
       this.events?.onError?.(new Error("Khie relay connected without an advertised multiaddr"));
     }
     const endpoint =
@@ -391,7 +435,6 @@ async function createKhieSignerNode(
     { yamux },
     { circuitRelayTransport },
     { identify, identifyPush },
-    { webRTC },
     { webSockets },
     { createLibp2p },
   ] = await Promise.all([
@@ -399,7 +442,6 @@ async function createKhieSignerNode(
     import("@chainsafe/libp2p-yamux"),
     import("@libp2p/circuit-relay-v2"),
     import("@libp2p/identify"),
-    import("@libp2p/webrtc"),
     import("@libp2p/websockets"),
     import("libp2p"),
   ]);
@@ -409,9 +451,11 @@ async function createKhieSignerNode(
     Awaited<ReturnType<typeof createLibp2p<KhieSignerServices>>> | undefined;
   try {
     node = await createLibp2p<KhieSignerServices>({
-      addresses: { listen: ["/p2p-circuit", "/webrtc"] },
+      // Reserve the relay circuit explicitly. The browser control uses the
+      // standards-compatible WebSocket path while qualifying Khie remotely.
+      addresses: { listen: ["/p2p-circuit"] },
       peerStore: { maxAddressAge: Infinity },
-      transports: [webSockets(), webRTC(), circuitRelayTransport()],
+      transports: [webSockets(), circuitRelayTransport()],
       connectionEncrypters: [noise()],
       streamMuxers: [yamux()],
       services: {

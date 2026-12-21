@@ -24,7 +24,10 @@ export async function POST(request:Request){
   const body=requestSchema.parse(await request.json());
   const cookie=(await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
   const [session]=await db.select().from(guidedTrialSessions).where(and(eq(guidedTrialSessions.id,body.sessionId),eq(guidedTrialSessions.packId,body.packId)));
-  if(!session||session.completedAt||!tokenMatches(cookie??body.sessionToken,session.accessTokenSha256,session.startedAt))return NextResponse.json({error:'Temporary wallet access is unavailable.'},{status:403});
+  // The access cookie is the session boundary. A token in a JSON body is
+  // observable in browser tooling, logs and replayed requests, so it must not
+  // be accepted as an alternative bearer credential.
+  if(!session||session.completedAt||!cookie||!tokenMatches(cookie,session.accessTokenSha256,session.startedAt))return NextResponse.json({error:'Temporary wallet access is unavailable.'},{status:403});
   const [resource]=await db.select().from(preparedResources).where(and(eq(preparedResources.id,body.resourceId),eq(preparedResources.assignedSessionId,body.sessionId),eq(preparedResources.kind,'identity')));
   const key=resource&&keyFor(resource.id);
   if(!resource||!key||!resource.expiresAt||resource.expiresAt<=new Date())return NextResponse.json({error:'Temporary wallet access has expired.'},{status:403});

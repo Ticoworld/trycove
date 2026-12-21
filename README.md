@@ -4,6 +4,10 @@ Trycove helps CKB products find collaborators, test real integrations and shippe
 
 The [product audit](docs/product-audit-2026-12-16.md) records journey coverage, navigation fixes and remaining dependencies.
 
+## Current engineering handoff
+
+The browser-first Phase 1 implementation and its open runtime gates are tracked in [Phase 1 browser-first qualification](docs/PHASE-1-BROWSER-FIRST.md). It records the existing Khie, prepared identity, temporary signing, Pudge funding and QuotaCell work separately from the independent HTTPS and physical-device acceptance still required.
+
 ## Run
 
 Node 20.9+ and pnpm 11 are required. From this directory:

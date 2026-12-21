@@ -46,7 +46,7 @@
     "releasedPolicyCkb": 466,
     "returnedDelegateCkb": 61.999,
     "terminalPolicyCkb": 134,
-    "hostedBrowser": "The isolated room rendered over HTTPS. Start remained disabled in the development preview. The optimized preview built, but the execution review blocked its launch. Browser payment and physical-device acceptance remain open."
+    "hostedBrowser": "The isolated room rendered over HTTPS. Start remained disabled in the development preview. The execution review blocked launching the optimized HTTPS copy. A loopback-only optimized build hydrated and navigated to a new private room session without mounting the signing vault. Hosted browser payment and physical-device acceptance remain open."
   },
   "observedInBothRuns": {
     "depositedCkb": 134,

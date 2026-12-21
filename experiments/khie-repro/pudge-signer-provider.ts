@@ -1,6 +1,6 @@
 // Disposable local provider for the funded Phase 1 identity.
 // The private key is read from a file outside the checkout and never logged.
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { ClientPublicTestnet, SignerCkbPrivateKey, SignerJsonRpcProviderSession } from '@ckb-ccc/core';
 
 const walletPath = process.env.TRYCOVE_PUDGE_WALLET_PATH ?? `${process.env.USERPROFILE ?? process.env.HOME}/.trycove/phase1-pudge/wallet.json`;
@@ -42,10 +42,12 @@ async function main() {
   await (node as any).components.transportManager.listen([multiaddr('/p2p-circuit')]);
   const relayPeer = multiaddr(relay).getComponents().find((item: any) => item.name === 'p2p')?.value;
   if (!relayPeer) throw new Error('Relay address is missing its peer ID.');
-  const advertised = [...node.getMultiaddrs(), multiaddr(relay).encapsulate(`/p2p-circuit/p2p/${node.peerId}`)];
+  const relayCircuit = multiaddr(relay).encapsulate(`/p2p-circuit/p2p/${node.peerId}`);
+  const advertised = [...node.getMultiaddrs(), relayCircuit as unknown as ReturnType<typeof node.getMultiaddrs>[number]];
   await new Promise((resolve) => setTimeout(resolve, 5_000));
   console.log(JSON.stringify({ listenAddresses: node.getMultiaddrs().map((item: any) => item.toString()) }));
   const endpoint = await Libp2p.encodePairingEndpoint('https://trycove.net/khie-signer', advertised, node.services.pairing.secret, 'provider');
+  await writeFile(process.env.TRYCOVE_KHIE_ENDPOINT_FILE ?? `${process.env.USERPROFILE ?? process.env.HOME}/.trycove/phase1-pudge/provider-endpoint.txt`, endpoint, 'utf8');
   console.log(JSON.stringify({ address: await signer.getRecommendedAddress(), peerId: node.peerId.toString(), relayPeer, endpoint }));
   await new Promise<void>((resolve) => process.once('SIGINT', resolve));
   await relayController.stop(); await providerSession.dispose(); await node.stop();

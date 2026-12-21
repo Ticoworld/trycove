@@ -1,0 +1,42 @@
+{
+  "network": "CKB Pudge testnet",
+  "relay": "Disposable local libp2p relay",
+  "verificationRpc": "https://testnet.ckbapp.dev/",
+  "quotaCellReadAndBroadcastRpc": "https://testnet.ckb.dev/",
+  "quotaCellReceiverCommit": "ac61756",
+  "standardTransfer": {
+    "hash": "0x0e051b34ed88c0eef89b0aa892f3569714abea747ce98ef8e76d76336187c5db",
+    "block": "0x1660591",
+    "status": "committed",
+    "sameWalletOutputCkb": 61,
+    "feeShannons": 100000
+  },
+  "pocketRuns": [
+    {
+      "pocket": "0xb414e79135c80d39353dea4ffef4a6dac7b4520a1e7e8e3fec6bf30d24901a8b",
+      "genesis": "0xbdda9f2ad9a4eb80427cedc0e551eea9649d27488a7301e98c5a39b04274d056",
+      "deposit": "0x0301c88e319fa2d63dfd7eac249f232543d3cb570628d7bcc246e1c351482c1e",
+      "payment": "0x03be92b3bcfa78142ddef8e85a124569c73686f1cdd977e528f31e494a048dd7",
+      "recovery": "0xf9d0c60557172207ecab8b6332ccaa5b658235c829ed5ae5824bd54bb8cde86f",
+      "policy": "Exact qualification transaction approved by the Khie provider",
+      "reconciledInHttpsBrowser": true
+    },
+    {
+      "pocket": "0x0b86480a1a1104e130c4c7c3d8278a2b536448c850ca286384909dbcf2ac42e0",
+      "genesis": "0x5ba25817f96df4a1b4236d6c4e7a627e774f076c53782c5838eb6854991c8d72",
+      "deposit": "0xff712a34aea503fc0f299e32b4f16fa9fbaca7b233ca4580d6f628c952b1ef60",
+      "payment": "0x825e7aa4dfde88921297673a90bf17932cc21f7192c8a3190822c25a190c9e32",
+      "recovery": "0x4e7ae007d1119bc9868d39b57cb2341a927885e060addf8fc76fe4f53fb0dc26",
+      "policy": "Resource-scoped Pocket grant through Trycove's temporary-wallet signing policy",
+      "restartReconciliationReusedAllHashes": true
+    }
+  ],
+  "observedInBothRuns": {
+    "depositedCkb": 134,
+    "delegatedPaymentCkb": 61,
+    "overLimitPreparationRejectedCkb": 62,
+    "secondPaymentPreparationRejectedCkb": 61,
+    "returnedProtectedCkb": 73,
+    "terminalPolicyCkb": 134
+  }
+}

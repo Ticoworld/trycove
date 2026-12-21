@@ -1,4 +1,6 @@
 import {ClientPublicTestnet, SignerCkbPrivateKey, Transaction, type TransactionLike} from '@ckb-ccc/core';
+import {checkPudge,PUDGE_RPC_URL} from './pudge-chain';
+import {verifyQuotaCellPayment,type QuotaCellWalletGrant} from './quotacell-wallet-grant';
 
 const SHANNONS = 100_000_000n;
 const locks = new Map<string, Promise<void>>();
@@ -29,17 +31,28 @@ export async function signTemporaryWalletTransaction(input: {
   transaction: TransactionLike;
   policy: TemporaryWalletPolicy;
   client?: ClientPublicTestnet;
+  quotaCellGrant?: QuotaCellWalletGrant;
 }) {
   return withTemporaryWalletLock(input.resourceId, async () => {
     const now = Date.now();
     if (input.policy.expiresAt.getTime() <= now) throw new Error('Temporary wallet access has expired.');
     if (input.policy.maxSpendShannons < 0n || input.policy.maxFeeShannons < 0n) throw new Error('Invalid wallet policy.');
-    const client = input.client ?? new ClientPublicTestnet();
+    const client = input.client ?? (input.quotaCellGrant
+      ? new ClientPublicTestnet({url:PUDGE_RPC_URL,fallbacks:[]}) : new ClientPublicTestnet());
     const signer = new SignerCkbPrivateKey(client, input.privateKey);
     const transaction = Transaction.from(input.transaction);
     if (!transaction.inputs.length || transaction.inputs.length > 32 || !transaction.outputs.length || transaction.outputs.length !== transaction.outputsData.length)
       throw new Error('Transaction shape is outside the temporary-wallet policy.');
     const source = (await signer.getRecommendedAddressObj()).script;
+    if (input.quotaCellGrant) {
+      await checkPudge();
+      await verifyQuotaCellPayment(client,transaction,source,input.quotaCellGrant,
+        input.policy.maxSpendShannons,input.policy.maxFeeShannons);
+      const signed = await signer.signOnlyTransaction(transaction);
+      await client.estimateCycles(signed);
+      if (input.policy.expiresAt.getTime() <= Date.now()) throw new Error('Temporary wallet access has expired.');
+      return signed;
+    }
     const cells = await Promise.all(transaction.inputs.map(input => client.getCell(input.previousOutput)));
     if (cells.some(cell => !cell || cell.cellOutput.type || cell.outputData !== '0x' || !cell.cellOutput.lock.eq(source)))
       throw new Error('Transaction input is outside the assigned temporary identity.');

@@ -1,8 +1,8 @@
 // The upstream Khie implementation spans libp2p's rapidly moving type surface.
 // Runtime behavior is intentionally kept identical to the pinned CCC source.
 // @ts-nocheck
-import { ccc } from "@ckb-ccc/connector-react";
-import { Libp2p } from "@ckb-ccc/libp2p";
+import * as ccc from "@ckb-ccc/core";
+import type { Libp2p } from "@ckb-ccc/libp2p";
 import type { Identify, IdentifyPush } from "@libp2p/identify";
 import type {
   Connection,
@@ -10,7 +10,7 @@ import type {
   Peer,
   PeerId,
 } from "@libp2p/interface";
-import { multiaddr } from "@multiformats/multiaddr";
+import type { multiaddr } from "@multiformats/multiaddr";
 import {waitForKhieAdvertisedAddress} from './khie-network';
 
 type BrowserJsonRpcComponents = Libp2p.JsonRpcServiceComponents & {
@@ -107,6 +107,9 @@ export class KhieSignerSession {
     const previous = this.resources.relayController;
     let controller: Libp2p.RelayConnectionController | undefined;
     try {
+      const [{Libp2p}, {multiaddr}] = await Promise.all([
+        import('@ckb-ccc/libp2p'), import('@multiformats/multiaddr'),
+      ]);
       controller = new Libp2p.RelayConnectionController(node, [address], {
         onConnectionChange: (connection) => {
           if (this.resources.relayController !== controller) {
@@ -171,6 +174,7 @@ export class KhieSignerSession {
     try {
       let target: Libp2p.PairingTarget;
       try {
+        const {Libp2p} = await import('@ckb-ccc/libp2p');
         target = await Libp2p.decodePairingEndpoint(address, "connector");
       } catch (cause) {
         this.events?.onError?.(asError(cause));
@@ -365,6 +369,7 @@ export class KhieSignerSession {
   }
 
   private async syncEndpoint(node: KhieSignerNode) {
+    const {Libp2p} = await import('@ckb-ccc/libp2p');
     const updateId = ++this.endpointUpdateId;
     const addresses = node.getMultiaddrs();
     if (addresses.length === 0 && this.resources.relayAddress && this.resources.relayPeer) {
@@ -437,6 +442,7 @@ async function createKhieSignerNode(
     { identify, identifyPush },
     { webSockets },
     { createLibp2p },
+    { Libp2p },
   ] = await Promise.all([
     import("@chainsafe/libp2p-noise"),
     import("@chainsafe/libp2p-yamux"),
@@ -444,6 +450,7 @@ async function createKhieSignerNode(
     import("@libp2p/identify"),
     import("@libp2p/websockets"),
     import("libp2p"),
+    import("@ckb-ccc/libp2p"),
   ]);
   signal.throwIfAborted();
 

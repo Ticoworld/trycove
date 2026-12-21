@@ -1,41 +1,91 @@
-// Independent Khie control. Pairs a native connector with the Trycove signer,
-// prepares one ordinary Pudge transfer back to the same identity, and stops
-// before broadcast unless TRY COVE_ALLOW_KHIE_BROADCAST is explicitly enabled.
-import { ClientPublicTestnet, SignerJsonRpc, Transaction } from '@ckb-ccc/core';
+import {SignerCkbPrivateKey, Transaction, type TransactionLike} from '@ckb-ccc/core';
+import {readFile, writeFile} from 'node:fs/promises';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {checkPudge, inspectPudgeTransaction, pudgeBalance} from '../../lib/trials/pudge-chain';
+import {signTemporaryWalletTransaction} from '../../lib/trials/temporary-wallet';
+import {client, qualificationWallet, withTrycoveKhie} from './qualification-khie';
 
-const endpoint = process.env.TRYCOVE_KHIE_PROVIDER_ENDPOINT;
-const relay = process.env.TRYCOVE_KHIE_RELAY_ADDRESS ?? '/dns4/installations-differential-installation-lace.trycloudflare.com/tcp/443/wss/p2p/12D3KooWFQPNmrWtK8rCwmF3U6MgtvpGYec5Aw5F4WrkS5y3GLJh';
-const walletPath = process.env.TRYCOVE_PUDGE_WALLET_PATH ?? `${process.env.USERPROFILE ?? process.env.HOME}/.trycove/phase1-pudge/wallet.json`;
+export const delegateAddress = 'ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqfsc9ptjvdssqgz99jxqeda4evy075hmrckq9tjx';
+export const ownerAddress = 'ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsq0ymwz3kxzfhsrsxlkqkgyzc8uqzwl8qtcpwq8sy';
+const qualification = 'phase1-pudge';
+const journal = join(homedir(), '.trycove', qualification, 'standard-transfer.json');
+const amount = 6_100_000_000n;
+const fee = 100_000n;
 
-async function main() {
-  if (!endpoint) throw new Error('Set TRYCOVE_KHIE_PROVIDER_ENDPOINT to the current provider endpoint.');
-  const [{ createLibp2p }, { webSockets }, { circuitRelayTransport }, { noise }, { yamux }, { identify, identifyPush }, { Libp2p }, { multiaddr }] = await Promise.all([
-    import('libp2p'), import('@libp2p/websockets'), import('@libp2p/circuit-relay-v2'), import('@chainsafe/libp2p-noise'),
-    import('@chainsafe/libp2p-yamux'), import('@libp2p/identify'), import('@ckb-ccc/libp2p'), import('@multiformats/multiaddr'),
-  ]);
-  const node = await createLibp2p({ addresses: { listen: ['/p2p-circuit'] }, transports: [webSockets(), circuitRelayTransport()], connectionEncrypters: [noise()], streamMuxers: [yamux()], services: { identify: identify(), identifyPush: identifyPush(), pairing: Libp2p.pairingService({ protocol: '/nervos-ckb/khie/pairing/0.0.1', pairedPeerTimeoutMs: 10 * 60_000 }, () => true) } });
-  await node.start();
-  const target = await Libp2p.decodePairingEndpoint(endpoint, 'provider');
-  const paired = await node.services.pairing.pair(target, { signal: AbortSignal.timeout(20_000) });
-  const transport = new Libp2p.JsonRpcTransportLibp2p(node, paired, { protocol: '/nervos-ckb/khie/json-rpc/0.0.1' });
-  const client = new ClientPublicTestnet();
-  const signer = await SignerJsonRpc.new(client, { transport });
-  await signer.connect();
-  const address = await signer.getRecommendedAddressObj();
-  const cells = await client.findCellsPaged({ script: address.script, scriptType: 'lock', scriptSearchMode: 'exact' }, 'asc', 1);
-  const source = cells.objects?.[0];
-  if (!source) throw new Error('The funded identity has no ordinary live CKB cell.');
-  const fee = 100_000n;
-  const tx = Transaction.from({ inputs: [{ previousOutput: source.outPoint }], outputs: [{ capacity: source.cellOutput.capacity - fee, lock: address.script }], outputsData: ['0x'] });
-  const prepared = await signer.prepareTransaction(tx);
-  const signed = await signer.signOnlyTransaction(prepared);
-  const digest = signed.hash();
-  console.log(JSON.stringify({ address: await address.toString(), inputCapacity: source.cellOutput.capacity.toString(), fee: fee.toString(), digest, signedTransaction: signed.toHex(), broadcasted: false }));
-  if (process.env.TRYCOVE_ALLOW_KHIE_BROADCAST === '1') {
-    const hash = await client.sendTransaction(signed);
-    console.log(JSON.stringify({ broadcasted: true, hash }));
+class TrialSigner extends SignerCkbPrivateKey {
+  override async signOnlyTransaction(transaction: TransactionLike) {
+    return signTemporaryWalletTransaction({
+      resourceId: qualification,
+      privateKey: this.privateKey,
+      transaction,
+      client,
+      policy:{expiresAt:new Date(Date.now()+60_000),maxSpendShannons:amount,maxFeeShannons:fee},
+    });
   }
-  await node.stop();
 }
 
-main().catch((error) => { console.error(error instanceof Error ? error.message : 'Standard Khie transfer control failed.'); process.exitCode = 1; });
+async function main() {
+  await checkPudge();
+  const balances = await Promise.all([pudgeBalance(delegateAddress),pudgeBalance(ownerAddress)]);
+  console.log(JSON.stringify({stage:'funding',delegate:balances[0].toString(),owner:balances[1].toString()}));
+  let signed: Transaction;
+  const previous = await readFile(journal,'utf8').catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  if (previous) {
+    signed = Transaction.fromBytes(JSON.parse(previous).transaction);
+  } else {
+    const key = await qualificationWallet(qualification,delegateAddress);
+    const signer = new TrialSigner(client,key.privateKey);
+    const address = await signer.getRecommendedAddressObj();
+    const page = await client.findCellsPaged({script:address.script,scriptType:'lock',scriptSearchMode:'exact'},'asc',10);
+    const source = page.cells.find(cell => !cell.cellOutput.type && cell.outputData === '0x' && cell.cellOutput.capacity >= amount*2n+fee);
+    if (!source) throw new Error('No ordinary delegate cell can cover both outputs and fee.');
+    const prepared = await signer.prepareTransaction(Transaction.from({
+      inputs:[{previousOutput:source.outPoint}],
+      outputs:[{capacity:amount,lock:address.script},{capacity:source.cellOutput.capacity-amount-fee,lock:address.script}],
+      outputsData:['0x','0x'],
+    }));
+    let approved = false;
+    signed = await withTrycoveKhie(signer, transaction => {
+      if (approved || transaction.toHex() !== prepared.toHex()) return false;
+      approved = true;
+      return true;
+    },async connector => {
+      if (await connector.getRecommendedAddress() !== delegateAddress) throw new Error('Khie returned an unexpected account.');
+      return connector.signOnlyTransaction(prepared);
+    });
+    if (signed.hash() !== prepared.hash() || signed.toHex() === prepared.toHex()) throw new Error('Khie returned an unexpected signed transaction.');
+    await writeFile(journal,JSON.stringify({transaction:signed.toHex()}),{flag:'wx',mode:0o600});
+    console.log(JSON.stringify({stage:'signed-through-trycove-khie',hash:signed.hash()}));
+  }
+  const hash = signed.hash();
+  const initial = await inspectPudgeTransaction(hash);
+  if (initial.status === 'unknown') {
+    await client.estimateCycles(signed);
+    const submitted = await client.sendTransaction(signed);
+    if (submitted !== hash) throw new Error('Pudge returned a different transaction hash.');
+    console.log(JSON.stringify({stage:'submitted',hash}));
+  } else if (!['pending','proposed','committed'].includes(initial.status)) {
+    throw new Error('Unexpected Pudge transaction status: '+initial.status);
+  } else {
+    console.log(JSON.stringify({stage:'reconciling',hash,status:initial.status}));
+  }
+  for (let attempt=0; attempt<45; attempt++) {
+    const receipt = await inspectPudgeTransaction(hash,{address:delegateAddress,shannons:amount.toString()});
+    if (receipt.status === 'committed' && receipt.confirmations >= 2) {
+      if (receipt.expectedAction !== 'matched') throw new Error('Independent Pudge receipt did not match the transfer.');
+      console.log(JSON.stringify({stage:'confirmed',hash,...receipt,fee:fee.toString()}));
+      return;
+    }
+    if (receipt.status === 'rejected') throw new Error('Pudge rejected the transfer.');
+    await new Promise(resolve => setTimeout(resolve,4_000));
+  }
+  throw new Error('Pudge confirmation is pending. Rerun to resume the journaled transaction.');
+}
+
+if (process.argv[1]?.endsWith('standard-transfer-control.ts')) {
+  main().catch(error => {console.error(error);process.exitCode=1;});
+}

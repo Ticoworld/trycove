@@ -53,6 +53,12 @@ function trialState(pack:{state:string;latestVersion:number;publishedVersion:num
   return 'Draft';
 }
 
+export async function generateMetadata({params}:{params:Promise<{id:string}>}){
+  const {id}=await params;
+  const [product]=await db.select({name:projects.name}).from(projects).where(eq(projects.id,id)).limit(1);
+  return {title:product?.name??'Your product',robots:{index:false,follow:false}};
+}
+
 export default async function BuilderWorkspace({params}:{params:Promise<{id:string}>}) {
   const [{id},user]=await Promise.all([params,authenticatedUser()]);
   if(!user)redirect('/account');
@@ -106,7 +112,7 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
     <section className="work-area" id="trials" aria-labelledby="builder-trials-heading">
       <div className="work-head"><div><h2 id="builder-trials-heading">Trials</h2>
         <p>{productRooms.length?`${liveCount} live, ${draftCount} in draft, ${pausedCount} paused.`: 'None yet.'}</p></div>
-        <Link className="button secondary" href={trialManagement}>Manage trials</Link>
+        {productRooms.length>0&&<Link className="button secondary" href={trialManagement}>Manage trials</Link>}
       </div>
       {productRooms.length?<div>{productRooms.map(({pack,definition})=>{
         const status=trialState(pack);
@@ -120,7 +126,7 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
             {pack.publishedVersion!==null&&<><Link className="quiet" href={testerHref} target="_blank">Preview</Link><CopyLinkButton href={testerHref} label="Copy link"/></>}
           </div>
         </article>;
-      })}</div>:<div className="idle"><p>One link and one clear step is enough.</p><Link className="button" href={trialManagement}>Write your first trial</Link></div>}
+      })}</div>:<div className="idle"><p>One link and one clear step is enough.</p></div>}
     </section>
 
     <section className="work-area" id="needs" aria-labelledby="builder-needs-heading">

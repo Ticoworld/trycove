@@ -97,7 +97,7 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
     <div className="work-top">
       
       <h1>{scopedProduct?`${scopedProduct.name} trials`:'Manage trials'}</h1>
-      <p>Write the steps, save a draft, and publish when you are ready.</p>
+
     </div>
 
     {(error||notice)&&<div className="message" role={error?'alert':'status'}>
@@ -105,15 +105,15 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
     </div>}
 
     <section className="work-area" aria-labelledby="trial-create-heading">
-      <div className="work-head"><div><h2 id="trial-create-heading">Create a trial</h2>
-        <p>{current?'Start another trial for this product.':'A public app or demo is enough to get started.'}</p></div>
+      <div className="work-head"><div><h2 id="trial-create-heading" className={current?undefined:'sr-only'}>Create a trial</h2>
+        {current&&<p>Start another trial for this product.</p>}</div>
         {current&&<Link className="button" href={createHref}>Create a trial</Link>}
       </div>
       {!current&&<TrialPackEditor key={'new/'+(project??'all')} initial={createDraft} products={products} sources={project?sources.filter(item=>item.productId===project):sources}
         editing={false} scopedProduct={project} builderContext={builderContext} managementHref={managementHref}/>}
     </section>
 
-    <section className="work-area" aria-labelledby="trial-list-heading">
+    {packs.length>0&&<section className="work-area" aria-labelledby="trial-list-heading">
       <div className="work-head"><div><h2 id="trial-list-heading">Your trials</h2>
         <p>See which trials are live, still drafts, or paused.</p></div></div>
       {packs.length ? <div>{productRooms.map(({pack,definition:roomDefinition})=>
@@ -123,8 +123,8 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
             <p>{roomDefinition.product.name} · {roomDefinition.application.name} · {pack.latestVersion===pack.publishedVersion?'Version '+pack.latestVersion:`Draft v${pack.latestVersion}${pack.publishedVersion?` · live v${pack.publishedVersion}`:''}`}</p>
           </div><Link className="button secondary" href={`${path}?room=${encodeURIComponent(pack.id)}${routeScope?routeScope.replace(/^\?/,'&'):''}`}>Manage</Link>
         </article>)}
-      </div> : <div className="idle"><h3>No trials yet</h3><p>Your first trial will appear here after you save it as a draft.</p></div>}
-    </section>
+      </div> : null}
+    </section>}
 
     {current&&<section className="work-area" aria-labelledby="selected-trial-heading">
       <div className="work-head"><div><h2 id="selected-trial-heading">Review this trial</h2>

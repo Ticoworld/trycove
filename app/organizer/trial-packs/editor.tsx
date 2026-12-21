@@ -115,7 +115,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
     update('tasks',[...draft.tasks,blankTask(`task-${number}`)]);
   }
 
-  return <form ref={formRef} action={submit} className="paper trial-editor"
+  return <form ref={formRef} action={submit} className="trial-editor"
     onSubmit={event=>{if(step<2){event.preventDefault();event.stopPropagation()}}}
     onInvalid={event => { const section = (event.target as HTMLElement).closest<HTMLElement>('[data-step]'); if (section) setStep(Number(section.dataset.step)); }}>
     {editing && <header className="trial-editor-heading"><h2>Edit this trial</h2></header>}
@@ -133,7 +133,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
 
     <section className="trial-step" data-step="0" hidden={step !== 0}>
       <h3>Trial details</h3>
-      {scopedProduct ? <div className="trial-context"><span>Product</span><strong>{product?.name ?? 'Selected product'}</strong><small>This trial will stay in this product workspace.</small></div> :
+      {scopedProduct ? null :
         <label>Product
           <select required value={draft.productId} onChange={event => selectProduct(event.target.value)}>
             <option value="">Choose a product</option>
@@ -148,13 +148,13 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
         <label htmlFor="trial-room-id">Trial link name</label>
         <input id="trial-room-id" required readOnly={editing} pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={80}
           value={draft.id} onChange={event=>{setIdentifierEdited(true);update('id',event.target.value)}}/>
-        <small>{editing ? 'This link is fixed because testers may already have it.' : 'We suggested a safe link name. You can edit it; names already in use are protected.'}</small>
+        <small>{editing ? 'Fixed, because testers may already have it.' : 'Part of the address you share. You can change it.'}</small>
       </div>
       <fieldset className="trial-request-fieldset">
         <legend>Testing request</legend>
         {builderContext ? <>
           {sourced ? <p className="trial-context">This imported draft keeps its public source and evidence. The source request is not presented as a builder-confirmed request.</p> :
-            <p className="trial-context">Because you opened this from the product workspace, this request is recorded as a product team request.</p>}
+            null}
         </> : <>
           <label>Where did this request come from?
             <select value={sourced?'external':'organizer'} onChange={event=>{
@@ -180,7 +180,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
       </fieldset>
       <fieldset className="trial-app-fields">
         <legend>Where testers will go</legend>
-        <p>Use an existing public app, guest view, or demo. Trycove does not need a custom integration.</p>
+        <p>A public link to your app, a guest view or a demo.</p>
         {product && draft.application.name === product.name ? <details className="trial-app-name-override">
           <summary>Use a different app name</summary>
           <label>Application name
@@ -192,7 +192,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
         <label>Application URL
           <input required type="url" maxLength={2048} placeholder="https://example.com" value={draft.application.url}
             onChange={event=>update('application',{...draft.application,url:event.target.value})}/>
-          <small>A public HTTPS link is required. Guest access and demo pages work well.</small>
+          <small>Starts with https://.</small>
         </label>
         <div className="trial-two-fields">
           <label>Network
@@ -230,11 +230,11 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
           <textarea rows={3} value={(task.guide??[]).join('\n')} placeholder="One short instruction per line" onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,guide:lines(event.target.value)}:item))}/>
           <small>These steps appear in the integrated app. They do not record the tester’s outcomes.</small>
         </label>}
-        <div className="trial-task-actions">
+        {draft.tasks.length>1&&<div className="trial-task-actions">
           <button type="button" className="button secondary" disabled={pending||index===0} onClick={()=>move(index,-1)}>Move up</button>
           <button type="button" className="button secondary" disabled={pending||index===draft.tasks.length-1} onClick={()=>move(index,1)}>Move down</button>
           <button type="button" className="button secondary" disabled={pending||draft.tasks.length===1} onClick={()=>update('tasks',draft.tasks.filter(item=>item.id!==task.id))}>Remove step</button>
-        </div>
+        </div>}
       </fieldset>)}
       <button type="button" className="button secondary" disabled={pending||draft.tasks.length>=12} onClick={addTask}>Add another step</button>
     </section>

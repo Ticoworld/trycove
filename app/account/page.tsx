@@ -87,7 +87,7 @@ export default async function Account({searchParams}:{searchParams:Promise<{erro
             </label><PendingButton label="Continue to verification" pendingLabel="Checking repository…"/></ActionForm>:<p>All listed products are already in your workspace.</p>}
           </div>
         </WorkspaceDialog>
-        <WorkspaceDialog label="Account" look="quiet">
+        <WorkspaceDialog label="Account">
           <ActionForm action={logoutAction}><PendingButton label="Sign out" pendingLabel="Signing out…" secondary/></ActionForm>
           {memberships.filter(project=>project.role==='owner').map(project=><ActionForm key={project.id} action={maintainerAction} className="card stack">
             <h3>Manage access for {project.name}</h3><input type="hidden" name="projectId" value={project.id}/>
@@ -109,8 +109,8 @@ export default async function Account({searchParams}:{searchParams:Promise<{erro
       const paused=productRooms.filter(room=>room.pack.state==='paused').length;
       return <article className={styles.product} key={project.id}><TrialMark name={project.name} logo={logos.get(project.id)}/>
         <h2>{project.name}</h2>
-        <p>{[`${live} live`,drafts&&`${drafts} in draft`,paused&&`${paused} paused`].filter(Boolean).join(', ')} {productRooms.length===1?'trial':'trials'}. You are {project.role==='owner'?'the owner':'a maintainer'}.{project.state==='draft'&&' Not public yet.'}</p>
-        <Link className="button" href={'/builder/'+encodeURIComponent(project.id)}>Open</Link></article>;
+        <p>{productRooms.length?`${[`${live} live`,drafts&&`${drafts} in draft`,paused&&`${paused} paused`].filter(Boolean).join(', ')} ${productRooms.length===1?'trial':'trials'}.`:'No trials yet.'} You are {project.role==='owner'?'the owner':'a maintainer'}.{project.state==='draft'&&' Not public yet.'}</p>
+        <Link className="button secondary" href={'/builder/'+encodeURIComponent(project.id)}>Open</Link></article>;
     })}</div>}
 
     {!!ownClaims.length&&<section className="work-area" aria-labelledby="account-ownership-heading">

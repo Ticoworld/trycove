@@ -54,7 +54,9 @@ export async function enrollHostedPudgePool(input:{userId:string;projectId:strin
     {poolId:slot.poolId,expiresAt:new Date(slot.expiresAt)});
 }
 
-export async function reservePudge(input:{sessionId:string; token:string; userId:string; address:string},
+export const payoutWindowMs = 86_400_000;
+
+export async function reservePudge(input:{sessionId:string; token:string; userId:string; address:string; fiberPackId?:string},
   database=db, chain={pudgeAddress,pudgeBalance}) {
   const address = await chain.pudgeAddress(input.address);
   return database.transaction(async tx=>{
@@ -62,15 +64,23 @@ export async function reservePudge(input:{sessionId:string; token:string; userId
     if (!session || session.completedAt || !tokenMatches(input.token,session.accessTokenSha256,session.startedAt)) {
       throw new Error('Open an active session to request funding.');
     }
+    const managedFiberPack = process.env.TRYCOVE_FIBER_TRIAL_PACK;
+    if (session.packId === managedFiberPack && input.fiberPackId !== managedFiberPack) {
+      throw new Error('Request funding from the assigned Fiber browser wallet.');
+    }
     const [existing] = await tx.select().from(pudgeAllocations).where(eq(pudgeAllocations.sessionId,session.id));
     if (existing) {
       if (existing.testerId===input.userId && existing.address===address) return;
       throw new Error('This session already has a funding request.');
     }
+    if (Date.now() >= session.startedAt.getTime() + payoutWindowMs) throw new Error('The funding request window expired.');
     const [pool] = await tx.select().from(pudgePools).where(and(eq(pudgePools.packId,session.packId),
       eq(pudgePools.packVersion,Number(session.definitionVersion)))).for('update');
     if (!pool || pool.closedAt || pool.hostedRevokedAt || (pool.hostedExpiresAt && pool.hostedExpiresAt.getTime()<=Date.now()) || pool.address===address || pool.recoveryAddress===address) throw new Error('Funding is unavailable for this address or trial.');
     const allocations = await tx.select().from(pudgeAllocations).where(eq(pudgeAllocations.poolId,pool.id));
+    if (session.packId === managedFiberPack && allocations.some(row => row.state !== 'cancelled' && row.address === address)) {
+      throw new Error('This Fiber wallet has already been allocated funds.');
+    }
     const used = allocations.filter(row=>row.state!=='cancelled').reduce((sum,row)=>sum+row.amountCkb,0);
     const reserved = allocations.filter(row=>row.state==='reserved').reduce((sum,row)=>sum+row.amountCkb,0);
     if (used+pool.allocationCkb>pool.budgetCkb) throw new Error('The funding cap has been reached.');

@@ -71,7 +71,7 @@ export async function inspectPudgeTransaction(hash:string, expected?:{address:st
   return {status:receipt.status,confirmations:Number(tip-receipt.block_number+1n),expectedAction};
 }
 
-export async function verifyPudgeTransfer(input:{hash:string; index:number; from:string; to:string; after:Date; amount?:bigint}) {
+export async function readVerifiedPudgeTransfer(input:{hash:string; index:number; from:string; to:string; after:Date; amount?:bigint; maxFee?:bigint}) {
   await checkPudge();
   const [from,to,tip,receipt] = await Promise.all([
     lock(input.from),lock(input.to),rpc('get_tip_block_number',[]).then(value=>quantity.parse(value)),
@@ -98,4 +98,11 @@ export async function verifyPudgeTransfer(input:{hash:string; index:number; from
   if (input.amount===undefined && (tx.outputs.length!==1 || input.index!==0)) {
     throw new Error('Recovery requires a single sweep output to the saved recovery address.');
   }
+  const fee = previous.reduce((total, item) => total + item.cell!.capacity, 0n) - tx.outputs.reduce((total, cell) => total + cell.capacity, 0n);
+  if (input.maxFee !== undefined && (fee <= 0n || fee > input.maxFee)) throw new Error('The return fee exceeds the pool policy.');
+  return {capacity: target.capacity, fee};
+}
+
+export async function verifyPudgeTransfer(input:Parameters<typeof readVerifiedPudgeTransfer>[0]) {
+  await readVerifiedPudgeTransfer(input);
 }

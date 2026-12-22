@@ -4,6 +4,7 @@ import {db} from '../db';
 import {guidedTrialSessions, pudgeAllocations, pudgePools} from '../schema';
 import {assertPudgeSigner, assertPudgeSpend, canSendPudge} from './pudge-worker-policy';
 import {readPublicTrialPack} from './trial-packs';
+import {payoutWindowMs} from './pudge-funding';
 
 export const payoutWakeChannel = 'trycove_payout_ready';
 const SHANNONS = 100_000_000n;
@@ -47,6 +48,9 @@ export function advancePayout(config: {poolId: string; expiresAt: Date}, chain: 
         return {state: 'reconciled', hash};
       }
       if (status.status === 'unknown' && sendAllowed()) {
+        const [session] = await tx.select({startedAt:guidedTrialSessions.startedAt,completedAt:guidedTrialSessions.completedAt})
+          .from(guidedTrialSessions).where(eq(guidedTrialSessions.id,pending.sessionId));
+        if (!session || session.completedAt || Date.now() >= session.startedAt.getTime()+payoutWindowMs) return {state:'review',hash};
         const sent = await chain.submit(payment);
         if (sent !== hash) throw new Error('The chain returned a different payout hash.');
         return {state: 'submitted', hash};
@@ -60,7 +64,7 @@ export function advancePayout(config: {poolId: string; expiresAt: Date}, chain: 
       amountCkb: pudgeAllocations.amountCkb, reservedAt: pudgeAllocations.reservedAt})
       .from(pudgeAllocations).innerJoin(guidedTrialSessions, eq(guidedTrialSessions.id, pudgeAllocations.sessionId))
       .where(and(eq(pudgeAllocations.poolId, pool.id), eq(pudgeAllocations.state, 'reserved'),
-        gt(guidedTrialSessions.startedAt, new Date(Date.now() - 86_400_000)), isNull(guidedTrialSessions.completedAt)))
+        gt(guidedTrialSessions.startedAt, new Date(Date.now() - payoutWindowMs)), isNull(guidedTrialSessions.completedAt)))
       .orderBy(asc(pudgeAllocations.reservedAt)).limit(1);
     if (!allocation) return {state: 'review'};
     if (await chain.balance() > (BigInt(pool.budgetCkb) + 1n) * SHANNONS) {

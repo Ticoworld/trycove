@@ -9,6 +9,7 @@ import {createGuidedTrialStore} from '../lib/trials/guided-room-store';
 import {saveTrialDraft,setTrialPackState} from '../lib/trials/trial-packs';
 import {createPudgePool,enrollHostedPudgePool,hostedPudgeSlot,managePudgePool,reservePudge} from '../lib/trials/pudge-funding';
 import type {db} from '../lib/db';
+import {recordFiberReturn} from '../lib/trials/fiber-allocation';
 
 const fixture=vi.hoisted(()=>({database:null as unknown,balance:vi.fn(),verify:vi.fn()}));
 vi.mock('../lib/db',()=>({get db(){return fixture.database;}}));
@@ -54,6 +55,10 @@ it('authorizes and caps allocations, reconciles proofs, and closes before recove
     fixture.balance.mockResolvedValue(122n*100_000_000n);
     const first={sessionId:a.sessionId,token:a.accessToken,userId:tester,address:'tester-one'};
     await expect(reservePudge({...first,token:'invalid'})).rejects.toThrow('active session');
+    await database.update(schema.guidedTrialSessions).set({startedAt:new Date(Date.now()-86_400_001)})
+      .where(eq(schema.guidedTrialSessions.id,c.sessionId));
+    await expect(reservePudge({sessionId:c.sessionId,token:c.accessToken,userId:third,address:'tester-three'})).rejects.toThrow('expired');
+    await database.update(schema.guidedTrialSessions).set({startedAt:new Date()}).where(eq(schema.guidedTrialSessions.id,c.sessionId));
     await Promise.all([reservePudge(first),reservePudge(first)]);
     await reservePudge({sessionId:b.sessionId,token:b.accessToken,userId:second,address:'tester-two'});
     await expect(reservePudge({sessionId:c.sessionId,token:c.accessToken,userId:third,address:'tester-three'})).rejects.toThrow('cap');
@@ -68,6 +73,15 @@ it('authorizes and caps allocations, reconciles proofs, and closes before recove
     await expect(managePudgePool({...manage,operation:'pay'})).rejects.toThrow('invalid proof');
     fixture.verify.mockResolvedValue(undefined);
     await managePudgePool({...manage,operation:'pay'});
+    const returned = {sessionId:a.sessionId,packId,token:a.accessToken,userId:tester,hash:`0x${'12'.repeat(32)}`};
+    const verifyReturn = vi.fn().mockResolvedValue({capacity:60_00000000n,fee:1000n});
+    await expect(recordFiberReturn({...returned,userId:second},database,verifyReturn)).rejects.toThrow('belongs');
+    await expect(recordFiberReturn({...returned,token:'invalid'},database,verifyReturn)).rejects.toThrow('private trial');
+    await expect(recordFiberReturn(returned,database,verifyReturn)).resolves.toBe('6000000000');
+    await expect(recordFiberReturn(returned,database,verifyReturn)).resolves.toBe('6000000000');
+    expect(verifyReturn).toHaveBeenCalledTimes(1);
+    expect(verifyReturn).toHaveBeenCalledWith(expect.objectContaining({from:first.address,to:config.address,maxFee:1_000_000n}));
+    await expect(recordFiberReturn({...returned,hash:`0x${'23'.repeat(32)}`},database,verifyReturn)).rejects.toThrow('already');
     await managePudgePool({...manage,sessionId:b.sessionId,operation:'cancel'});
     await managePudgePool({...manage,operation:'close'});
     fixture.balance.mockResolvedValue(1n);

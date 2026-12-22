@@ -127,6 +127,8 @@ export const pudgeAllocations = pgTable('pudge_allocations', {
   state: text('state', {enum:['reserved','paid','cancelled']}).notNull(),
   payoutTx: text('payout_tx'),
   signedPayout: text('signed_payout'),
+  returnTx: text('return_tx').unique(),
+  returnedShannons: text('returned_shannons'),
   outputIndex: integer('output_index').notNull().default(0),
 });
 

@@ -1,4 +1,4 @@
-import {Address, ClientPublicTestnet} from '@ckb-ccc/core';
+import {Address, ClientPublicTestnet, SignerCkbPrivateKey, hexFrom} from '@ckb-ccc/core';
 import type {Fiber, HexString, NodeInfoResult} from '@nervosnetwork/fiber-js';
 import {parseDocument} from 'yaml';
 
@@ -30,6 +30,12 @@ function credential(storageKey: string, generate: () => Uint8Array) {
   const bytes = generate();
   localStorage.setItem(storageKey, btoa(String.fromCharCode(...bytes)));
   return bytes;
+}
+
+export function fiberBrowserSigner(sessionId:string) {
+  return new SignerCkbPrivateKey(ckbClient(),hexFrom(credential(fiberStorageKey(keys[1],sessionId),() => {
+    throw new Error('Start the assigned browser wallet first.');
+  })));
 }
 
 export async function createBrowserFiber(onCreate: (fiber: Fiber) => void, sessionId?: string) {

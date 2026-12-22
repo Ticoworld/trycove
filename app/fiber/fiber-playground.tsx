@@ -1,16 +1,27 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
+import {useRouter} from 'next/navigation';
 import {fixedPointToString} from '@ckb-ccc/core';
 import type {Channel, Fiber, GetInvoiceResult, HexString, NodeInfoResult} from '@nervosnetwork/fiber-js';
 import {
   channelCapacity, ckbClient, connectRouter, createBrowserFiber, fundingAddress,
   fiberStorageKey, newPreimage, oneCkb, readPayments, recordPayment, router, rpcNumber, type PaymentRecord,
 } from './browser-fiber';
+import {fiberBrowserSigner} from './browser-fiber';
+import {fiberReturnKey,submitFiberReturn} from './browser-fiber-return';
 
 const openingKey = 'trycove:fiber:testnet:opening:v1';
 const maxPaymentFee = oneCkb;
 type Receipt = PaymentRecord & {status: string};
+type ManagedFunding = {
+  expiresAt: number;
+  amountCkb: number;
+  challenge: string;
+  allocation?: {state:string;address:string;returnAddress:string;payoutTx:string|null;returnTx:string|null;returnedShannons:string|null};
+  request: (signature:string) => Promise<string>;
+  confirmReturn: (hash:string) => Promise<string|null>;
+};
 type Snapshot = {
   info: NodeInfoResult;
   address: string;
@@ -56,7 +67,7 @@ async function readSnapshot(node: Fiber, sessionId?: string): Promise<Snapshot> 
     opening: localStorage.getItem(storedOpening) !== null, receipts, lastInvoice};
 }
 
-export function FiberPlayground({sessionId}: {sessionId?: string}) {
+export function FiberPlayground({sessionId,managed}: {sessionId?: string;managed?: ManagedFunding}) {
   const node = useRef<Fiber | undefined>(undefined);
   const stop = useRef<(() => void) | undefined>(undefined);
   const operation = useRef(false);
@@ -65,11 +76,21 @@ export function FiberPlayground({sessionId}: {sessionId?: string}) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [invoice, setInvoice] = useState('');
+  const [fundingNote,setFundingNote] = useState('');
+  const [returnHash,setReturnHash] = useState('');
+  const pageRouter = useRouter();
+  const waitingForPayout = managed?.allocation?.state === 'reserved' || Boolean(fundingNote && !managed?.allocation);
 
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; stop.current?.(); };
   }, []);
+
+  useEffect(() => {
+    if (!waitingForPayout) return;
+    const timer = setInterval(() => pageRouter.refresh(),8000);
+    return () => clearInterval(timer);
+  }, [waitingForPayout,pageRouter]);
 
   const running = snapshot !== undefined;
   useEffect(() => {
@@ -145,6 +166,8 @@ export function FiberPlayground({sessionId}: {sessionId?: string}) {
 
   async function open(instance: Fiber) {
     const current = await refresh(instance);
+    if (managed && (managed.allocation?.state !== 'paid' || managed.allocation.address !== current.address ||
+      Date.now() >= managed.expiresAt || current.channel)) throw new Error('A confirmed, active allocation is required to open the trial channel.');
     if (!current.connected || current.opening || (current.channel &&
       (current.channel.state.state_name !== 'Closed' || current.settlement !== 'committed'))) {
       throw new Error('Wait for the existing channel to settle and reconnect to the testnet peer.');
@@ -159,6 +182,7 @@ export function FiberPlayground({sessionId}: {sessionId?: string}) {
   }
 
   async function send(instance: Fiber) {
+    if (managed && (Date.now() >= managed.expiresAt || managed.allocation?.returnTx)) throw new Error('The trial has moved to recovery.');
     const input = invoice.trim();
     if (input.length > 4096 || !/^fibt/i.test(input)) throw new Error('Enter a Fiber testnet invoice for exactly 1 CKB.');
     const parsed = (await instance.parseInvoice({invoice: input})).invoice;
@@ -187,6 +211,11 @@ export function FiberPlayground({sessionId}: {sessionId?: string}) {
   const channel = snapshot?.channel;
   const fundingTx = channel && /^0x[0-9a-f]{72}$/i.test(channel.channel_outpoint) ? channel.channel_outpoint.slice(0, 66) : undefined;
   const ready = snapshot?.connected && channel?.state.state_name === 'ChannelReady' && channel.enabled;
+  const fundingExpired = managed && Date.now() >= managed.expiresAt;
+  const returnPending = managed && sessionId && snapshot && Boolean(localStorage.getItem(fiberReturnKey(sessionId)));
+  const canReturn = managed?.allocation?.state === 'paid' && snapshot?.address === managed.allocation.address &&
+    (!channel || (channel.state.state_name === 'Closed' && snapshot?.settlement === 'committed')) && !snapshot?.opening;
+  const managedCanOpen = !sessionId || Boolean(managed?.allocation?.state === 'paid' && !fundingExpired && !returnPending && !channel && !managed.allocation.returnTx);
   const buttonDisabled = Boolean(busy);
   return <section className="stack" aria-labelledby="fiber-title">
     <h1 id="fiber-title">Fiber testnet playground</h1>
@@ -217,14 +246,23 @@ export function FiberPlayground({sessionId}: {sessionId?: string}) {
       <section className="stack" aria-label="Channel funding">
         <h2>Open a testnet channel</h2>
         <p>Funding requires 500 testnet CKB plus fees. This browser retains the testnet keys and channel state between visits.</p>
+        {managed && sessionId && <div id="fiber-room-funding" className="stack">
+          {managed.allocation?.payoutTx && <a href={`https://pudge.explorer.nervos.org/transaction/${managed.allocation.payoutTx}`}>View verified trial payout</a>}
+          {!managed.allocation && !fundingExpired && <button className="button secondary" type="button" disabled={buttonDisabled || Boolean(fundingNote)} onClick={() => void run('Reserving testnet funding…', async () => {
+            const signature = await fiberBrowserSigner(sessionId).signMessageRaw(managed.challenge);
+            if (await managed.request(signature) !== snapshot.address) throw new Error('The allocation address did not match this Fiber node.');
+            setFundingNote('Funding for this browser is reserved.');
+          })}>Request {managed.amountCkb} testnet CKB</button>}
+          {waitingForPayout && <p role="status">Funding reserved. Awaiting verified payout.</p>}
+          {fundingExpired && <p>Trial spending has expired. You can close an existing channel and return the balance.</p>}
+        </div>}
         <div className="bar">
-          {sessionId ? <a className="button secondary" href="#fiber-room-funding">Go to trial funding</a> :
-            <a className="button secondary" href="https://faucet.nervos.org/" target="_blank" rel="noreferrer">Open Testnet faucet</a>}
-          <button className="button" type="button" disabled={buttonDisabled || !snapshot.connected || snapshot.opening || (snapshot.balance ?? 0n) <= channelCapacity ||
+          {!sessionId && <a className="button secondary" href="https://faucet.nervos.org/" target="_blank" rel="noreferrer">Open Testnet faucet</a>}
+          <button className="button" type="button" disabled={buttonDisabled || !managedCanOpen || !snapshot.connected || snapshot.opening || (snapshot.balance ?? 0n) <= channelCapacity ||
             Boolean(channel && (channel.state.state_name !== 'Closed' || snapshot.settlement !== 'committed'))} onClick={() => void run('Requesting a channel…', open)}>Open 500 CKB channel</button>
         </div>
       </section>
-      {ready && <section className="stack" aria-label="Testnet payments">
+      {ready && !fundingExpired && <section className="stack" aria-label="Testnet payments">
         <h2>Send or receive 1 CKB</h2>
         <form className="stack" onSubmit={event => {event.preventDefault(); void run('Checking and sending the invoice payment…', send);}}>
           <label htmlFor="fiber-send-invoice">Fiber testnet invoice</label>
@@ -252,6 +290,17 @@ export function FiberPlayground({sessionId}: {sessionId?: string}) {
         await instance.shutdownChannel({channel_id: channel.channel_id, force: false});
         await refresh(instance);
       })}>Close channel to browser wallet</button>}
+      {managed?.allocation?.returnTx && <p>Returned {fixedPointToString(BigInt(managed.allocation.returnedShannons!))} CKB to the funding pool. <a href={`https://pudge.explorer.nervos.org/transaction/${managed.allocation.returnTx}`}>View verified return</a></p>}
+      {canReturn && sessionId && managed?.allocation && !managed.allocation.returnTx && <div className="stack">
+        <button className="button secondary" type="button" disabled={buttonDisabled} onClick={() => void run('Checking the return to the funding pool…', async instance => {
+          const latest = await refresh(instance);
+          if (latest.opening || (latest.channel && (latest.channel.state.state_name !== 'Closed' || latest.settlement !== 'committed'))) throw new Error('Wait for the channel close to commit.');
+          const hash = await submitFiberReturn(sessionId,managed.allocation!.address,managed.allocation!.returnAddress);
+          setReturnHash(hash);
+          await managed.confirmReturn(hash);
+        })}>{returnPending || returnHash ? 'Check return to funding pool' : 'Return spendable CKB to funding pool'}</button>
+        {returnHash && <p><a href={`https://pudge.explorer.nervos.org/transaction/${returnHash}`}>View submitted return</a>. Trycove verifies the return after six confirmations.</p>}
+      </div>}
     </>}
   </section>;
 }

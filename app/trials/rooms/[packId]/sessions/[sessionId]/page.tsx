@@ -70,7 +70,7 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
  <details className={styles.trouble}><summary>Having trouble?</summary><div className="stack">
    <ActionForm action={checkSessionAvailability.bind(null,packId,sessionId)}><button type="submit" className="button secondary">Check if the app is up</button></ActionForm>
    {isPudgeTrial(loaded.definition)&&<TransactionCheck packId={packId} sessionId={sessionId}/>}
-   {pudgeFundingEnabled()&&<PudgeRequest packId={packId} sessionId={sessionId} version={Number(loaded.session.definitionVersion)} userId={user?.id} preparation={loaded.definition.readiness?.pudgePreparation} finished={!!loaded.session.completedAt}/>}
+   {pudgeFundingEnabled()&&packId!==process.env.TRYCOVE_FIBER_TRIAL_PACK&&<PudgeRequest packId={packId} sessionId={sessionId} version={Number(loaded.session.definitionVersion)} userId={user?.id} preparation={loaded.definition.readiness?.pudgePreparation} finished={!!loaded.session.completedAt}/>}
  </div></details>
  </div></div>;
 }

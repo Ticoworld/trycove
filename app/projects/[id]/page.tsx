@@ -146,7 +146,7 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
     <p className="passport-description">{project.description||localized(directory?.tagline)||'Nobody has written a description yet.'}</p>
     <div className="passport-actions">{guidedTrial&&<Link className="button" href={`/trials/rooms/${guidedTrial.id}`}>Try it</Link>}{primaryWebsite&&<a className={guidedTrial?'button secondary':'button'} href={primaryWebsite} rel="noreferrer">Website</a>}{code&&<a className="button secondary" href={code} rel="noreferrer">Code</a>}</div>
    </div>
-   <div className="passport-where"><p>Where it sits among {neighbours.length} {district?<>products in <b>{place.name}</b></>:'products'}</p><Link className="quiet" href={`/map?${mapParams}`}>See it on the map</Link></div>
+   <div className="passport-where"><p>{district?<>Sits in <b>{place.name}</b>{neighbours.length>1&&<>, with {neighbours.length-1} {neighbours.length===2?'other':'others'}</>}</>:'Its place on the map'}</p><Link className="quiet" href={`/map?${mapParams}`}>See it on the map</Link></div>
   </section>
   <div className="passport-body">
   <section className="sounding" aria-labelledby="sounding-heading">

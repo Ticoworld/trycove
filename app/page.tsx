@@ -55,12 +55,12 @@ export default async function Home() {
       <div className="bar"><Link className="button" href="/trials">Try an app</Link><a className="button secondary" href="#line">See how it works</a></div>
     </div></section>
     <section id="line"><div>
-      <h2>A chart can’t tell you what’s down there.</h2>
-      <p>So somebody lowers a line and goes to look.</p>
+      <h2>A listing can’t tell you if it works.</h2>
+      <p>So you try it. Open the real app, follow a few short steps, and note what happened. Each trial says up front if you need a test wallet.</p>
     </div></section>
     <section id="floats"><div>
-      <h2>Every float is something people built.</h2>
-      <p>We found them. That doesn’t mean they work.</p>
+      <h2>Every float is something built on CKB.</h2>
+      <p>We list what we can find. Being listed doesn’t mean it works. That’s what trials are for.</p>
       <div className="bar"><Link className="button secondary" href="/projects">See all {products.length}</Link></div>
     </div></section>
     <section id="trial"><div>
@@ -80,8 +80,10 @@ export default async function Home() {
       <div className="bar">
         {featured ? <Link className="button" href={`/trials/rooms/${encodeURIComponent(featured.id)}`}>{reported ? 'Try it yourself' : 'Be the first'}</Link>
           : <Link className="button" href="/account">List your app</Link>}
-        {reported && <Link className="button secondary" href="/results">Read the reports</Link>}
+        {reported ? <Link className="button secondary" href="/results">Read the reports</Link>
+          : featured && <Link className="button secondary" href="/account">List your app</Link>}
       </div>
+      {featured && <p>Built something on CKB? List it, write a few steps, and let strangers try it.</p>}
     </div></section>
   </Dive>;
 }

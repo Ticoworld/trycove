@@ -40,9 +40,9 @@ export default async function Account({searchParams}:{searchParams:Promise<{erro
   if(!user)return <div className={styles.welcome}>
     <section className={styles.pitch}>
       <h1>Let strangers try what you built.</h1>
-      <p>List it, write a few steps, read what happens.</p>
+      <p>List it, write a few steps, and read what real people tell you. It’s free, and your app stays where it is. All you need is a public link to it.</p>
       {query.error&&<p role="alert">{query.error==='signin'?'Sign-in did not finish. Please try again.':'We could not sign you out. Please try again.'}</p>}
-      {authConfigured()&&process.env.TRYCOVE_PUBLIC_URL?<form action={githubLogin}><PendingButton label="Continue with GitHub" pendingLabel="Opening GitHub…"/></form>:<p>Sign-in isn’t set up here yet.</p>}
+      {authConfigured()&&process.env.TRYCOVE_PUBLIC_URL?<form action={githubLogin} className={styles.signin}><PendingButton label="Continue with GitHub" pendingLabel="Opening GitHub…"/><small>GitHub only signs you in, and later lets you prove a repository is yours.</small></form>:<p>Sign-in isn’t set up here yet.</p>}
       <Link className="quiet" href="/trials">Just want to try things?</Link>
     </section>
     <LeadLine className={styles.after} label="How it works" marks={[
@@ -77,7 +77,7 @@ export default async function Account({searchParams}:{searchParams:Promise<{erro
         <WorkspaceDialog label="Add a product" look="button">
           <ActionForm action={registerProductAction} className="stack">
             <ProductFields/>
-            <PendingButton label="Create product draft" pendingLabel="Creating…"/>
+            <small className="form-note">Only you see it until you publish it.</small><PendingButton label="Save product" pendingLabel="Saving…"/>
           </ActionForm>
         </WorkspaceDialog>
         <WorkspaceDialog label="Claim a listing">
@@ -109,7 +109,7 @@ export default async function Account({searchParams}:{searchParams:Promise<{erro
       const paused=productRooms.filter(room=>room.pack.state==='paused').length;
       return <article className={styles.product} key={project.id}><TrialMark name={project.name} logo={logos.get(project.id)}/>
         <h2>{project.name}</h2>
-        <p>{productRooms.length?`${[`${live} live`,drafts&&`${drafts} in draft`,paused&&`${paused} paused`].filter(Boolean).join(', ')} ${productRooms.length===1?'trial':'trials'}.`:'No trials yet.'} You are {project.role==='owner'?'the owner':'a maintainer'}.{project.state==='draft'&&' Not public yet.'}</p>
+        <p>{project.state==='draft'&&'Not public yet. '}{productRooms.length?`${[live&&`${live} live`,drafts&&`${drafts} draft`,paused&&`${paused} paused`].filter(Boolean).join(' · ')} ${productRooms.length===1?'trial':'trials'}`:'No trials yet'}{project.role==='owner'?'':' · You help maintain it'}</p>
         <Link className="button secondary" href={'/builder/'+encodeURIComponent(project.id)}>Open</Link></article>;
     })}</div>}
 
@@ -154,15 +154,15 @@ export default async function Account({searchParams}:{searchParams:Promise<{erro
           <label>Evidence and reason<textarea name="detail" minLength={10} maxLength={2000} required/></label><PendingButton label="Save review" pendingLabel="Saving…"/></ActionForm>
       </article>)}
     </WorkspaceDialog>}
-    {organizer&&<section className="work-area"><h2>Listing reports</h2>
-      {reports.length===0&&<p>No reports awaiting review.</p>}
+    {organizer&&<section className="work-area"><h2>Flagged listings</h2>
+      {reports.length===0&&<p>Nothing to review.</p>}
       {reports.map(({report,name})=><article key={report.id} className="stack">
         <h3><Link href={report.trialId?`/trials/rooms/${report.trialId}`:`/projects/${encodeURIComponent(report.projectId)}`}>{name}{report.trialId?` · ${report.trialId}`:''}</Link></h3>
-        <p>{report.reason}{report.detail&&` · ${report.detail}`}</p>
-        <form action={reviewListingReport} className="stack">
+        <p><strong>{({spam:'Spam',impersonation:'Pretends to be someone else','unsafe-link':'Unsafe link',other:'Other'} as Record<string,string>)[report.reason]??report.reason}</strong>{report.detail&&` · ${report.detail}`}</p>
+        <form action={reviewListingReport} className="stack narrow-form">
           <input type="hidden" name="id" value={report.id}/>
           <label>Decision <select name="decision"><option value="dismiss">Dismiss report</option><option value="hide">Hide {report.trialId?'trial':'product and its trials'}</option></select></label>
-          <PendingButton label="Save report decision" pendingLabel="Saving…"/>
+          <PendingButton label="Save decision" pendingLabel="Saving…"/>
         </form>
       </article>)}
     </section>}

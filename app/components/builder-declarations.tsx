@@ -4,13 +4,13 @@ import {declarations} from '../../lib/declarations';
 export async function BuilderDeclarations({projectId, testingOnly = false}: {projectId?: string; testingOnly?: boolean}) {
   const items = await declarations(projectId,testingOnly);
   if (!items.length) return null;
-  return <section className="section">
-    <h2>{testingOnly ? 'Product team testing requests' : 'Product needs and capabilities'}</h2>
-    <p>Shared through an authorized product workspace. These statements are not runtime compatibility findings.</p>
-    <div className="grid">{items.map(item => <article key={item.id} className="card">
-      <h3>{item.kind==='testing-need'?'Testing request':item.kind==='product-need'?'Product need':'Capability'}</h3>
-      {!projectId && <Link href={'/projects/' + encodeURIComponent(item.projectId)}>{item.product}</Link>}
-      <p>{item.content}</p>{item.prerequisites && <p><strong>Helpful context:</strong> {item.prerequisites}</p>}
-    </article>)}</div>
+  return <section className="section team-says">
+    <h2>{testingOnly ? 'What teams want tested' : 'What the team says'}</h2>
+    <p>Written by the team. We haven’t checked it.</p>
+    <ul>{items.map(item => <li key={item.id}>
+      <span>{item.kind==='testing-need'?'Wants testers':item.kind==='product-need'?'Needs':'Can offer'}</span>
+      <div>{!projectId && <Link href={'/projects/' + encodeURIComponent(item.projectId)}>{item.product}</Link>}
+      <p>{item.content}</p>{item.prerequisites && <p className="form-note">{item.prerequisites}</p>}</div>
+    </li>)}</ul>
   </section>;
 }

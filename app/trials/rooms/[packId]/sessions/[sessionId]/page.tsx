@@ -48,15 +48,15 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
  <div className={styles.after}>
  {!!loaded.session.completedAt&&request&&<FeedbackHandoff productName={loaded.definition.product.name} packId={packId} sessionId={sessionId} items={loaded.definition.tasks.map(t=>({taskId:t.id,title:t.title,outcome:latest[t.id]?.status??'not_recorded',note:latest[t.id]?.note??'',expected:t.expected,failureEvidence:latest[t.id]?.failureEvidence??''}))} request={request.text} requestKind={request.kind} requestVerification={request.verification} sourceUrl={request.sourceUrl} startedAt={loaded.session.startedAt.toISOString()} completedAt={loaded.session.completedAt.toISOString()} environment={loaded.definition.application.network} versionLimitations={loaded.definition.application.version} prerequisites={loaded.definition.prerequisites??[]} existingReports={reportRows.map(r=>({id:r.id,createdAt:r.createdAt.toISOString(),revoked:!!r.revokedAt,url:`/share/${r.shareToken}`,exportUrl:feedbackExportPath(packId,sessionId,r.id)}))}/>}
  {!!loaded.session.completedAt&&<section className="stack">
-   <h2>Keep it</h2>
-   {participation ? <p>This is saved to an account.</p> : user ? <form action={linkTrialParticipation} className="stack">
+   <h2>Keep a copy</h2>
+   {participation ? <p>Saved to your account.</p> : user ? <form action={linkTrialParticipation} className="stack">
      <input type="hidden" name="sessionId" value={sessionId}/><input type="hidden" name="packId" value={packId}/>
      <label><input type="checkbox" name="consent" required/> Save this trial to my account</label>
-     <button className="button">Save</button>
-   </form> : <p><Link href="/account" target="_blank" rel="noreferrer">Sign in in a new tab</Link>, then reload this page to save it to your account.</p>}
+     <button className="button secondary">Save</button>
+   </form> : <p>Only this browser can open it again. To keep it in an account, <Link href="/account" target="_blank" rel="noreferrer">sign in</Link> in a new tab, then reload here.</p>}
    {reportRows.filter(report => !report.revokedAt).map(report => <form action={changeListingConsent} key={report.id} className="stack">
      <input type="hidden" name="reportId" value={report.id}/><input type="hidden" name="sessionId" value={sessionId}/><input type="hidden" name="packId" value={packId}/>
-     <label><input type="checkbox" name="consent" defaultChecked={!!report.listed}/> Show this report on the public Reports page</label>
+     <label><input type="checkbox" name="consent" defaultChecked={!!report.listed}/> Show my report on the public Trial reports page</label>
      <button className="button secondary">Save choice</button>
    </form>)}
  </section>}

@@ -16,7 +16,7 @@ export const dynamic='force-dynamic';
 /** Below this many, reading them all is quicker than searching. */
 const SEARCH_FROM=8;
 export const metadata=publicPageMetadata(
- 'Who could help who on CKB',
+ 'Help wanted on CKB',
  'Explore documented needs, potential matches, and relationships with recorded trial evidence. A proposal does not establish compatibility or adoption.',
 );
 /** Everything the page shows, already cut down to what is public. Searching happens after this. */
@@ -42,8 +42,8 @@ export default async function Page({searchParams}:{searchParams:Promise<{q?:stri
  const search=(type:string)=>`/opportunities?${new URLSearchParams({...type?{type}:{},...needle?{q:needle}:{}})}`;
  return <>
   <section className={styles.top}>
-   <h1>Who could help who?</h1>
-   <p>Teams said what they’re missing. Here’s who might have it.</p>
+   <h1>Help wanted</h1>
+   <p>What CKB teams are missing, and who might have it.</p>
    {(total>SEARCH_FROM||needle||selected)&&<div className={styles.find}>
     <form action="/opportunities"><label className="sr-only" htmlFor="connection-search">Search</label><input type="search" id="connection-search" name="q" defaultValue={needle} placeholder="Search"/>{selected&&<input type="hidden" name="type" value={selected}/>}</form>
     {availableGroups.length>1&&<nav className="tabs" aria-label="Show"><Link aria-current={!selected?'page':undefined} href={search('')}>All</Link>{availableGroups.map(group=><Link key={group.id} aria-current={selected===group.id?'page':undefined} href={search(group.id)}>{group.title}</Link>)}</nav>}

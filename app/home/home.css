@@ -58,5 +58,9 @@ html:has(.dive) { background: #1b2f3c; scroll-behavior: smooth; }
   .dive section:not(.dive-top) { align-items: flex-end; padding-bottom: 34svh; }
   .dive section:not(.dive-top) > div { max-width: 560px; }
   .dive section.dive-bottom { padding-bottom: 12svh; }
+  /* Floats drift through every screen; a soft pool of deep water under the words keeps them readable. */
+  .dive section:not(.dive-top) > div { position: relative; isolation: isolate; }
+  .dive section:not(.dive-top) > div::before { content: ''; position: absolute; z-index: -1; inset: -48px calc(var(--gutter) * -1) -40px; background: radial-gradient(120% 75% at 30% 55%, #1b2f3ce6 45%, #1b2f3c00 100%); pointer-events: none; }
+  .dive-labels { z-index: 1; }
   .dive[data-state=flat] .dive-poster::after { background: #283b48d9; }
 }

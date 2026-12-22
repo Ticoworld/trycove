@@ -84,6 +84,7 @@ async function draft(lease: Lease, request: IncomingMessage) {
       {lock:source.script,capacity:WORKBENCH_CAPACITY-BigInt(intent.shannons)-WORKBENCH_FEE}],
     outputsData:['0x','0x'],
   });
+  transaction.cellDeps=[chain.secpCellDep];
   const hash=transaction.hash();
   lease.transaction=transaction;
   lease.state={...lease.state,draft:{hash,intent,fee:WORKBENCH_FEE.toString(),
@@ -96,7 +97,7 @@ async function execute(lease: Lease, transaction: Transaction) {
   const draft=lease.state.draft;
   if (!chain||!signer||!input||!draft) throw new Error('The transaction is unavailable.');
   if (lease.expires<=Date.now()) throw new Error('The workspace expired.');
-  const signed=lease.signed??=await signer.signOnlyTransaction(transaction);
+  const signed=lease.signed??=await signer.signTransaction(transaction);
   const hash=signed.hash();
   if (hash!==draft.hash) throw new Error('The transaction changed after review.');
   const existing=await chain.client.getTransaction(hash);
@@ -167,12 +168,11 @@ export function createCkbWorkbench(binary: string, capacity: number, otherActive
       lease.state={...lease.state,phase:'running'};
       void execute(lease,lease.transaction).then(()=>dispose(lease)).catch(error=>{
         console.error('CKB workbench execution:',error.message);
-        if (lease.state.phase==='running') lease.state={...lease.state,phase:'retry'};
+        if (lease.state.phase==='running') lease.state={...lease.state,phase:'retry',error:error instanceof Error?error.message:'unknown'} as WorkbenchState;
       });
       return send(response,202,lease.state);
     }
     return send(response,409,{error:'This action is unavailable for the current workspace.'});
   }};
 }
-
 

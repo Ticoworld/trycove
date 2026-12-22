@@ -153,6 +153,7 @@ export async function startDevnet(binary: string, directory: string, lease: stri
     miner = await launch(binary, 'miner', directory);
     return {
       rpc, genesis: genesis.header.hash, seed, client,
+      secpCellDep: {outPoint: {txHash: deps.hash, index: 0}, depType: 'depGroup' as const},
       close: async () => {try { await stop(miner); } finally { await stop(node); }},
     };
   } catch (error) {

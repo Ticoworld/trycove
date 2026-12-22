@@ -16,6 +16,10 @@ The managed nodes exchanged the 1 CKB invoice `0x10855126b0d140fb66c961eff1cf831
 
 Trycove recorded the two returns at six or more confirmations. One browser lost the acknowledgement after Pudge accepted its transfer. It reloaded and reconciled that hash with one broadcast. An aged hosted session still showed recovery access and offered no funding request. The pool funded 1,191.5 CKB including a 61 CKB change reserve and 0.5 CKB fee margin, paid 1,130 CKB, and regained 1,129.99496420 CKB. It ended at 1,191.49494476 CKB. The measured loss of 0.00505524 CKB includes 0.005 CKB in routing fees and 0.00005524 CKB in payout, funding, close, and return network fees. This excludes the network fees paid by the separate source wallet when seeding the pool. Recovered CKB replenishes balance while the approved budget still counts gross payouts. Browser recovery depends on access to the saved wallet. [First return](https://pudge.explorer.nervos.org/transaction/0xcc23a2a2df3dde52316e44125b6da921fcdc338d07518b89f19a2e482f091050) · [Second return](https://pudge.explorer.nervos.org/transaction/0xfc464c2b7ce422abc0df027a152fba27b1074dc42709b3fccd1e322a941c6981)
 
+## Automatic prepared entry
+
+A builder can opt a version of a Trial Pack into assigning prepared access on **Start**. Trycove uses the same allocation, provider readiness, origin checks, and throttling as the manual access flow. A local browser fixture exercised enrollment with a single available environment. Reload kept the original allocation, and a separate browser could neither acquire the same item nor open the private session. An additional hosted application integration remains to qualify.
+
 ## Run a local preview
 
 Clear database connection variables, set `TRYCOVE_PGLITE_PATH` to an isolated catalog directory, and run the normal migrations. Configure the same worker origin and high-entropy base64url secret in both terminals:

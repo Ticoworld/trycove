@@ -326,6 +326,8 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
           <label>Application receiver ID (operator setup)
             <input pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={draft.preparedResource.applicationId??''} onChange={event=>update('preparedResource',{...draft.preparedResource!,applicationId:event.target.value||undefined})}/>
           </label>
+          <label className="trial-check"><input type="checkbox" checked={draft.preparedResource.assignOnStart===true}
+            onChange={event=>update('preparedResource',{...draft.preparedResource!,assignOnStart:event.target.checked||undefined})}/> Assign prepared access when a tester starts</label>
           <label>Access button text (optional)
             <input value={draft.preparedResource.claimLabel??''} onChange={event=>update('preparedResource',{...draft.preparedResource!,claimLabel:event.target.value||undefined})}/>
           </label>

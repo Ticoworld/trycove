@@ -1,17 +1,14 @@
 'use server';
 
 import {cookies,headers} from 'next/headers';
-import {isIP} from 'node:net';
 import {notFound} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {refreshPublicData} from '../../../../../../lib/public-cache';
 import {GuidedTrialStatusSchema, guidedTrialStore} from '../../../../../../lib/trials/guided-room-store';
 import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../../../lib/trials/room-auth';
-import {claimPreparedResource,getPreparedResource} from '../../../../../../lib/trials/prepared-resources';
-import {consumeTrialResourceClaim,trialClaimConnection} from '../../../../../../lib/trials/resource-claim-throttle';
+import {prepareResourceForSession} from '../../../../../../lib/trials/prepared-entry';
 import {issuePlaygroundHandoff} from '../../../../../../lib/trials/playground-handoffs';
 import {playgroundApplication} from '../../../../../../lib/trials/playground-apps';
-import {managedPocketClaimsPerConnection,usesManagedPocket} from '../../../../../../lib/trials/managed-pocket-wallet';
 
 export async function beginPlayground(form:FormData) {
   const loaded=await authorizedTrial(form);
@@ -23,7 +20,7 @@ export async function beginPlayground(form:FormData) {
   }
   if(form.get('provision')==='1') {
     if(!application.provisionPacks.includes(loaded.session.packId))return null;
-    const error=await prepareResourceForSession(loaded,token);
+    const error=await prepareResourceForSession(loaded,token,await headers());
     if(error)return {blocked:error};
   }
   const ticket=await issuePlaygroundHandoff(loaded.session.id,loaded.session.packId,token,application.origin,undefined,applicationId);
@@ -40,30 +37,10 @@ export async function beginPlayground(form:FormData) {
 export async function claimResource(_state:string,form:FormData):Promise<string> {
   const loaded=await authorizedTrial(form);
   const token=(await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
-  if(!token)notFound();
-  const result=await prepareResourceForSession(loaded,token);
+  if(!token || !loaded.definition.preparedResource || loaded.session.completedAt)notFound();
+  const result=await prepareResourceForSession(loaded,token,await headers());
   revalidatePath(`/trials/rooms/${loaded.session.packId}/sessions/${loaded.session.id}`);
   return result;
-}
-
-async function prepareResourceForSession(loaded:Awaited<ReturnType<typeof authorizedTrial>>,token:string):Promise<string> {
-  const config=loaded.definition.preparedResource;
-  if(!config || loaded.session.completedAt) notFound();
-  const existing=await getPreparedResource(loaded.session.id,loaded.session.packId,token);
-  if(existing?.assigned)return '';
-  if(existing?.expired || !existing?.available)return 'No prepared test identity is available right now. Your trial session remains open.';
-  const requestHeaders=await headers();
-  const candidate=trialClaimConnection(requestHeaders);
-  if(!candidate || (candidate!=='local-development' && !isIP(candidate)))return 'Test access could not verify this connection. Please retry shortly.';
-  const application=playgroundApplication(config.applicationId ?? 'legacy');
-  const managed=usesManagedPocket(loaded.session.packId,config.applicationId);
-  const throttleSecret=(managed?process.env.TRYCOVE_MANAGED_PREVIEW_THROTTLE_SECRET:undefined) ?? application?.secret ?? process.env.TRYCOVE_CLAIM_THROTTLE_SECRET;
-  if(!throttleSecret)return 'Test access is temporarily unavailable. Your trial session remains open.';
-  const providerLimit=managed?managedPocketClaimsPerConnection():
-    existing.provision?application?.provisionClaimLimit:undefined;
-  if(!await consumeTrialResourceClaim(candidate,loaded.session.packId,throttleSecret,undefined,undefined,providerLimit))return 'Too many test access requests came from this connection. Please retry later; your trial session remains open.';
-  const assigned=await claimPreparedResource(loaded.session.id,loaded.session.packId,token);
-  return assigned?'':'No prepared test identity is available right now. Your trial session remains open.';
 }
 
 function field(formData: FormData, name: string) {

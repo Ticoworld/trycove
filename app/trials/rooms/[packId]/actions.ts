@@ -8,6 +8,7 @@ import {GUIDED_TRIAL_ACCESS_COOKIE, GUIDED_TRIAL_ACCESS_MAX_AGE_SECONDS} from '.
 import {managedPocketClaimsPerConnection,usesManagedPocket} from '../../../../lib/trials/managed-pocket-wallet';
 import {claimPreparedResource} from '../../../../lib/trials/prepared-resources';
 import {consumeTrialResourceClaim,trialClaimConnection} from '../../../../lib/trials/resource-claim-throttle';
+import {prepareResourceForSession} from '../../../../lib/trials/prepared-entry';
 
 export async function startGuidedTrial(packId: string, selfReported: boolean, previewCode = '') {
   if (selfReported !== true) throw new Error('Confirm the private-session and self-report note before starting.');
@@ -36,6 +37,9 @@ export async function startGuidedTrial(packId: string, selfReported: boolean, pr
       await consumeTrialResourceClaim(address,packId,secret,undefined,undefined,managedPocketClaimsPerConnection())){
       await claimPreparedResource(created.sessionId,packId,created.accessToken);
     }
+  } else if (loaded?.definition.preparedResource?.assignOnStart) {
+    await prepareResourceForSession(loaded,created.accessToken,await headers(),undefined,'start')
+      .catch(() => console.warn('Automatic trial preparation could not complete.'));
   }
   return {sessionId: created.sessionId, startedAt: created.startedAt.toISOString()};
 }

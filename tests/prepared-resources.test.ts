@@ -7,6 +7,7 @@ import {db} from '../lib/db';
 import {saveTrialDraft,setTrialPackState} from '../lib/trials/trial-packs';
 import {createGuidedTrialStore} from '../lib/trials/guided-room-store';
 import {claimPreparedResource,getPreparedResource} from '../lib/trials/prepared-resources';
+import {prepareResourceForSession} from '../lib/trials/prepared-entry';
 import {consumeTrialResourceClaim,TRIAL_RESOURCE_CLAIM_LIMIT,TRIAL_RESOURCE_CLAIM_WINDOW_MS} from '../lib/trials/resource-claim-throttle';
 import {issuePlaygroundHandoff,redeemPlaygroundHandoff} from '../lib/trials/playground-handoffs';
 import {sealManagedWallet} from '../lib/trials/managed-pocket-wallet';
@@ -38,6 +39,27 @@ describe('prepared trial resources',()=>{
    await saveTrialDraft({id:'resource-room',productId:'p',description:'A trial',prerequisites:[],request:{kind:'builder-declared',text:'Try it'},application:{name:'App',url:'https://example.com',network:'test',version:'1'},tasks:[{id:'one',title:'Try',instructions:'Try it',observe:['Observe']}],safety:['No keys'],preparedResource:{description:'An environment',allocationMinutes:60}},database);
    await setTrialPackState('resource-room',1,'published',database);
    const store=createGuidedTrialStore(database);
+   const automaticPack={id:'automatic-room',productId:'p',description:'Prepared application trial',prerequisites:[],
+    request:{kind:'builder-declared' as const,text:'Try it'},application:{name:'App',url:'https://example.com',network:'test',version:'1'},
+    tasks:[{id:'one',title:'Try',instructions:'Try it',observe:['Observe']}],safety:['No keys'],
+    preparedResource:{description:'An environment',allocationMinutes:30,assignOnStart:true}};
+   await saveTrialDraft(automaticPack,database);
+   await setTrialPackState(automaticPack.id,1,'published',database);
+   await database.insert(schema.preparedResources).values({id:'start-item',packId:automaticPack.id,packVersion:1,
+    label:'Prepared environment',kind:'environment',launchUrl:'https://example.com/start'});
+   const automatic=await store.createSession(automaticPack.id,true);
+   const loaded=await store.loadSession(automatic.sessionId,automatic.accessToken);
+   const incoming=new Headers({'x-nf-client-connection-ip':'203.0.113.73','x-vercel-forwarded-for':'203.0.113.73'});
+   vi.stubEnv('TRYCOVE_CLAIM_THROTTLE_SECRET',throttleSecret);
+   try {
+    await expect(prepareResourceForSession(loaded!,'invalid',incoming,database,'start')).resolves.not.toBe('');
+    await expect(prepareResourceForSession(loaded!,automatic.accessToken,incoming,database,'start')).resolves.toBe('');
+    await expect(prepareResourceForSession(loaded!,automatic.accessToken,incoming,database,'start')).resolves.toBe('');
+    expect((await getPreparedResource(automatic.sessionId,automaticPack.id,automatic.accessToken,database))?.assigned?.id).toBe('start-item');
+    const manual=await store.createSession('resource-room',true);
+    const manualTrial=await store.loadSession(manual.sessionId,manual.accessToken);
+    await expect(prepareResourceForSession(manualTrial!,manual.accessToken,incoming,database,'start')).resolves.not.toBe('');
+   } finally {vi.unstubAllEnvs();}
    const one=await store.createSession('resource-room',true),two=await store.createSession('resource-room',true);
    await database.insert(schema.preparedResources).values({id:'r1',packId:'resource-room',packVersion:1,label:'Environment',kind:'environment',launchUrl:'https://example.com/private'});
    expect(await claimPreparedResource(one.sessionId,'resource-room','bad',database)).toBeNull();

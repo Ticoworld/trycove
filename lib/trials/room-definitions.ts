@@ -58,6 +58,7 @@ const fields = z.object({
   preparedResource: z.object({
     description: text,
     allocationMinutes: z.number().int().min(1).max(10080),
+    assignOnStart: z.boolean().optional(),
     applicationId: trialSlug.optional(),
     claimLabel: text.optional(),
     launchLabel: text.optional(),

@@ -7,6 +7,7 @@ import {projects} from '../../lib/schema';
 import discoveryData from '../../evidence/tc-01e/gate-c-functional/functional-discovery-ui.json';
 
 export const dynamic='force-dynamic';
+export const metadata={title:'How we look for matches'};
 
 type Source = {path:string;startLine:number;endLine:number;sourceUrl:string;evidenceTextSha256:string;fact:string;kind:string};
 type Role = {projectId:string;repository:string;revision:string|null;owner:string;consumerOperations:string[];consumerCallCount:number;providerOperations:string[];providerApiCount:number;networks:string[];missing:string[]};
@@ -39,7 +40,7 @@ export default async function Page({searchParams}:{searchParams:Promise<{product
   <section className="hero">
    
    <h1>Looking for useful connections</h1>
-   <p>We reviewed how these projects look up CKB data. The source review did not find a connection that clearly added value.</p>
+   <p>We read the code of CKB apps to find ones that could use each other. None of the ideas was strong enough to suggest yet.</p>
    <p>{report.frozenCohort.selectedCount} repositories reviewed · No connection selected</p>
   </section>
 
@@ -54,20 +55,20 @@ export default async function Page({searchParams}:{searchParams:Promise<{product
   </section></WorkspaceDialog>
 
   <section className="section">
-   <div><h2>{selectedRole?'Project reviewed':'Projects reviewed'}</h2><p>Open a project for the source details.</p></div>
-   <div>{visibleRoles.map(role=>{const name=names.get(role.projectId)??role.projectId;const hasCalls=role.consumerCallCount>0;const hasMethods=role.providerApiCount>0;return <article className="item" key={role.projectId}><div><h3>{name}</h3><p>{hasCalls||hasMethods?'Source observations recorded':'No matching code found in this review'}</p></div><WorkspaceDialog closeOnBackdrop label={`Details for ${name}`} buttonLabel="View details"><p><strong>Repository:</strong> {githubUrl(role.repository)?<a className="quiet" href={githubUrl(role.repository)!}>{role.repository}</a>:role.repository}</p><p>Owner {role.owner} · revision <code>{role.revision??'unknown'}</code></p><p><strong>Observed consumer calls:</strong> {role.consumerOperations.join(', ')||'none'} ({role.consumerCallCount} source observations)</p><p><strong>Observed provider methods:</strong> {role.providerOperations.join(', ')||'none'} ({role.providerApiCount} source observations)</p><p><strong>Networks mentioned:</strong> {role.networks.join(', ')||'unknown'}</p>{role.missing.length>0&&<p><strong>Missing evidence:</strong> {role.missing.join('; ')}</p>}</WorkspaceDialog></article>})}</div>
+   <div><h2>{selectedRole?'App we read':'Apps we read'}</h2></div>
+   <div>{visibleRoles.map(role=>{const name=names.get(role.projectId)??role.projectId;const hasCalls=role.consumerCallCount>0;const hasMethods=role.providerApiCount>0;return <article className="item" key={role.projectId}><div><h3>{name}</h3><p>{hasCalls||hasMethods?'We took notes from its code':'Nothing matched in its code'}</p></div><WorkspaceDialog closeOnBackdrop label={`Details for ${name}`} buttonLabel="Details"><p><strong>Repository:</strong> {githubUrl(role.repository)?<a className="quiet" href={githubUrl(role.repository)!}>{role.repository}</a>:role.repository}</p><p>Owner {role.owner} · revision <code>{role.revision??'unknown'}</code></p><p><strong>Observed consumer calls:</strong> {role.consumerOperations.join(', ')||'none'} ({role.consumerCallCount} source observations)</p><p><strong>Observed provider methods:</strong> {role.providerOperations.join(', ')||'none'} ({role.providerApiCount} source observations)</p><p><strong>Networks mentioned:</strong> {role.networks.join(', ')||'unknown'}</p>{role.missing.length>0&&<p><strong>Missing evidence:</strong> {role.missing.join('; ')}</p>}</WorkspaceDialog></article>})}</div>
    {failedInspections.length>0&&<WorkspaceDialog closeOnBackdrop label="Unavailable source reviews">{failedInspections.map(item=><p key={item.repositoryPath}>{item.repositoryPath} · {item.revision??'unpinned'} · {item.sourceInspectionStatus}</p>)}</WorkspaceDialog>}
   </section>
 
   <section className="section">
-   <h2>Connections considered ({findings.length})</h2>
-   <p className="muted">These ideas were not selected. Open the details to see why.</p>
-   <div className="stack">{findings.map(item=>{
+   <h2>Ideas we looked at ({findings.length})</h2>
+   <p className="muted">None of these was suggested. Each one says why.</p>
+   <div>{findings.map(item=>{
     const consumerName=names.get(item.consumer.projectId)??item.consumer.projectId;
     const providerName=names.get(item.provider.projectId)??item.provider.projectId;
     const consumerHref=githubUrl(item.consumer.call.sourceUrl),providerHref=githubUrl(item.provider.api.sourceUrl);
-    return <article className="discovery-idea" key={item.id}>
-     <div><h3>{consumerName} and {providerName}</h3><p>Not selected in this review.</p></div><WorkspaceDialog closeOnBackdrop label={`Why ${consumerName} and ${providerName} were not selected`} buttonLabel="View why"><div className="review-answer"><p>Both projects use the same type of CKB data query.</p><p>This review did not find a clear added benefit from connecting them. That is a finding from the available source code, not a verdict on either product.</p></div><WorkspaceDialog closeOnBackdrop label={`Source details for ${consumerName} and ${providerName}`} buttonLabel="View source details">
+    return <article className="item" key={item.id}>
+     <div><h3>{consumerName} and {providerName}</h3></div><WorkspaceDialog closeOnBackdrop label={`Why ${consumerName} and ${providerName} were not selected`} buttonLabel="Why not"><div className="review-answer"><p>Both projects use the same type of CKB data query.</p><p>This review did not find a clear added benefit from connecting them. That is a finding from the available source code, not a verdict on either product.</p></div><WorkspaceDialog closeOnBackdrop label={`Source details for ${consumerName} and ${providerName}`} buttonLabel="View source details">
      <p><strong>Consumer:</strong> {item.consumer.call.fact} · {item.consumer.callCount} calls · {item.consumer.networks.join(', ')||'network unknown'}.</p>
      <p>{consumerHref?<a className="quiet" href={consumerHref} target="_blank" rel="noreferrer">{item.consumer.call.path}:{item.consumer.call.startLine} at {item.consumer.revision.slice(0,12)} ↗</a>:`${item.consumer.call.path}:${item.consumer.call.startLine}`} · excerpt SHA-256 <code>{item.consumer.call.evidenceTextSha256}</code></p>
      <p><strong>Provider:</strong> {item.provider.api.fact} · {item.provider.apiCount} matching exports/handlers · {item.provider.networks.join(', ')||'network unknown'}.</p>

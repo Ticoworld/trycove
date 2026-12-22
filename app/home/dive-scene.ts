@@ -220,8 +220,8 @@ export function startDive(options: DiveOptions): (() => void) | null {
   const nameSize = {value: 1};
   const names = new T.Mesh(nameQuads, new T.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: {...shared, tex: {value: nameTexture}, size: nameSize},
-    vertexShader: `attribute vec3 at;attribute vec2 cell;uniform float size,dive;uniform vec2 calm;varying float c0,d;varying vec2 q;${QUIET}void main(){vec4 m=modelViewMatrix*vec4(at,1.);d=-m.z;m.xy+=vec2(position.x,position.y*.14)*size+vec2(0.,-.17-.15*size);q=vec2((cell.x+position.x*.5+.5)*.5,1.-(cell.y*${CELL}.+${CELL / 2}.-position.y*${CELL / 2}.)/${sheetHeight}.);gl_Position=projectionMatrix*m;vec4 c=projectionMatrix*modelViewMatrix*vec4(at,1.);c0=quiet(c,calm,dive)*(1.-smoothstep(.74,.96,abs(c.x/c.w)));}`,
-    fragmentShader: 'uniform sampler2D tex;uniform float dive,loud;varying float c0,d;varying vec2 q;void main(){float a=texture2D(tex,q).a*smoothstep(2.,3.4,d)*(1.-smoothstep(6.5,10.,d))*dive*c0*loud;if(a<.02)discard;gl_FragColor=vec4(vec3(1.),a);}',
+    vertexShader: `attribute vec3 at;attribute vec2 cell;uniform float size,dive;uniform vec2 calm;varying float c0,d;varying vec2 q;${QUIET}void main(){vec4 m=modelViewMatrix*vec4(at,1.);d=-m.z;m.xy+=vec2(position.x,position.y*.14)*size+vec2(0.,-.17-.15*size);q=vec2((cell.x+position.x*.5+.5)*.5,1.-(cell.y*${CELL}.+${CELL / 2}.-position.y*${CELL / 2}.)/${sheetHeight}.);gl_Position=projectionMatrix*m;vec4 c=projectionMatrix*modelViewMatrix*vec4(at,1.);c0=mix(1.,smoothstep(.02,.16,dot(c.xy/c.w,calm)),dive)*(1.-smoothstep(.6,.7,abs(c.x/c.w)));}`,
+    fragmentShader: 'uniform sampler2D tex;uniform float dive,loud;varying float c0,d;varying vec2 q;void main(){float k=smoothstep(.5,.58,smoothstep(2.,3.4,d)*(1.-smoothstep(6.5,10.,d))*dive*c0*loud);float a=texture2D(tex,q).a*k;if(a<.02)discard;gl_FragColor=vec4(vec3(1.),a);}',
   }));
   names.frustumCulled = false;
   names.renderOrder = 3;

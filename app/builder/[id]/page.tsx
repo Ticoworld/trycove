@@ -40,7 +40,7 @@ function reportTasks(content:string):{tasks:SummaryTask[]; trial?:string} {
         failureEvidence:typeof item.failureEvidence==='string'?item.failureEvidence:undefined}];
     });
     const {id,version}=parsed.taskSet??{};
-    return {tasks,trial:typeof id==='string'&&typeof version==='string'?id+' v'+version:undefined};
+    return {tasks,trial:typeof id==='string'?id:undefined};
   } catch {return {tasks:[]}}
 }
 function declarationLabel(kind:string) {
@@ -119,8 +119,8 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
         const testerHref=`/trials/rooms/${encodeURIComponent(pack.id)}`;
         const next=pack.state==='draft'?'Ready to publish?':pack.state==='paused'?'Resume it when you’re ready.':pack.state==='published'&&pack.latestVersion!==pack.publishedVersion?'You have changes to publish.':pack.state==='published'?'Share the link.':'';
         return <article className="item" key={pack.id}>
-          <div><span className={`trial-status status-${pack.state}`}>{status}</span><h3>{definition.application.name}</h3>
-            <p>{definition.description}</p><p>{definition.tasks.length} {definition.tasks.length===1?'step':'steps'}. {next}</p>
+          <div><span className={`trial-status status-${pack.state}`}>{status}</span><h3>{definition.description}</h3>
+            <p>{definition.tasks.length} {definition.tasks.length===1?'step':'steps'}. {next}</p>
           </div>
           <div className="bar"><Link className="button secondary" href={`${trialManagement}&room=${encodeURIComponent(pack.id)}`}>Manage</Link>
             {pack.publishedVersion!==null&&<><Link className="quiet" href={testerHref} target="_blank">Preview</Link><CopyLinkButton href={testerHref} label="Copy link"/></>}
@@ -149,17 +149,18 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
       {!reports.length&&!historical.length&&<div className="idle"><p>Nothing yet. Send someone your trial link.</p></div>}
       {!!reports.length&&<div className="stack">{reports.map(report=>{
         const {tasks,trial}=reportTasks(report.content);
+        const trialName=productRooms.find(room=>room.pack.id===trial)?.definition.description;
         const reportResponses=responses.filter(response=>response.reportId===report.id);
         return <article className="report" key={report.id}>
-          <header><div><span className="feedback-source-tag">Shared by a tester</span><h3>Trial report · {report.createdAt.toISOString().slice(0,10)}</h3>{trial&&<p>{trial}</p>}</div>
+          <header><div><span className="feedback-source-tag">Shared by a tester</span><h3>{report.createdAt.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</h3>{trialName&&<p>{trialName}</p>}</div>
             <Link className="quiet" href={'/share/'+report.token}>Read it all</Link>
           </header>
-          {tasks.length?<ol>{tasks.map((task,index)=><li key={index}>
+          {tasks.length?<ol>{tasks.map((task,index)=><li key={index} data-ok={task.outcome==='It worked'||undefined}>
             <strong>{task.task}</strong><span>{task.outcome}</span>
-            {task.expected&&<p><strong>Expected</strong> {task.expected}</p>}
-            {task.note&&<p><strong>Actual</strong> {task.note}</p>}
-            {task.failureEvidence&&<p><strong>Failure evidence</strong> {task.failureEvidence}</p>}
-          </li>)}</ol>:<p>The report details are not available. Open the full report to review the tester-approved copy.</p>}
+            {task.note&&<p>“{task.note}”</p>}
+            {task.failureEvidence&&<p><strong>What they saw</strong> {task.failureEvidence}</p>}
+            {task.expected&&<p><strong>Should happen</strong> {task.expected}</p>}
+          </li>)}</ol>:<p>Open the report to read it.</p>}
           <p>One person’s account. We don’t check who they are.</p>
           {!!reportResponses.length&&<div><h4>Your notes</h4><ol>{reportResponses.map(reply=><li key={reply.id}>
             <strong>{reply.createdAt.toISOString().slice(0,10)}</strong><p>{reply.note}</p><small>Only your team sees this. The tester isn’t told.</small>
@@ -199,7 +200,7 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
     </section>}
     {product.registryState&&<section className="work-area" id="listing">
       <h2>Listing</h2>
-      <p>{product.moderationHidden?'Hidden by an organizer.':product.registryState==='draft'?'Only you can see this.':'Public.'}</p>
+      <p>{product.moderationHidden?'Hidden by an organizer.':product.registryState==='draft'?'Only you can see it. Publish it when it’s ready.':'Public. Anyone can find it.'}</p>
       {owner&&!product.moderationHidden&&<>
         <ActionForm key={product.observedAt.toISOString()} action={updateProductAction} className="stack">
           <input type="hidden" name="projectId" value={id}/>
@@ -207,15 +208,18 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
           <ProductFields product={product}/>
           <PendingButton label={product.registryState==='published'?'Save listing changes':'Publish product'} pendingLabel="Saving…"/>
         </ActionForm>
-        {product.registryState==='published'&&<ActionForm action={updateProductAction}>
-          <input type="hidden" name="projectId" value={id}/><input type="hidden" name="operation" value="unpublish"/>
-          <p>Unpublishing hides this listing and its trials from new visitors. Existing private sessions retain their links.</p>
-          <PendingButton label="Unpublish product" pendingLabel="Unpublishing…" secondary/>
-        </ActionForm>}
-        {verified?<p>Repository ownership verified.</p>:product.repository&&<ActionForm action={claimAction}>
+        <div className="listing-more">
+        {verified?<p>GitHub repository proven yours.</p>:product.repository&&<ActionForm action={claimAction} className="stack">
           <input type="hidden" name="projectId" value={id}/>
-          <PendingButton label="Verify repository ownership (optional)" pendingLabel="Checking repository…" secondary/>
+          <p>Optional: prove the GitHub repository is yours.</p>
+          <PendingButton label="Prove it’s mine" pendingLabel="Checking GitHub…" secondary/>
         </ActionForm>}
+        {product.registryState==='published'&&<ActionForm action={updateProductAction} className="stack">
+          <input type="hidden" name="projectId" value={id}/><input type="hidden" name="operation" value="unpublish"/>
+          <p>Unpublish to hide it and its trials from new visitors. People already in a trial keep their link.</p>
+          <PendingButton label="Unpublish" pendingLabel="Unpublishing…" secondary/>
+        </ActionForm>}
+        </div>
       </>}
     </section>}
     {(funding||pairs)&&productRooms.length>0&&<section className="work-area" id="funding">

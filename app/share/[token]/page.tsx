@@ -21,18 +21,19 @@ export default async function SharedHandoffPage({params}:{params:Promise<{token:
  const applicationUrl=safeUrl(project.url),sourceUrl=safeUrl(request.sourceUrl),consumerUrl=safeUrl(consumer.url),providerUrl=safeUrl(provider.url);
  const latestFollowUp=handoff.timeline.at(-1);
  return <article className="paper letter">
-  <header className="hero"><h1>{heading}</h1><p className="tag">{feedback?'Tester-approved feedback':'Connection brief'}</p></header>
   {feedback?<>
-   <p className="lead">Self-reported observations about {str(project.name)}.</p>
-   <section><h2>Recorded tasks</h2>{str(obj(c.taskSet).version)&&<p>Trial version {str(obj(c.taskSet).version)}</p>}<ol>{tasks.map((task,i)=><li key={i}><strong>{task.task} · {task.outcome}</strong>{task.expected&&<p><strong>Expected</strong> {task.expected}</p>}{task.note&&<p><strong>Actual</strong> {task.note}</p>}{task.failureEvidence&&<p><strong>Failure evidence</strong> {task.failureEvidence}</p>}</li>)}</ol></section>
+   <header className="hero"><p className="tag">Shared by the tester</p><h1>{str(project.name)} trial</h1><p className="lead">How one person’s trial went, in their own words.</p></header>
+   <ol className="report-steps">{tasks.map((task,i)=><li key={i} data-ok={task.outcome==='It worked'||undefined}><div><strong>{task.task}</strong><span>{task.outcome}</span></div>{task.note&&<p>“{task.note}”</p>}{task.failureEvidence&&<p><b>What they saw</b> {task.failureEvidence}</p>}{task.expected&&<p className="report-expected"><b>Should happen</b> {task.expected}</p>}</li>)}</ol>
+   <p className="form-note">One person’s account. Trycove doesn’t check who they are.</p>
   </>:<>
+   <header className="hero"><p className="tag">Connection brief</p><h1>{heading}</h1></header>
    <p className="lead">A proposed connection based on documented sources.</p>
    <section><h2>People to connect</h2><p>Consumer: <strong>{str(consumer.name)}</strong>{consumerUrl&&<> · <a href={consumerUrl} rel="noreferrer">Visit website</a></>}</p><p>Potential provider: <strong>{str(provider.name)}</strong>{providerUrl&&<> · <a href={providerUrl} rel="noreferrer">Visit website</a></>}</p></section>
    <section><h2>Documented need</h2><p>{str(c.need)}</p><h3>What the provider appears to offer</h3><p>{str(c.providerOffer)}</p><h3>Why a conversation may help</h3><p>{str(c.whyUseful)}</p><p>Next human action: {str(c.nextHumanAction)}</p></section>
   </>}
   <section><h2>What happened next</h2>{handoff.timeline.length?<><p>Current status: {latestFollowUp?.kind.replaceAll('-',' ')}</p><ol>{handoff.timeline.map((event,i)=><li key={i}><strong>{event.kind.replaceAll('-',' ')}</strong> · {new Date(event.createdAt).toLocaleString()}{event.note&&<p>{event.note}</p>}{event.sourceUrl&&<p><a href={event.sourceUrl} rel="noreferrer">Supporting source ↗</a></p>}</li>)}</ol></>:<p>No follow-up recorded yet.</p>}</section>
   <WorkspaceDialog label="Report details">{feedback?<>
-   <section><h2>Application</h2><p>{str(project.application)} · {str(c.environment)}</p>{applicationUrl&&<a href={applicationUrl} rel="noreferrer">Visit application</a>}</section>
+   <section><h2>Application</h2>{str(obj(c.taskSet).version)&&<p>Trial version {str(obj(c.taskSet).version)}</p>}<p>{str(project.application)} · {str(c.environment)}</p>{applicationUrl&&<a href={applicationUrl} rel="noreferrer">Visit application</a>}</section>
    <section><h2>Original testing request</h2><p>{str(request.text)}</p>{sourceUrl&&<p><a href={sourceUrl} rel="noreferrer">Open source request</a> · {str(request.verification)} {requestRevision?`· revision ${requestRevision}`:''}</p>}</section>
    {blockers.length>0&&<section><h2>What testers need and blockers</h2><ul>{blockers.map((b,i)=><li key={i}>{b.task}: {b.outcome}{b.note?` — ${b.note}`:''}</li>)}</ul><p>{prerequisites}</p></section>}
    <section><h2>When and version limits</h2><p>Started {str(c.startedAt)} · completed {str(c.completedAt)}. {str(c.versionLimitations)}</p></section>

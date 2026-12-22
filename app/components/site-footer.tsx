@@ -10,7 +10,7 @@ export function SiteFooter() {
       <path d="M0 132c180-24 300 14 460 4s240-26 400-8 340 16 580-8v50H0Z" fill="#1b2d39"/>
     </svg>
     <nav className={styles.floor} aria-label="Footer">
-      <Link href="/about">About</Link><Link href="/results">Reports</Link><Link href="/account">List your app</Link>
+      <Link href="/about">About</Link><Link href="/results">Trial reports</Link><Link href="/account">List your app</Link>
     </nav>
   </footer>;
 }

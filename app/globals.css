@@ -28,21 +28,13 @@
   --bar: 84px;
   --dock: 0px;
 }
+@media (min-width: 901px) { :root { --bar: 72px; } body > header { position: sticky; top: 0; z-index: 40; } }
 
-/* White paper: the same parts, in dark ink. */
+/* A raised sheet: pop-ups, menus and record pages sit one step above the water, in the same slate and white. */
 .paper, .workspace-dialog, .passport-dialog, .catalog-filter-menu, .studio-pip-body {
-  color-scheme: light;
-  --slate: #fff;
-  --slate-high: #fff;
-  --ink: #1c232a;
-  --soft: #4a565f;
-  --line: #1c232a29;
-  --line-strong: #1c232a80;
-  --panel: #eef1f3;
-  --field: #fff;
-  --hot-text: #ad4210;
-  --cut: none;
-  background: #fff;
+  --panel: #ffffff10;
+  --field: var(--slate-low);
+  background: var(--slate-high);
   color: var(--ink);
 }
 
@@ -113,6 +105,8 @@ main:has(> .bleed) > .trail { width: 100%; max-width: 1720px; margin-inline: aut
 /* ---- Forms ---- */
 input, textarea, select { width: 100%; min-height: 48px; padding: 11px 14px; border: 1.5px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--ink); font: 400 16px/1.4 var(--ui); }
 textarea { min-height: 112px; resize: vertical; }
+small.form-note { color: var(--soft); font-size: 15px; }
+label > small { display: block; margin-top: 4px; color: var(--soft); font-size: 15px; font-weight: 400; }
 input::placeholder, textarea::placeholder { color: var(--soft); opacity: 1; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: 6px; }
 input[type=checkbox], input[type=radio] { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; accent-color: var(--hot); }
@@ -160,7 +154,7 @@ details[open] > summary::before { content: '−'; }
 dialog { margin: auto; }
 .workspace-dialog, .passport-dialog { width: min(680px, calc(100vw - 24px)); max-height: min(86svh, 900px); padding: 0 clamp(20px, 4vw, 36px) clamp(22px, 4vw, 34px); border: 0; border-radius: 5px; box-shadow: 0 30px 90px #000a; overflow: auto; overscroll-behavior: contain; }
 .workspace-dialog::backdrop, .passport-dialog::backdrop { background: #0c1014c4; }
-.workspace-dialog-head, .passport-dialog-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 8px; padding: 22px 0 14px; background: #fff; }
+.workspace-dialog-head, .passport-dialog-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 8px; padding: 22px 0 14px; background: var(--slate-high); }
 .workspace-dialog-head h2, .passport-dialog-head h2 { font-size: 31px; }
 .workspace-dialog-head button, .passport-dialog-head button { flex: none; min-height: 44px; padding: 0 17px; border: 0; border-radius: 4px; background: var(--panel); color: var(--ink); font: 600 15px/1 var(--ui); }
 .workspace-dialog-head button:hover, .passport-dialog-head button:hover { background: var(--line); }
@@ -197,3 +191,11 @@ body:has([data-focus-mode]) > :is(header, [data-site-footer]) { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* What a team says about itself: plain rows, labelled, never dressed up as findings. */
+.team-says > p { color: var(--soft); }
+.team-says ul { display: grid; max-width: 860px; margin-top: 18px; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.team-says li { display: grid; grid-template-columns: 130px 1fr; gap: 6px 22px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.team-says li > span { color: var(--hot-text); font-weight: 600; font-size: 15px; }
+.team-says li a { font-weight: 600; }
+@media (max-width: 600px) { .team-says li { grid-template-columns: 1fr; } }

@@ -11,7 +11,7 @@ const wallets = {
 export function TrialReadiness({readiness}:{readiness:NonNullable<GuidedTrialDefinition['readiness']>}) {
   return <>
     <dl>
-      <dt>Is it up?</dt><dd>{readiness.availability}, according to the builder</dd>
+      <dt>Is it up?</dt><dd>{readiness.availability==='available'?'Yes':readiness.availability==='intermittent'?'Sometimes':'Not right now'}, says the builder</dd>
       <dt>Works on</dt><dd>{readiness.devices.map(device=>device==='desktop'?'Desktop':'Mobile').join(' and ')}</dd>
       <dt>Wallet</dt><dd>{wallets[readiness.wallet]}{readiness.walletName&&` · ${readiness.walletName}`}</dd>
     </dl>

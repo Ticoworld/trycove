@@ -7,7 +7,7 @@
 .after { margin-top: -96px; padding-top: 130px; }
 
 /* Signed in: your products are the floats, and this is their water. */
-.water { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 80px clamp(30px, 4vw, 60px); margin: 60px 0 30px; padding: 0 clamp(20px, 3vw, 40px) 44px; border-top: 2px solid #fff; border-radius: 0 0 4px 4px; background: linear-gradient(#4e6777, #283b48); }
+.water { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 112px clamp(30px, 4vw, 60px); margin: 60px 0 30px; padding: 0 clamp(20px, 3vw, 40px) 44px; border-top: 2px solid #fff; border-radius: 0 0 4px 4px; background: linear-gradient(#4e6777, #283b48); }
 .product { display: grid; gap: 12px; justify-items: start; }
 .product :global(.trial-mark) { width: 96px; height: 96px; margin-top: -73px; margin-bottom: 8px; font-size: 34px; }
 .product h2 { font-size: 34px; }
@@ -17,3 +17,5 @@
 .empty p { max-width: 32em; color: var(--soft); }
 
 @media (max-width: 800px) { .welcome { grid-template-columns: 1fr; gap: 20px; } .after { margin-top: 0; padding-top: 30px; } }
+.signin { display: grid; gap: 10px; justify-items: start; }
+.signin small { color: var(--soft); font-size: 15px; }

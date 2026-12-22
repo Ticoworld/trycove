@@ -19,8 +19,8 @@ export default function AboutPage() {
   return <div className="bleed">
     <section className={styles.top}>
       <h1>You can’t see the bottom from the boat.</h1>
-      <p>Plenty has been built on CKB. Little of it has been tried by a stranger. Trycove is where you go down and look.</p>
-      <Link className="button" href="/trials">Try an app</Link>
+      <p>Plenty has been built on CKB. Little of it has been tried by a stranger. Trycove lets anyone try an app in a few guided steps, then tell its builder how it went.</p>
+      <div className="bar"><Link className="button" href="/trials">Try an app</Link><Link className="button secondary" href="/account">List your app</Link></div>
     </section>
     <section className={styles.deep}>
       <h2 className="sr-only">What our words mean</h2>

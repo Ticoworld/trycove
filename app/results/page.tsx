@@ -14,7 +14,7 @@ import {publicPageMetadata} from '../metadata';
 import styles from './results.module.css';
 export const dynamic='force-dynamic';
 export const metadata=publicPageMetadata(
- 'Shared reports and results',
+ 'Trial reports',
  'Review tester-approved feedback, follow-up, and controlled technical execution evidence as separate records.',
 );
 type Obj=Record<string,unknown>;const obj=(x:unknown):Obj=>x&&typeof x==='object'&&!Array.isArray(x)?x as Obj:{};const str=(x:unknown)=>typeof x==='string'?x:'';

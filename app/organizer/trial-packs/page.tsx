@@ -16,6 +16,7 @@ import {CopyLinkButton} from '../../trials/copy-link-button';
 import {ORGANIZER_REQUEST_VERIFICATION} from '../../../lib/trials/room-definitions';
 
 export const dynamic = 'force-dynamic';
+export const metadata = {title: 'Your trials'};
 const path = '/organizer/trial-packs';
 const empty: Draft = {
   id:'',productId:'',description:'',request:{kind:'builder-declared',text:''},
@@ -120,7 +121,7 @@ export default async function TrialPackOrganizer({searchParams}: {searchParams:P
         <article className="item" key={pack.id}>
           <div><span className={`trial-status status-${pack.state}`}>{statusLabel(pack)}</span>
             <h3>{roomDefinition.description || roomDefinition.product.name}</h3>
-            <p>{roomDefinition.product.name} · {roomDefinition.application.name} · {pack.latestVersion===pack.publishedVersion?'Version '+pack.latestVersion:`Draft v${pack.latestVersion}${pack.publishedVersion?` · live v${pack.publishedVersion}`:''}`}</p>
+            <p>{roomDefinition.application.name!==roomDefinition.product.name&&`${roomDefinition.application.name} · `}{pack.latestVersion===pack.publishedVersion?'Version '+pack.latestVersion:`Draft v${pack.latestVersion}${pack.publishedVersion?` · live v${pack.publishedVersion}`:''}`}</p>
           </div><Link className="button secondary" href={`${path}?room=${encodeURIComponent(pack.id)}${routeScope?routeScope.replace(/^\?/,'&'):''}`}>Manage</Link>
         </article>)}
       </div> : null}

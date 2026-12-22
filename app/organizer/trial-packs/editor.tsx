@@ -189,17 +189,17 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
         </details> : <label>Application name
           <input required maxLength={200} value={draft.application.name} onChange={event=>update('application',{...draft.application,name:event.target.value})}/>
         </label>}
-        <label>Application URL
+        <label>Link to your app
           <input required type="url" maxLength={2048} placeholder="https://example.com" value={draft.application.url}
             onChange={event=>update('application',{...draft.application,url:event.target.value})}/>
-          <small>Starts with https://.</small>
+          <small>Where testers start. Starts with https://.</small>
         </label>
         <div className="trial-two-fields">
-          <label>Network
+          <label>Network or wallet
             <input required maxLength={200} placeholder="e.g. CKB Testnet or no wallet required" value={draft.application.network}
               onChange={event=>update('application',{...draft.application,network:event.target.value})}/>
           </label>
-          <label>Version or limitation
+          <label>Which version
             <input required maxLength={200} placeholder="e.g. public demo, v1.2, or unknown" value={draft.application.version}
               onChange={event=>update('application',{...draft.application,version:event.target.value})}/>
           </label>
@@ -219,10 +219,10 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
           <textarea required rows={3} maxLength={2000} value={task.instructions} placeholder="Write short, direct instructions. A read-only task is fine."
             onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,instructions:event.target.value}:item))}/>
         </label>
-        <label>Expected result (optional)
+        <label>What should happen? (optional)
           <textarea rows={2} maxLength={2000} value={task.expected??''} placeholder="Describe what should happen when this step works." onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,expected:event.target.value}:item))}/>
         </label>
-        <label>What would be useful for the tester to notice or report?
+        <label>What should they look out for?
           <textarea required rows={2} maxLength={2000} value={task.observe.join('\n')} placeholder={'Use one point per line, such as:\nWas the information easy to find?\nWas anything confusing?'}
             onChange={event=>update('tasks',draft.tasks.map(item=>item.id===task.id?{...item,observe:lines(event.target.value)}:item))}/>
         </label>
@@ -241,7 +241,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
 
     <section className="trial-step" data-step="2" hidden={step !== 2}>
       <h3>Review and publish</h3>
-      <p className="trial-step-intro">Check what testers will see. Saving creates a private draft; you can publish it from the next screen.</p>
+      <p className="trial-step-intro">Check what testers will see. Saving keeps it private. You publish it on the next screen.</p>
       <div className="trial-review-card">
         <div className="trial-review-title"><div><span>Product</span><strong>{product?.name || 'Choose a product'}</strong></div><button type="button" className="quiet" onClick={()=>setStep(0)}>Edit setup</button></div>
         <p>{draft.description || 'Add a short description of what testers will try.'}</p>
@@ -255,7 +255,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
       </div>
 
       <details className="trial-review-details">
-        <summary>What testers need and safety</summary>
+        <summary>What testers need, and safety</summary>
         <label>What testers need (optional)
           <small>List required setup, testnet funds, or other things people need before they start. One per line.</small>
           <textarea rows={3} value={draft.prerequisites.join('\n')} onChange={event=>update('prerequisites',lines(event.target.value))}/>
@@ -267,7 +267,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
       </details>
 
       <details>
-        <summary>Application availability and device requirements</summary>
+        <summary>Devices, wallet and whether it’s up</summary>
         <label><input type="checkbox" checked={!!draft.readiness} onChange={event=>update('readiness',event.target.checked
           ? {devices:['desktop'],wallet:'none',availability:'available',pudge:false} : undefined)}/> Add readiness details</label>
         {draft.readiness&&<fieldset className="stack">
@@ -315,7 +315,7 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
       </details>
 
       <details ref={accessDetails} className="trial-advanced-access">
-        <summary>Advanced: optional managed test access</summary>
+        <summary>Advanced: hand out test access (optional)</summary>
         <p>Most trials use the public app directly. Use managed access only when a tester needs a time-limited environment or identity. Keep credentials with the provider.</p>
         <label className="trial-check"><input type="checkbox" checked={!!draft.preparedResource} onChange={event=>update('preparedResource',event.target.checked?{description:'',allocationMinutes:60}:undefined)}/> Offer managed test access</label>
         {draft.preparedResource && <fieldset className="trial-access-fields">

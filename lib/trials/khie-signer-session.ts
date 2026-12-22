@@ -430,6 +430,7 @@ async function createKhieSignerNode(
     { webSockets },
     { createLibp2p },
     { Libp2p },
+    { JsonRpcError: TransportJsonRpcError },
   ] = await Promise.all([
     import("@chainsafe/libp2p-noise"),
     import("@chainsafe/libp2p-yamux"),
@@ -438,6 +439,7 @@ async function createKhieSignerNode(
     import("@libp2p/websockets"),
     import("libp2p"),
     import("@ckb-ccc/libp2p"),
+    import("@ckb-ccc/core"),
   ]);
   signal.throwIfAborted();
 
@@ -461,20 +463,29 @@ async function createKhieSignerNode(
         ),
         jsonRpc: Libp2p.jsonRpcService<BrowserJsonRpcComponents>(
           { protocol: KHIE_JSON_RPC_PROTOCOL },
-          function (request) {
+          async function (request) {
             const { pairing } = this.components;
             if (
               !pairing.isPaired(request.peerId) ||
               !isSelectedPeer(request.peerId)
             ) {
-              throw new ccc.JsonRpcError({
+              throw new TransportJsonRpcError({
                 code: ccc.SignerJsonRpcErrorCode.ServerError,
                 message: "Peer is not paired for Khie access",
               });
             }
 
             pairing.refresh(request.peerId);
-            return handler(request.payload);
+            try {
+              return await handler(request.payload);
+            } catch (error) {
+              // The service may use the ESM copy of CCC while the wallet
+              // handler uses CJS. Keep CCC's protocol codes across that boundary.
+              if (error instanceof ccc.JsonRpcError && !(error instanceof TransportJsonRpcError)) {
+                throw new TransportJsonRpcError({ code: error.code, message: error.message, data: error.data });
+              }
+              throw error;
+            }
           },
         ),
       },

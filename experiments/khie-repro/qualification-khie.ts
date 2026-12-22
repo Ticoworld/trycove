@@ -22,7 +22,11 @@ export async function withTrycoveKhie<T>(
   authorize: (transaction: Transaction) => boolean | Promise<boolean>,
   run: (connector: SignerJsonRpc) => Promise<T>,
   relayAddress?:string,
-  control?: { addressDialTimeout?: number; ingressAddress?: string },
+  control?: {
+    addressDialTimeout?: number;
+    ingressAddress?: string;
+    onResponse?: (method: string, response: Awaited<ReturnType<import('@ckb-ccc/core').JsonRpcTransport['request']>>) => void | Promise<void>;
+  },
 ): Promise<T> {
   const [{createLibp2p}, {webSockets}, {circuitRelayTransport,circuitRelayServer}, {noise}, {yamux},
     {identify,identifyPush}, {Libp2p}] = await Promise.all([
@@ -73,7 +77,13 @@ export async function withTrycoveKhie<T>(
       const target = await Libp2p.decodePairingEndpoint(targetEndpoint,'provider');
       const paired = await connectorNode.services.pairing.pair(target,{signal:AbortSignal.timeout(Math.max(20_000, control?.addressDialTimeout ?? 0))});
       const transport = new Libp2p.JsonRpcTransportLibp2p(connectorNode,paired,{protocol:'/nervos-ckb/khie/json-rpc/0.0.1'});
-      const connector = await SignerJsonRpc.new(client,{transport});
+      const connector = await SignerJsonRpc.new(client,{transport: control?.onResponse ? {
+        async request(payload, options) {
+          const response = await transport.request(payload, options);
+          await control.onResponse?.(payload.method,response);
+          return response;
+        },
+      } : transport});
       await connector.connect();
       return await run(connector);
     } finally {

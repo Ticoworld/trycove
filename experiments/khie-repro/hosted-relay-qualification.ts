@@ -21,6 +21,7 @@ async function main() {
   const trials = await Promise.allSettled(Array.from({ length: sessions }, async (_, index) => {
     const signer = new SignerCkbPrivateKey(client, '0x' + randomBytes(32).toString('hex'));
     const expected = await signer.getIdentity();
+    let dropped=false;
     await withTrycoveKhie(signer, () => false, async connector => {
       if (await connector.getIdentity() !== expected) throw new Error('Paired identity mismatch.');
       console.log(JSON.stringify({ stage: 'paired', session: index + 1, elapsedMs: Math.round(performance.now() - start) }));
@@ -47,6 +48,15 @@ async function main() {
     }, address, {
       addressDialTimeout: addressDialTimeout || undefined,
       ingressAddress: process.env.TRYCOVE_KHIE_LAB_CONNECTOR_INGRESS,
+      onResponse(method,response) {
+        if(process.env.TRYCOVE_KHIE_LAB_DROP_IDENTITY_RESULT!=='1')return;
+        if(!dropped&&method==='get_identity'&&!response.error){
+          dropped=true;
+          throw new Error('Simulated lost identity response');
+        }
+        if(method==='get_identity'||method==='get_result')
+          console.log(JSON.stringify({stage:'identity-wire-response',session:index+1,method,errorCode:response.error?.code}));
+      },
     });
   }));
   for (const trial of trials) if (trial.status === 'rejected') {

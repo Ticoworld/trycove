@@ -40,21 +40,27 @@ export async function POST(request:Request){
   }
   if(!body.transaction)throw new Error('A transaction is required.');
   const transactionDigest=digest(body.transaction),requestKey=digest([body.sessionId,resource.id,transactionDigest]);
-  const [existing]=await db.select().from(temporaryWalletRequests).where(eq(temporaryWalletRequests.requestKey,requestKey));
-  if(existing){if(existing.state==='completed'&&existing.signedTransaction)return NextResponse.json({transaction:JSON.parse(existing.signedTransaction),replayed:true});return NextResponse.json({error:'A matching signing request is already in progress or was rejected.'},{status:409});}
-  try {
-    await db.insert(temporaryWalletRequests).values({id:randomUUID(),resourceId:resource.id,sessionId:body.sessionId,requestKey,transactionDigest,state:'signing'});
-  } catch {
-    return NextResponse.json({error:'A signing request is already reserved for this session.'},{status:409});
-  }
-  try {
-    const signed=await signTemporaryWalletTransaction({resourceId:resource.id,privateKey:identity.privateKey,transaction:body.transaction as never,quotaCellGrant:identity.grant??configuredQuotaCellGrant(resource.id),policy:{expiresAt:resource.expiresAt,maxSpendShannons:sessionSpendLimit(),maxFeeShannons:1_000_000n}});
-    const serialized=JSON.stringify(signed,(_,v)=>typeof v==='bigint'?`0x${v.toString(16)}`:v);
-    await db.update(temporaryWalletRequests).set({state:'completed',signedTransaction:serialized,completedAt:new Date()}).where(eq(temporaryWalletRequests.requestKey,requestKey));
-    return NextResponse.json({transaction:JSON.parse(serialized)});
-  } catch(error) {
-    await db.update(temporaryWalletRequests).set({state:'rejected',completedAt:new Date()}).where(eq(temporaryWalletRequests.requestKey,requestKey));
-    throw error;
-  }
+  return await db.transaction(async tx=>{
+   // PostgreSQL serializes against either unique constraint. An invocation
+   // lost before commit publishes no signature and leaves no reservation.
+   const [reservation]=await tx.insert(temporaryWalletRequests).values({id:randomUUID(),resourceId:resource.id,sessionId:body.sessionId,requestKey,transactionDigest,state:'signing'})
+    .onConflictDoNothing().returning({id:temporaryWalletRequests.id});
+   if(!reservation){
+    const [existing]=await tx.select().from(temporaryWalletRequests).where(eq(temporaryWalletRequests.requestKey,requestKey));
+    if(existing?.state==='completed'&&existing.signedTransaction)
+     return NextResponse.json({transaction:JSON.parse(existing.signedTransaction),replayed:true});
+    return NextResponse.json({error:'This session already has a reserved or rejected signing request.'},{status:409});
+   }
+   let serialized:string;
+   try{
+    const signed=await signTemporaryWalletTransaction({resourceId:resource.id,privateKey:identity.privateKey,transaction:body.transaction as never,quotaCellGrant:identity.grant??configuredQuotaCellGrant(resource.id),policy:{expiresAt:resource.expiresAt!,maxSpendShannons:sessionSpendLimit(),maxFeeShannons:1_000_000n}});
+    serialized=JSON.stringify(signed,(_,v)=>typeof v==='bigint'?`0x${v.toString(16)}`:v);
+   }catch(error){
+    await tx.update(temporaryWalletRequests).set({state:'rejected',completedAt:new Date()}).where(eq(temporaryWalletRequests.id,reservation.id));
+    return NextResponse.json({error:error instanceof Error?error.message:'Temporary wallet signing failed.'},{status:400});
+   }
+   await tx.update(temporaryWalletRequests).set({state:'completed',signedTransaction:serialized,completedAt:new Date()}).where(eq(temporaryWalletRequests.id,reservation.id));
+   return NextResponse.json({transaction:JSON.parse(serialized)});
+  });
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:'Temporary wallet signing failed.'},{status:400});}
 }

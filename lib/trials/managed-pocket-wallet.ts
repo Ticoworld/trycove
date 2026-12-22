@@ -56,14 +56,14 @@ export async function trialSigningIdentity(resourceId:string):Promise<{privateKe
     if (!wallet.pocket || !wallet.recipient || wallet.recoveredAt) return null;
     return {privateKey:openManagedWallet(resourceId,wallet.sealedKey),grant:{pocket:wallet.pocket,recipient:wallet.recipient}};
   }
-  const value = configuredTemporaryWalletKeys()[resourceId];
+  const value = configuredTemporaryWalletKeys().get(resourceId);
   return value ? {privateKey:value} : null;
 }
 
-export function configuredTemporaryWalletKeys() {
+export function configuredTemporaryWalletKeys():Map<string, `0x${string}`> {
   try {
     const keys = JSON.parse(process.env.TRYCOVE_TEMPORARY_WALLET_KEYS ?? '{}');
-    return Object.fromEntries(Object.entries(keys).filter((entry): entry is [string, `0x${string}`] =>
+    return new Map(Object.entries(keys).filter((entry): entry is [string, `0x${string}`] =>
       typeof entry[1] === 'string' && /^0x[0-9a-f]{64}$/i.test(entry[1])));
-  } catch {return {} as Record<string, `0x${string}`>;}
+  } catch {return new Map();}
 }

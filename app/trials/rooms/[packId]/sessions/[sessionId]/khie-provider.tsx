@@ -55,10 +55,11 @@ class ServerSigner extends Signer {
   }
 }
 
-export function KhieTemporaryWalletProvider({packId,sessionId,resourceId}:WalletResource) {
+export function KhieTemporaryWalletProvider({packId,sessionId,resourceId,showRelay=false}:WalletResource&{showRelay?:boolean}) {
   const [endpoint,setEndpoint] = useState('');
   const [status,setStatus] = useState('Starting wallet provider…');
   const [copyStatus,setCopyStatus] = useState('');
+  const configuredRelay = process.env.NEXT_PUBLIC_TRYCOVE_KHIE_RELAY_ADDRESS;
 
   useEffect(() => {
     let active = true;
@@ -103,6 +104,10 @@ export function KhieTemporaryWalletProvider({packId,sessionId,resourceId}:Wallet
     {endpoint && <details>
       <summary>Pair a compatible CKB application</summary>
       <p>Open the application’s Khie pairing flow and scan or paste this code.</p>
+      {showRelay&&configuredRelay&&<>
+        <p>If the app asks for a relay, open its advanced Khie settings, paste this address, and connect before entering the pairing code.</p>
+        <label>Khie relay address <textarea readOnly value={configuredRelay} onFocus={event=>event.currentTarget.select()}/></label>
+      </>}
       <button type="button" className="button secondary" onClick={async () => {
         try {await navigator.clipboard.writeText(endpoint);setCopyStatus('Pairing code copied.');}
         catch {setCopyStatus('Select the pairing code below to copy it.');}

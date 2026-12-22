@@ -59,6 +59,23 @@ describe('prepared trial resources',()=>{
     const manual=await store.createSession('resource-room',true);
     const manualTrial=await store.loadSession(manual.sessionId,manual.accessToken);
     await expect(prepareResourceForSession(manualTrial!,manual.accessToken,incoming,database,'start')).resolves.not.toBe('');
+    const walletPack={...automaticPack,id:'wallet-only-room',
+     readiness:{devices:['desktop'],wallet:'mobile-wallet',availability:'available',pudge:true,
+      expectedTransfer:{address:'ckt1'+'a'.repeat(40),shannons:'6100000000'}},
+     preparedResource:{...automaticPack.preparedResource,walletOnly:true}};
+    await saveTrialDraft(walletPack,database);
+    await setTrialPackState(walletPack.id,1,'published',database);
+    const walletSession=await store.createSession(walletPack.id,true);
+    await database.insert(schema.preparedResources).values([
+     {id:'no-signer',packId:walletPack.id,packVersion:1,label:'No signer',kind:'identity',launchUrl:'https://example.com/'},
+     {id:'wrong-app',packId:walletPack.id,packVersion:1,label:'Other app',kind:'identity',launchUrl:'https://example.net/'},
+     {id:'trial-signer',packId:walletPack.id,packVersion:1,label:'Ready',kind:'identity',launchUrl:'https://example.com/'},
+    ]);
+    const key='0x'+'01'.repeat(32);
+    vi.stubEnv('TRYCOVE_TEMPORARY_WALLET_KEYS',JSON.stringify({'wrong-app':key}));
+    expect((await getPreparedResource(walletSession.sessionId,walletPack.id,walletSession.accessToken,database))?.available).toBe(false);
+    vi.stubEnv('TRYCOVE_TEMPORARY_WALLET_KEYS',JSON.stringify({'wrong-app':key,'trial-signer':key}));
+    expect((await claimPreparedResource(walletSession.sessionId,walletPack.id,walletSession.accessToken,database))?.id).toBe('trial-signer');
    } finally {vi.unstubAllEnvs();}
    const one=await store.createSession('resource-room',true),two=await store.createSession('resource-room',true);
    await database.insert(schema.preparedResources).values({id:'r1',packId:'resource-room',packVersion:1,label:'Environment',kind:'environment',launchUrl:'https://example.com/private'});

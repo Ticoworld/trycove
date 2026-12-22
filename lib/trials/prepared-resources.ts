@@ -10,7 +10,7 @@ import {configuredTemporaryWalletKeys,managedWalletReady,usesManagedPocket} from
 function walletOnlyInventory(definition:GuidedTrialDefinition) {
  if (!definition.preparedResource?.walletOnly) return undefined;
  return and(eq(preparedResources.kind,'identity'),eq(preparedResources.launchUrl,new URL(definition.application.url).href),
-  inArray(preparedResources.id,Object.keys(configuredTemporaryWalletKeys())));
+  inArray(preparedResources.id,[...configuredTemporaryWalletKeys().keys()]));
 }
 
 const readyManagedPocket=(database:Pick<typeof db,'select'>)=>exists(database.select({id:managedQuotaCellWallets.resourceId})

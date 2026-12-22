@@ -21,6 +21,16 @@ async function main() {
     console.log(JSON.stringify({stage: 'dialled', status: connection.status, remotePeer: connection.remotePeer.toString(), remoteAddr: connection.remoteAddr.toString(), direct: connection.direct}));
     const peer = await node.peerStore.get(connection.remotePeer);
     console.log(JSON.stringify({stage: 'peer-store', addresses: peer.addresses.map((item: any) => item.multiaddr.toString()), expectedMatches: !expectedPeer || connection.remotePeer.toString() === expectedPeer}));
+    const holdSeconds = Number(process.env.TRYCOVE_KHIE_RELAY_PROBE_HOLD_SECONDS ?? '0');
+    if (!Number.isInteger(holdSeconds) || holdSeconds < 0 || holdSeconds > 325) throw new Error('Invalid bounded probe duration.');
+    if (holdSeconds) {
+      const started = performance.now();
+      const state = await new Promise(resolve => {
+        const timer = setTimeout(() => resolve('still-open'), holdSeconds * 1000);
+        connection.addEventListener('close', () => {clearTimeout(timer); resolve('closed');}, {once:true});
+      });
+      console.log(JSON.stringify({stage: 'authenticated-connection-hold', state, elapsedSeconds: (performance.now()-started)/1000}));
+    }
     await connection.close();
   } catch (error) {
     const failure = error as any;

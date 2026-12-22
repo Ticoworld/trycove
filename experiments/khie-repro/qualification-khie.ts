@@ -22,6 +22,7 @@ export async function withTrycoveKhie<T>(
   authorize: (transaction: Transaction) => boolean | Promise<boolean>,
   run: (connector: SignerJsonRpc) => Promise<T>,
   relayAddress?:string,
+  connectorAddressDialTimeout?: number,
 ): Promise<T> {
   const [{createLibp2p}, {webSockets}, {circuitRelayTransport,circuitRelayServer}, {noise}, {yamux},
     {identify,identifyPush}, {Libp2p}] = await Promise.all([
@@ -53,14 +54,16 @@ export async function withTrycoveKhie<T>(
       throw failure ?? new Error('Trycove Khie provider did not advertise a reserved circuit.');
     }
     const connectorNode = await createLibp2p({
-      ...network, services:{
+      ...network,
+      connectionManager: connectorAddressDialTimeout ? {addressDialTimeout: connectorAddressDialTimeout} : undefined,
+      services:{
         identify:identify(), identifyPush:identifyPush(),
         pairing:Libp2p.pairingService({protocol:'/nervos-ckb/khie/pairing/0.0.1',pairedPeerTimeoutMs:120_000},() => true),
       },
     });
     try {
       const target = await Libp2p.decodePairingEndpoint(endpoint,'provider');
-      const paired = await connectorNode.services.pairing.pair(target,{signal:AbortSignal.timeout(20_000)});
+      const paired = await connectorNode.services.pairing.pair(target,{signal:AbortSignal.timeout(Math.max(20_000, connectorAddressDialTimeout ?? 0))});
       const transport = new Libp2p.JsonRpcTransportLibp2p(connectorNode,paired,{protocol:'/nervos-ckb/khie/json-rpc/0.0.1'});
       const connector = await SignerJsonRpc.new(client,{transport});
       await connector.connect();

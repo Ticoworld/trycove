@@ -1,68 +1,249 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
-import {ClientPublicTestnet, SignerCkbPrivateKey, hexFrom} from '@ckb-ccc/core';
+import {fixedPointToString} from '@ckb-ccc/core';
+import type {Channel, Fiber, GetInvoiceResult, HexString, NodeInfoResult} from '@nervosnetwork/fiber-js';
+import {
+  channelCapacity, ckbClient, connectRouter, createBrowserFiber, fundingAddress,
+  newPreimage, oneCkb, readPayments, recordPayment, router, rpcNumber, type PaymentRecord,
+} from './browser-fiber';
 
-const PEER = '/dns4/thrall.fiber.channel/tcp/443/wss/p2p/Qmes1EBD4yNo9Ywkfe6eRw9tG1nVNGLDmMud1xJMsoYFKy';
-const keyStorage = 'trycove:fiber:testnet-key:v1';
-const ckbKeyStorage = 'trycove:fiber:testnet-ckb-key:v1';
-const toBytes = (value: string) => Uint8Array.from(atob(value), char => char.charCodeAt(0));
-const toBase64 = (value: Uint8Array) => btoa(String.fromCharCode(...value));
+const openingKey = 'trycove:fiber:testnet:opening:v1';
+const maxPaymentFee = oneCkb;
+type Receipt = PaymentRecord & {status: string};
+type Snapshot = {
+  info: NodeInfoResult;
+  address: string;
+  balance?: bigint;
+  connected: boolean;
+  channel?: Channel;
+  settlement?: string;
+  opening: boolean;
+  receipts: Receipt[];
+  lastInvoice?: GetInvoiceResult;
+};
+
+async function readSnapshot(node: Fiber): Promise<Snapshot> {
+  const info = await node.nodeInfo();
+  const client = ckbClient();
+  const address = fundingAddress(info, client);
+  const channels = await node.listChannels({pubkey: router.pubkey, include_closed: true});
+  const channel = channels.channels.reduce<Channel | undefined>((latest, current) =>
+    !latest || BigInt(current.created_at) > BigInt(latest.created_at) ? current : latest, undefined);
+  if (channel && channel.state.state_name !== 'Closed') localStorage.removeItem(openingKey);
+  const connected = (await node.listPeers()).peers.some(peer => peer.pubkey === router.pubkey);
+  const [balance, settlement] = await Promise.all([
+    client.getBalanceSingle(address.script).catch(() => undefined),
+    channel?.shutdown_transaction_hash ? client.getTransaction(channel.shutdown_transaction_hash)
+      .then(result => result?.status).catch(() => undefined) : undefined,
+  ]);
+  let lastInvoice: GetInvoiceResult | undefined;
+  const receipts: Receipt[] = [];
+  for (const entry of readPayments().slice(0, 12)) {
+    let status = 'Awaiting reconciliation';
+    try {
+      if (entry.direction === 'sent') status = (await node.getPayment({payment_hash: entry.hash})).status;
+      else {
+        const invoice = await node.getInvoice({payment_hash: entry.hash});
+        lastInvoice ??= invoice;
+        status = invoice.status;
+      }
+    } catch { /* A missing RPC result never authorizes another submission. */ }
+    receipts.push({...entry, status});
+  }
+  return {info, address: address.toString(), balance, connected, channel, settlement,
+    opening: localStorage.getItem(openingKey) !== null, receipts, lastInvoice};
+}
 
 export function FiberPlayground() {
-  const fiber = useRef<any>(null);
-  const [status, setStatus] = useState('Checking browser isolation…');
-  const [info, setInfo] = useState<any>();
-  const [peers, setPeers] = useState<any>();
-  const [address, setAddress] = useState('');
+  const node = useRef<Fiber | undefined>(undefined);
+  const stop = useRef<(() => void) | undefined>(undefined);
+  const operation = useRef(false);
+  const mounted = useRef(false);
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [invoice, setInvoice] = useState('');
 
-  useEffect(() => () => { void fiber.current?.stop().catch(() => undefined); }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; stop.current?.(); };
+  }, []);
+
+  const running = snapshot !== undefined;
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      const instance = node.current;
+      if (!instance || operation.current || document.hidden) return;
+      operation.current = true;
+      void readSnapshot(instance).then(result => {
+        if (mounted.current) setSnapshot(result);
+      }).catch(() => { /* The manual refresh reports errors. */ }).finally(() => {
+        operation.current = false;
+      });
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [running]);
+
+  async function refresh(instance: Fiber) {
+    const result = await readSnapshot(instance);
+    if (mounted.current) setSnapshot(result);
+    return result;
+  }
 
   async function start() {
+    if (operation.current || node.current) return;
+    if (!window.crossOriginIsolated || !navigator.locks) {
+      setError('Open Fiber directly in a browser that supports cross-origin isolation and Web Locks.');
+      return;
+    }
+    operation.current = true;
+    setBusy('Starting the browser node…');
     setError('');
-    if (!window.crossOriginIsolated) { setError('Fiber WASM needs a cross-origin isolated HTTPS page.'); return; }
+    let release!: () => void;
+    const stopped = new Promise<void>(resolve => { release = resolve; });
+    stop.current = release;
     try {
-      const {Fiber, randomSecretKey} = await import('@nervosnetwork/fiber-js');
-      const stored = localStorage.getItem(keyStorage);
-      const storedCkb = localStorage.getItem(ckbKeyStorage);
-      const key = stored ? toBytes(stored) : randomSecretKey();
-      const ckbKey = storedCkb ? toBytes(storedCkb) : randomSecretKey();
-      localStorage.setItem(keyStorage, toBase64(key));
-      localStorage.setItem(ckbKeyStorage, toBase64(ckbKey));
-      const instance = new Fiber();
-      const config = instance.getDefaultConfig('testnet', 'https://testnet.ckbapp.dev/')
-        .replace(/bootnode_addrs:\n(?:\s+- .*\n)+/, `bootnode_addrs:\n    - "${PEER}"\n`)
-        .replace('announce_listening_addr: true', 'announce_listening_addr: false');
-      await instance.start(config, key, ckbKey, undefined, 'info', 'trycove:testnet:fiber');
-      fiber.current = instance;
-      try {
-        await Promise.race([instance.connectPeer({address: PEER, save: true}), new Promise((_, reject) => setTimeout(() => reject(new Error('Fiber WSS peer connection timed out.')), 10_000))]);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Fiber WSS peer connection failed.');
+      await navigator.locks.request('trycove:fiber:testnet', {ifAvailable: true}, async lock => {
+        if (!lock) throw new Error('Fiber is already running in another tab in this browser.');
+        try {
+          const instance = await createBrowserFiber(value => { node.current = value; });
+          if (!mounted.current) return;
+          await refresh(instance);
+          operation.current = false;
+          if (mounted.current) setBusy('');
+          void connectRouter(instance).catch(() => { /* The page exposes reconnect when needed. */ });
+          await stopped;
+        } finally {
+          await node.current?.stop().catch(() => undefined);
+          node.current = undefined;
+        }
+      });
+    } catch (cause) {
+      if (mounted.current) setError(cause instanceof Error ? cause.message : 'Fiber could not start.');
+    } finally {
+      operation.current = false;
+      if (mounted.current) setBusy('');
+    }
+  }
+
+  async function run(label: string, action: (instance: Fiber) => Promise<void>) {
+    const instance = node.current;
+    if (!instance || operation.current) return;
+    operation.current = true;
+    setBusy(label);
+    setError('');
+    try { await action(instance); }
+    catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : 'Fiber could not complete the operation.'); }
+    finally {
+      operation.current = false;
+      if (mounted.current) setBusy('');
+    }
+  }
+
+  async function open(instance: Fiber) {
+    const current = await refresh(instance);
+    if (!current.connected || current.opening || (current.channel &&
+      (current.channel.state.state_name !== 'Closed' || current.settlement !== 'committed'))) {
+      throw new Error('Wait for the existing channel to settle and reconnect to the testnet peer.');
+    }
+    if (current.balance === undefined || current.balance <= channelCapacity) {
+      throw new Error('Channel funding requires 500 testnet CKB plus transaction fees in this browser’s funding address.');
+    }
+    localStorage.setItem(openingKey, 'requested');
+    setSnapshot({...current, opening: true});
+    await instance.openChannel({pubkey: router.pubkey, funding_amount: rpcNumber(channelCapacity), public: true});
+    await refresh(instance);
+  }
+
+  async function send(instance: Fiber) {
+    const input = invoice.trim();
+    if (input.length > 4096 || !/^fibt/i.test(input)) throw new Error('Enter a Fiber testnet invoice for exactly 1 CKB.');
+    const parsed = (await instance.parseInvoice({invoice: input})).invoice;
+    if (parsed.currency !== 'Fibt' || !parsed.amount || BigInt(parsed.amount) !== oneCkb ||
+      parsed.data.attrs.some(value => 'UdtScript' in value)) {
+      throw new Error('Enter a Fiber testnet invoice for exactly 1 CKB.');
+    }
+    const hash = parsed.data.payment_hash;
+    const existing = readPayments().filter(item => item.direction === 'sent');
+    if (existing.some(item => item.hash === hash)) throw new Error('That invoice is already in this browser’s payment history.');
+    const last = existing[0];
+    if (last) {
+      const previous = await instance.getPayment({payment_hash: last.hash}).catch(() => undefined);
+      if (previous?.status !== 'Success' && previous?.status !== 'Failed') {
+        throw new Error('Refresh the previous payment’s status before making another payment.');
       }
-      const node = await instance.nodeInfo();
-      const signer = new SignerCkbPrivateKey(new ClientPublicTestnet(), hexFrom(ckbKey) as `0x${string}`);
-      setAddress(await signer.getRecommendedAddress());
-      setInfo(node);
-      setPeers(await instance.listPeers());
-      setStatus('Browser Fiber node is running.');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Fiber WASM failed to start.'); setStatus('Fiber startup failed.'); }
+    }
+    const params = {invoice: input, max_fee_amount: rpcNumber(maxPaymentFee), max_parts: '0x1' as HexString,
+      trampoline_hops: [router.pubkey]};
+    await instance.sendPayment({...params, dry_run: true});
+    recordPayment(hash, 'sent');
+    try { await instance.sendPayment(params); }
+    finally { await refresh(instance); }
   }
 
-  async function refresh() {
-    if (!fiber.current) return;
-    try { setInfo(await fiber.current.nodeInfo()); setPeers(await fiber.current.listPeers()); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Fiber state read failed.'); }
-  }
-
+  const channel = snapshot?.channel;
+  const ready = snapshot?.connected && channel?.state.state_name === 'ChannelReady' && channel.enabled;
+  const buttonDisabled = Boolean(busy);
   return <section className="stack" aria-labelledby="fiber-title">
-    <p className="eyebrow">Phase 2 · browser-native Fiber</p>
     <h1 id="fiber-title">Fiber testnet playground</h1>
-    <p>{status}</p>
-    <p>This page starts the official Fiber WASM node inside this browser and stores its node state in IndexedDB. It does not run a local node.</p>
-    {!info && <button className="button" type="button" onClick={() => void start()}>Start browser Fiber node</button>}
+    <p>Run a Fiber node in this browser, open a testnet channel, and exchange 1 CKB payments.</p>
+    {busy && <p role="status">{busy}</p>}
     {error && <p role="alert">{error}</p>}
-    {info && <dl><dt>Node pubkey</dt><dd><code>{info.pubkey}</code></dd><dt>Network</dt><dd>Testnet</dd><dt>CKB funding address</dt><dd><code>{address}</code></dd><dt>Peers</dt><dd>{peers?.peers?.length ?? 0}</dd></dl>}
-    {info && <><p>Fund this browser-specific address with Testnet CKB, then use the official Fiber channel flow. The page keeps the Fiber key in this browser profile only.</p><a className="button secondary" href="https://faucet.nervos.org/" target="_blank" rel="noreferrer">Open Testnet faucet</a><button className="button secondary" type="button" onClick={() => void refresh()}>Refresh Fiber state</button></>}
+    {!snapshot && <button className="button" disabled={buttonDisabled} type="button" onClick={() => void start()}>Start browser Fiber node</button>}
+    {snapshot && <>
+      <dl>
+        <dt>Fiber node</dt><dd style={{overflowWrap: 'anywhere'}}><code>{snapshot.info.pubkey}</code></dd>
+        <dt>Testnet peer</dt><dd>{snapshot.connected ? 'Connected to Bottle' : 'Disconnected'}</dd>
+        <dt>CKB funding address</dt><dd style={{overflowWrap: 'anywhere'}}><code>{snapshot.address}</code></dd>
+        <dt>Spendable on-chain balance</dt><dd>{snapshot.balance === undefined ? 'Unavailable' : `${fixedPointToString(snapshot.balance)} CKB`}</dd>
+        <dt>Channel</dt><dd>{channel?.state.state_name ?? (snapshot.opening ? 'Awaiting channel status' : 'Not open')}</dd>
+        {channel && <><dt>Outbound balance</dt><dd>{fixedPointToString(BigInt(channel.local_balance))} CKB</dd>
+          <dt>Inbound balance</dt><dd>{fixedPointToString(BigInt(channel.remote_balance))} CKB</dd></>}
+        {channel?.shutdown_transaction_hash && <><dt>Channel close transaction</dt><dd style={{overflowWrap: 'anywhere'}}><code>{channel.shutdown_transaction_hash}</code> · {snapshot.settlement ?? 'Awaiting confirmation'}</dd></>}
+      </dl>
+      <div className="bar">
+        <button className="button secondary" type="button" disabled={buttonDisabled} onClick={() => void run('Checking Fiber state…', async instance => { await refresh(instance); })}>Refresh state</button>
+        {!snapshot.connected && <button className="button secondary" type="button" disabled={buttonDisabled} onClick={() => void run('Connecting to the testnet peer…', async instance => { await connectRouter(instance); await refresh(instance); })}>Reconnect</button>}
+      </div>
+      <section className="stack" aria-label="Channel funding">
+        <h2>Open a testnet channel</h2>
+        <p>Funding requires 500 testnet CKB plus fees. This browser retains the testnet keys and channel state between visits.</p>
+        <div className="bar">
+          <a className="button secondary" href="https://faucet.nervos.org/" target="_blank" rel="noreferrer">Open Testnet faucet</a>
+          <button className="button" type="button" disabled={buttonDisabled || !snapshot.connected || snapshot.opening || (snapshot.balance ?? 0n) <= channelCapacity ||
+            Boolean(channel && (channel.state.state_name !== 'Closed' || snapshot.settlement !== 'committed'))} onClick={() => void run('Requesting a channel…', open)}>Open 500 CKB channel</button>
+        </div>
+      </section>
+      {ready && <section className="stack" aria-label="Testnet payments">
+        <h2>Send or receive 1 CKB</h2>
+        <form className="stack" onSubmit={event => {event.preventDefault(); void run('Checking and sending the invoice payment…', send);}}>
+          <label htmlFor="fiber-send-invoice">Fiber testnet invoice</label>
+          <textarea id="fiber-send-invoice" value={invoice} onChange={event => setInvoice(event.target.value)} maxLength={4096} required />
+          <p>Maximum routing fee: 1 testnet CKB.</p>
+          <button className="button" disabled={buttonDisabled || BigInt(channel.local_balance) < oneCkb + maxPaymentFee} type="submit">Pay 1 CKB invoice</button>
+        </form>
+        <button className="button secondary" type="button" disabled={buttonDisabled || BigInt(channel.remote_balance) < oneCkb} onClick={() => void run('Creating an invoice…', async instance => {
+          // Supported by the v0.10.1 RPC. The wrapper's types omit this field.
+          const params = {amount: rpcNumber(oneCkb), currency: 'Fibt' as const, payment_preimage: newPreimage(),
+            expiry: '0xe10' as HexString, allow_trampoline_routing: true};
+          const result = await instance.newInvoice(params);
+          recordPayment(result.invoice.data.payment_hash, 'received');
+          await refresh(instance);
+        })}>Create 1 CKB invoice</button>
+      </section>}
+      {snapshot.lastInvoice && <label htmlFor="fiber-receive-invoice">Latest receive invoice · {snapshot.lastInvoice.status}
+        <textarea id="fiber-receive-invoice" readOnly value={snapshot.lastInvoice.invoice_address} onFocus={event => event.currentTarget.select()} />
+      </label>}
+      {snapshot.receipts.length > 0 && <section className="stack" aria-label="Payment history">
+        <h2>Payment history</h2>
+        <ul>{snapshot.receipts.map(item => <li key={`${item.direction}:${item.hash}`} style={{overflowWrap: 'anywhere'}}>{item.direction === 'sent' ? 'Sent' : 'Received'} · {item.status} · <code>{item.hash}</code></li>)}</ul>
+      </section>}
+      {ready && <button className="button secondary" type="button" disabled={buttonDisabled} onClick={() => void run('Requesting cooperative channel close…', async instance => {
+        await instance.shutdownChannel({channel_id: channel.channel_id, force: false});
+        await refresh(instance);
+      })}>Close channel and return funds</button>}
+    </>}
   </section>;
 }

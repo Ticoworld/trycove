@@ -41,7 +41,7 @@ Use a fresh isolated HTTPS preview and a disposable database branch. Keep two te
 8. Revoke the funding pool, resolve any pending journal entry, close it and inspect the recovery sweep to the saved recovery address.
 9. Repeat the journey on a physical phone. Record device and browser details and mark every step as completed, failed, skipped or stuck.
 
-Phase 1 passes only when the rows above have current evidence from this run and the physical-device check. Phase 2 is browser-based Fiber WASM, starting from the existing qualified OffCKB/Fiber experiments after that gate.
+Phase 1 stays open for human acceptance. Preserve the funded phone allocation while browser-based Fiber WASM develops in parallel from the existing OffCKB/Fiber experiments. The phone check is a Phase 1 acceptance gate only.
 
 
 

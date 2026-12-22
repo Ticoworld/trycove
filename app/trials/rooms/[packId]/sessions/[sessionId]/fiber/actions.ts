@@ -2,7 +2,7 @@
 
 import {cookies} from 'next/headers';
 import {revalidatePath} from 'next/cache';
-import {ClientPublicTestnet,SignerCkbPublicKey,recoverMessageSecp256k1} from '@ckb-ccc/core';
+import {ClientPublicTestnet,SignerCkbPublicKey,verifyMessageCkbSecp256k1} from '@ckb-ccc/core';
 import {z} from 'zod';
 import {requireUser} from '@/lib/authorization';
 import {fiberFundingChallenge,recordFiberReturn} from '@/lib/trials/fiber-allocation';
@@ -20,12 +20,13 @@ async function access(packId:string, sessionId:string) {
   return {userId:user.id, token, path:`/trials/rooms/${packId}/sessions/${sessionId}/fiber`};
 }
 
-export async function requestFiberAllocation(packId:string, sessionId:string, signature:string) {
+export async function requestFiberAllocation(packId:string, sessionId:string, publicKey:string, signature:string) {
   const {userId, token, path} = await access(packId,sessionId);
   const proof = z.string().regex(/^0x[0-9a-f]{130}$/i).parse(signature);
   const client = new ClientPublicTestnet({url:PUDGE_RPC_URL,fallbacks:[]});
-  const publicKey = recoverMessageSecp256k1(fiberFundingChallenge(sessionId),proof);
-  const address = await new SignerCkbPublicKey(client,publicKey).getRecommendedAddress();
+  const key = z.string().regex(/^0x0[23][0-9a-f]{64}$/i).parse(publicKey);
+  if (!verifyMessageCkbSecp256k1(fiberFundingChallenge(sessionId),proof,key)) throw new Error('The browser wallet proof did not match this session.');
+  const address = await new SignerCkbPublicKey(client,key).getRecommendedAddress();
   await reservePudge({sessionId, token, userId, address, fiberPackId:packId});
   revalidatePath(path);
   return address;

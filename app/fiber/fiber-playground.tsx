@@ -19,7 +19,7 @@ type ManagedFunding = {
   amountCkb: number;
   challenge: string;
   allocation?: {state:string;address:string;returnAddress:string;payoutTx:string|null;returnTx:string|null;returnedShannons:string|null};
-  request: (signature:string) => Promise<string>;
+  request: (publicKey:string,signature:string) => Promise<string>;
   confirmReturn: (hash:string) => Promise<string|null>;
 };
 type Snapshot = {
@@ -249,8 +249,10 @@ export function FiberPlayground({sessionId,managed}: {sessionId?: string;managed
         {managed && sessionId && <div id="fiber-room-funding" className="stack">
           {managed.allocation?.payoutTx && <a href={`https://pudge.explorer.nervos.org/transaction/${managed.allocation.payoutTx}`}>View verified trial payout</a>}
           {!managed.allocation && !fundingExpired && <button className="button secondary" type="button" disabled={buttonDisabled || Boolean(fundingNote)} onClick={() => void run('Reserving testnet funding…', async () => {
-            const signature = await fiberBrowserSigner(sessionId).signMessageRaw(managed.challenge);
-            if (await managed.request(signature) !== snapshot.address) throw new Error('The allocation address did not match this Fiber node.');
+            const signer = fiberBrowserSigner(sessionId);
+            if (await signer.getRecommendedAddress() !== snapshot.address) throw new Error('The wallet does not match this Fiber node.');
+            const [publicKey, signature] = await Promise.all([signer.getIdentity(),signer.signMessageRaw(managed.challenge)]);
+            if (await managed.request(publicKey,signature) !== snapshot.address) throw new Error('The allocation address did not match this Fiber node.');
             setFundingNote('Funding for this browser is reserved.');
           })}>Request {managed.amountCkb} testnet CKB</button>}
           {waitingForPayout && <p role="status">Funding reserved. Awaiting verified payout.</p>}

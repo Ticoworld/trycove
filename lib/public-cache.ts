@@ -25,7 +25,8 @@ export const unpack = <T>(text: string): T => JSON.parse(text, (_, value) => {
  */
 export function publicData<A extends (string | boolean | undefined)[], T>(name: string, load: (...args: A) => Promise<T>) {
   // These settings decide what is public, so a copy made under one never answers for another.
-  const key = [name, 'v1', process.env.TRYCOVE_QUALIFIED_PREVIEW ?? '', process.env.TRYCOVE_INCLUDE_PUBLISHED_LEGACY ?? ''];
+  const isolatedPreview = process.env.TRYCOVE_MANAGED_PREVIEW_REQUIRED==='1' ? process.env.VERCEL_URL : undefined;
+  const key = [name, 'v1', process.env.TRYCOVE_QUALIFIED_PREVIEW ?? '', process.env.TRYCOVE_INCLUDE_PUBLISHED_LEGACY ?? '', ...(isolatedPreview ? [isolatedPreview] : [])];
   // Scripts and tests run outside Next.js, where there is nowhere to keep a copy.
   if (!process.env.NEXT_RUNTIME) return cache(load);
   const saved = unstable_cache(async (...args: A) => pack(await load(...args)), key, {tags: [TAG], revalidate: SECONDS});

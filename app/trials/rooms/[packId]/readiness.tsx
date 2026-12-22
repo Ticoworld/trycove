@@ -8,17 +8,18 @@ const wallets = {
   'provider-identity':'Managed test identity',
 };
 
-export function TrialReadiness({readiness}:{readiness:NonNullable<GuidedTrialDefinition['readiness']>}) {
+export function TrialReadiness({readiness,preparedWallet=false}:{readiness:NonNullable<GuidedTrialDefinition['readiness']>;preparedWallet?:boolean}) {
   return <>
     <dl>
       <dt>Is it up?</dt><dd>{readiness.availability==='available'?'Yes':readiness.availability==='intermittent'?'Sometimes':'Not right now'}, says the builder</dd>
       <dt>Works on</dt><dd>{readiness.devices.map(device=>device==='desktop'?'Desktop':'Mobile').join(' and ')}</dd>
-      <dt>Wallet</dt><dd>{wallets[readiness.wallet]}{readiness.walletName&&` · ${readiness.walletName}`}</dd>
+      <dt>Wallet</dt><dd>{preparedWallet?'Trycove provides a funded test wallet':wallets[readiness.wallet]}{!preparedWallet&&readiness.walletName&&` · ${readiness.walletName}`}</dd>
     </dl>
     <DeviceHint devices={readiness.devices}/>
-    {readiness.pudge&&<p>Use the Pudge testnet and a <code>ckt1</code> address.
+    {preparedWallet&&<p>Keep this tab open while you pair the app and approve the payment.</p>}
+    {readiness.pudge&&!preparedWallet&&<p>Use the Pudge testnet and a <code>ckt1</code> address.
       {' '}<a href="https://faucet.nervos.org/" target="_blank" rel="noreferrer">Get free test CKB</a></p>}
-    {readiness.pudge&&readiness.pudgePreparation&&<div>
+    {readiness.pudge&&!preparedWallet&&readiness.pudgePreparation&&<div>
       <h3>Prepare your wallet</h3>
       <p>About {pudgePreparationTotal(readiness.pudgePreparation)} CKB, the builder estimates.</p>
       <ul><li>{readiness.pudgePreparation.spendCkb} CKB for the transaction</li>

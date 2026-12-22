@@ -72,7 +72,7 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
       {(readiness || !!prerequisites?.length) && <section>
         <h2>Have this ready</h2>
         {!!prerequisites?.length && <ul>{prerequisites.map((item, index) => <li key={index}>{item}</li>)}</ul>}
-        {readiness && <TrialReadiness readiness={readiness}/>}
+        {readiness && <TrialReadiness readiness={readiness} preparedWallet={definition.preparedResource?.walletOnly}/>}
       </section>}
       <section id="safety">
         <h2>Stay safe</h2>

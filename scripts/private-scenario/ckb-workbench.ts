@@ -3,7 +3,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {Address,Transaction,type Hex} from '@ckb-ccc/core';
+import {Address,Transaction,type Hex,type Script} from '@ckb-ccc/core';
 import {CKB_WORKBENCH_RECIPE,parseWorkbenchIntent,WORKBENCH_CAPACITY,WORKBENCH_FEE,
   type WorkbenchCell,type WorkbenchState} from '../../lib/trials/ckb-workbench';
 import {DevnetSigner,localClient,readCommit,startDevnet,waitFor,type OutPoint} from './devnet';
@@ -19,6 +19,7 @@ type Lease = {
   input?: WorkbenchCell;
   transaction?: Transaction;
   signed?: Transaction;
+  simulatedAckLost?: boolean;
   receipt?: string;
   drafting?: boolean;
 };
@@ -80,11 +81,13 @@ async function draft(lease: Lease, request: IncomingMessage) {
   const target=intent.destination==='self' ? source : await Address.fromString(receiver,chain.client);
   const transaction=Transaction.from({
     inputs:[{previousOutput:{txHash:chain.seed.tx_hash,index:chain.seed.index}}],
-    outputs:[{lock:target.script,capacity:BigInt(intent.shannons)},
-      {lock:source.script,capacity:WORKBENCH_CAPACITY-BigInt(intent.shannons)-WORKBENCH_FEE}],
+    outputs:[{lock:target.script,capacity:BigInt(intent.shannons),type:null},
+      {lock:source.script,capacity:WORKBENCH_CAPACITY-BigInt(intent.shannons)-WORKBENCH_FEE,type:null}],
     outputsData:['0x','0x'],
   });
-  transaction.cellDeps=[chain.secpCellDep];
+  for (const output of transaction.outputs) (output as {type?: Script|null}).type=null;
+  const related=await signer.getRelatedScripts(transaction);
+  transaction.cellDeps=related.flatMap(item=>item.cellDeps.map(info=>info.cellDep));
   const hash=transaction.hash();
   lease.transaction=transaction;
   lease.state={...lease.state,draft:{hash,intent,fee:WORKBENCH_FEE.toString(),
@@ -99,10 +102,20 @@ async function execute(lease: Lease, transaction: Transaction) {
   if (lease.expires<=Date.now()) throw new Error('The workspace expired.');
   const signed=lease.signed??=await signer.signTransaction(transaction);
   const hash=signed.hash();
-  if (hash!==draft.hash) throw new Error('The transaction changed after review.');
+  if (signed.inputs.length!==transaction.inputs.length || signed.outputs.length!==transaction.outputs.length ||
+      signed.inputs.some((input,index)=>input.previousOutput.txHash!==transaction.inputs[index].previousOutput.txHash ||
+        input.previousOutput.index!==transaction.inputs[index].previousOutput.index) ||
+      signed.outputs.some((output,index)=>!output.lock.eq(transaction.outputs[index].lock) ||
+        output.capacity!==transaction.outputs[index].capacity || output.type!==transaction.outputs[index].type ||
+        signed.outputsData[index]!==transaction.outputsData[index]))
+    throw new Error('The signed transaction changed the reviewed inputs or outputs.');
   const existing=await chain.client.getTransaction(hash);
   if (!existing || existing.status==='unknown') {
     if (await chain.client.sendTransaction(signed)!==hash) throw new Error('CKB returned a different transaction ID.');
+    if (process.env.TRYCOVE_CKB_WORKBENCH_SIMULATE_ACK_LOSS==='1' && !lease.simulatedAckLost) {
+      lease.simulatedAckLost=true;
+      throw new Error('Simulated lost broadcast acknowledgement after CKB accepted the transaction.');
+    }
   }
   const committed=await waitFor('the reviewed transaction to commit',()=>readCommit(chain.rpc,hash),35_000);
   const inputStatus=await liveStatus(chain,chain.seed);
@@ -175,4 +188,3 @@ export function createCkbWorkbench(binary: string, capacity: number, otherActive
     return send(response,409,{error:'This action is unavailable for the current workspace.'});
   }};
 }
-

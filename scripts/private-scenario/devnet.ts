@@ -97,6 +97,7 @@ export class DevnetSigner extends SignerCkbPrivateKey {
     const transaction = Transaction.from(txLike);
     const {script} = await this.getAddressObjSecp256k1();
     const inputs = await Promise.all(transaction.inputs.map(input => input.getCell(this.client)));
+    for (const input of inputs) if (input) (input.cellOutput as {type?:Script|null}).type ??= null;
     if (!inputs.length || inputs.some(input => !input.cellOutput.lock.eq(script))) {
       throw new Error('Fixture signer only signs its own ordinary secp256k1 inputs.');
     }
@@ -148,6 +149,13 @@ export async function startDevnet(binary: string, directory: string, lease: stri
       [KnownScript.Secp256k1Blake160]: {
         codeHash: sponsor.codeHash, hashType: sponsor.hashType,
         cellDeps: [{cellDep: {outPoint: {txHash: deps.hash, index: 0}, depType: 'depGroup'}}],
+      },
+      // OffCKB's CCC export includes DAO metadata as well as the secp lock.
+      // CCC resolves this known script while preparing ordinary transactions.
+      [KnownScript.NervosDao]: {
+        codeHash: '0x82d76d1b75fe2fd9a27dfbaa65a039221a380d76c926f378d3f81cf3e7e13f2e',
+        hashType: 'type',
+        cellDeps: [{cellDep: {outPoint: {txHash: '0x5f93600038e2b2e64bff434f0456ec3f7a48cbe59f3c413161c20a765a7cdd7a', index: 2}, depType: 'code'}}],
       },
     }});
     miner = await launch(binary, 'miner', directory);

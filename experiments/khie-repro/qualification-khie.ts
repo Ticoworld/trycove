@@ -25,6 +25,7 @@ export async function withTrycoveKhie<T>(
   control?: {
     addressDialTimeout?: number;
     ingressAddress?: string;
+    onStage?: (stage: 'provider-reserved' | 'connector-authenticated' | 'paired' | 'connector-authorized') => void;
     onResponse?: (method: string, response: Awaited<ReturnType<import('@ckb-ccc/core').JsonRpcTransport['request']>>) => void | Promise<void>;
   },
 ): Promise<T> {
@@ -57,6 +58,7 @@ export async function withTrycoveKhie<T>(
     if (!await session.value.connectRelay(relayAddress ?? String(relay?.getMultiaddrs()[0])) || !endpoint) {
       throw failure ?? new Error('Trycove Khie provider did not advertise a reserved circuit.');
     }
+    control?.onStage?.('provider-reserved');
     const connectorNode = await createLibp2p({
       ...network,
       connectionManager: control?.addressDialTimeout ? {addressDialTimeout: control.addressDialTimeout} : undefined,
@@ -70,12 +72,14 @@ export async function withTrycoveKhie<T>(
         const {multiaddr} = await import('@multiformats/multiaddr');
         const ingress = multiaddr(control.ingressAddress) as unknown as Parameters<typeof connectorNode.dial>[0];
         await connectorNode.dial(ingress,{signal:AbortSignal.timeout(20_000)});
+        control.onStage?.('connector-authenticated');
       }
       const targetEndpoint = control?.ingressAddress
         ? await (await import('./relay-test-ingress')).atRelayIngress(endpoint,control.ingressAddress)
         : endpoint;
       const target = await Libp2p.decodePairingEndpoint(targetEndpoint,'provider');
       const paired = await connectorNode.services.pairing.pair(target,{signal:AbortSignal.timeout(Math.max(20_000, control?.addressDialTimeout ?? 0))});
+      control?.onStage?.('paired');
       const transport = new Libp2p.JsonRpcTransportLibp2p(connectorNode,paired,{protocol:'/nervos-ckb/khie/json-rpc/0.0.1'});
       const connector = await SignerJsonRpc.new(client,{transport: control?.onResponse ? {
         async request(payload, options) {
@@ -85,6 +89,7 @@ export async function withTrycoveKhie<T>(
         },
       } : transport});
       await connector.connect();
+      control?.onStage?.('connector-authorized');
       return await run(connector);
     } finally {
       await connectorNode.stop();

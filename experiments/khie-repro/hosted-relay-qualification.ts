@@ -48,6 +48,9 @@ async function main() {
     }, address, {
       addressDialTimeout: addressDialTimeout || undefined,
       ingressAddress: process.env.TRYCOVE_KHIE_LAB_CONNECTOR_INGRESS,
+      onStage(stage) {
+        console.log(JSON.stringify({stage:`khie-${stage}`,session:index+1,elapsedMs:Math.round(performance.now()-start)}));
+      },
       onResponse(method,response) {
         if(process.env.TRYCOVE_KHIE_LAB_DROP_IDENTITY_RESULT!=='1')return;
         if(!dropped&&method==='get_identity'&&!response.error){

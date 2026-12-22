@@ -16,6 +16,7 @@ This is a focused maintainer proposal based on runtime evidence from the Trycove
 2. With aligned dependencies, native and browser transport authentication succeed through WSS and the relay peer identity matches the requested `/p2p` component.
 3. Relay reservation is asynchronous. `getMultiaddrs()` is initially empty and becomes populated later. A caller must await the first advertised circuit address before encoding a Khie endpoint.
 4. Trycove also had an application startup race where `connectRelay()` could run before the browser node existed. The session now waits for node readiness.
+5. A separate request recovery failure reproduced with CCC Core `1.25.1` loaded through both package entry points. The CommonJS `JsonRpcError` and ESM `JsonRpcError` have distinct constructors. A provider throwing the CommonJS duplicate-request error was serialized by the ESM Khie service as `-32603`. CCC retries the original request ID and uses `get_result` only after receiving `-32005`. Normalizing the provider's known typed errors at the service boundary restored that exchange on both hosted test sessions.
 
 ## Proposed upstream improvements
 
@@ -23,5 +24,6 @@ This is a focused maintainer proposal based on runtime evidence from the Trycove
 - Make relay reservation completion explicit in the public Khie setup path, or expose a promise/event for the first advertised circuit address.
 - Expose structured stages for relay dial, authenticated connection, reservation and address publication so applications can show the actual failed stage instead of a generic retry state.
 - Add a browser/WSS relay fixture to the CCC Khie test suite covering delayed reservation and a `/p2p-circuit/p2p/<peer>` advertised address.
+- Provide a supported way to serialize typed CCC JSON-RPC errors across package entry points. Preserve the numeric code for recognized provider errors and retain the generic internal-error response for unexpected exceptions. That changes no wire format. `tests/khie-rpc-recovery.test.ts` is a control: discard the first signed response, retry the original ID, observe `-32005` and `get_result`, and assert one approval and one signing operation.
 
 These are proposals, not claims of an upstream defect. The local reproduction and browser evidence are retained in this repository.

@@ -1,8 +1,8 @@
 # Phase 1 browser-first qualification
 
-**Working status:** Khie public relay is blocked, but Khie itself is not abandoned. A disposable standards-compatible local relay now pairs two CCC-compatible peers with the aligned libp2p dependency generation. Remote browser qualification and the bounded Pudge transaction remain open.
+**Working status:** An isolated HTTPS Trial Room completed a funded QuotaCell payment and recovery with the official CCC connector. The distributed Vercel relay preserves its peer ID. Post-replacement reads and duplicate-request recovery have passed controlled tests. Occasional new-session failures during replacement, hosted payment interruption and physical-phone acceptance remain open.
 
-This document is the current handoff for the browser-first access phase after redesign commit `0d1fb74`. It preserves the product-to-people and product-to-product paths and records evidence states separately.
+This document records browser-first qualification after redesign commit `0d1fb74`.
 
 ## Existing implementation
 
@@ -17,13 +17,13 @@ This document is the current handoff for the browser-first access phase after re
 
 | Area | Current state | Acceptance still required |
 | --- | --- | --- |
-| Khie relay reproduction | Implemented locally from pinned CCC/libp2p dependencies | Pair with the official CCC application in an isolated HTTPS preview and retain the peer, request and disconnect evidence |
-| Prepared identity | Implemented with assignment and expiry checks | Independent browser run with two concurrent sessions, reload, interrupted connection and expiry |
-| Temporary signing policy | Unit-tested and enforced at the route boundary | Real Pudge transaction through the intended application flow, with the signed request and chain receipt retained |
-| Pudge funding | Production payout, cap, revocation and recovery evidence exists in the funding register | Repeat the browser-first journey with the current release and independently inspect the transaction and recovery sweep |
-| QuotaCell Pocket | Prepared provisioning and receiver checks exist. Earlier hosted receipt is owner-reported for the application payment | Deploy the corrected receiver, complete the same-session walkthrough and independently verify the application state and transaction |
-| Physical phone | Responsive layouts and device guidance exist | Human test on a physical handset, recording browser, OS, wallet and transaction evidence |
-| HTTPS preview | Existing isolated Netlify previews are documented | Run the complete journey on the current commit and record the preview URL and exact deployment revision |
+| Khie relay | Official CCC paired with the routed HTTPS relay. Two simultaneous native CCC sessions recovered their own identities after the lab owner connection was stopped. An earlier replacement run had one success and a stream reset during the other session's setup. | Repeat forced replacement in the browser during a payment |
+| Prepared identity | Hosted Trial Room assigned an isolated fee wallet and Pocket. The phone allocation was funded and unassigned at setup. | Browser exercise with two funded sessions, reload and expiry |
+| Temporary signing policy | The hosted receiver rejected 62 CKB. CCC signed the permitted 61 CKB. The request-loss regression recovered the first signed result without a second approval or signing operation. | Interrupt a funded request and independently reconcile its final state |
+| QuotaCell Pocket | Pudge confirmed the trial payment, Pocket close, and both fee-wallet and recipient recovery. The closed Pocket retained 134 CKB. | Repeat on a physical phone |
+| HTTPS preview | The `codex/phase1-hosted-vercel` branch deployment at `638143c` showed its enrollment code field and rejected an invalid code in the browser. | Complete the [protected phone preview](https://trycove-phase1-preview-git-ae77e5-timothy-chinecherems-projects.vercel.app/trials/rooms/phase1-quotacell-payment) on cellular data |
+
+The [hosting experiment](../experiments/khie-hosting/README.md) links the independently checked Pudge transactions.
 
 A build, unit suite, deployment, observer result or owner report cannot close these rows by itself. The acceptance record must distinguish source claims, implementation, independent chain checks, human actions and adoption.
 
@@ -72,9 +72,8 @@ operation can increase counters and reactivate existing delegates, but preserves
 the delegate keys and payout locks. Reusing it would share an identity across
 testers, so managed Pocket assignments are single use.
 
-The relay can hold a stable peer ID with `TRYCOVE_KHIE_RELAY_KEY_FILE` and
-advertise the configured public WSS hostname through
-`TRYCOVE_KHIE_RELAY_PUBLIC_HOST`. Keep this process separate from the wallet
-worker. A Cloudflare Quick Tunnel is suitable for acceptance runs. An
-always-on host and a stable hostname are still needed for reliable public
-operation. The upstream proposal remains in [Khie remote pairing investigation](khie-upstream-proposal.md).
+The isolated Vercel relay uses a stable peer ID and a dedicated Neon database
+to route live streams to one elected relay owner. Its database and credentials
+are separate from managed wallets. Free-tier usage has been measured for
+testing. Sustained capacity depends on active connection hours. The upstream
+proposal remains in [Khie remote pairing investigation](khie-upstream-proposal.md).

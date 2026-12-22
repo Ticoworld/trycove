@@ -2,7 +2,35 @@
 
 This isolated experiment runs the existing libp2p relay stack behind a provider's HTTP upgrade. The WebSocket adapter forwards binary traffic only to its own loopback relay. The deployment has no application database, funded wallet, or signing keys. Its separate Ed25519 relay identity is supplied through server-side environment settings.
 
-## Hosted observations
+## Cross-instance experiment
+
+An isolated Postgres database delivers ordered opaque frame chunks to one active libp2p owner. A session advisory lock elects that owner. The stock relay holds its normal reservations and live connections in memory. Alternate ingress instances forward live bytes through direct TLS-verified `LISTEN`/`NOTIFY` sessions. The database stores no frames or wallet state. The lab closes streams when the owner session is lost.
+
+| Check | Observed result |
+| --- | --- |
+| Process-local baseline | With one authenticated peer ID across two processes, the provider reserved on one process and a connector routed to the other received `NO_RESERVATION`. |
+| Live routing | Two distinct Vercel ingresses exchanged bytes with the elected owner while only the owner held reservations. Service logs recorded instance UUID, route role and connection ordinal. |
+| Official browser | The unmodified CCC browser displayed the disposable provider's exact address after preconnecting through its built-in relay settings. The first attempt without preconnection timed out. |
+| Simultaneous users and renewal | Two independent native CCC sessions returned their separate identities and answered fresh RPCs at 90, 180, 270 and 315 seconds in the same run. A concurrent run before preconnection had one success and one duplicate request ID error. |
+| Owner replacement | Redeployment changed the Vercel instance UUID and kept the relay peer ID. The first redeploy and owner-session cut rebuilt the reservations, but the existing pairing's next RPC returned `Request ID already exists`. A repeat of the same interruption returned the correct identity from the existing pairing at 90 seconds. The optional read-only retry was enabled and did not fire. A separate owner-session cut without redeploy also passed. |
+| Funded Trial Room | The isolated HTTPS room automatically assigned a fresh Pocket. QuotaCell rejected 62 CKB. The official CCC connector signed the permitted 61 CKB using the existing protected Trycove signer. Trycove independently matched the receipt at six confirmations. |
+
+Funded testnet evidence:
+
+- [61 CKB payment](https://pudge.explorer.nervos.org/transaction/0x3ffce906cf51e42c1e3e0bd6006e354d50251e673626b0225b3871fd7681bc5a)
+- [Pocket close](https://pudge.explorer.nervos.org/transaction/0x54647250f1fecba5276c54cc79997516d222553649c8be895840b441279d183a)
+- [Delegate fee-cell recovery](https://pudge.explorer.nervos.org/transaction/0xaf1e99eae425e076802a1b889c6d87e5fff41889745f7d7a851500cb489f36bb)
+- [Recipient recovery](https://pudge.explorer.nervos.org/transaction/0x2fa795fb5d891e4d7a4f3faed935fee55f94630070013418226f9145346f37eb)
+
+The Pocket retained 134 CKB in its terminal cell. The QuotaCell preview used the official connector's deployment-specific relay option from commit `774075f`.
+
+The primary Vercel usage meter showed 89 function invocations, 21 seconds of active CPU and 1.00 GB-hour of provisioned memory. The alternate ingress showed 13 invocations, 9 seconds of CPU and 0.46 GB-hours. The combined snapshots include baseline tests and probes. Hobby includes 4 CPU-hours and 360 GB-hours a month. Two continuously active 2.05 GB instances would consume that memory allowance in about 88 hours. Neon metering was still reporting project-level totals without a reliable test-only delta. The relay branch ran at 0.25 CU on the existing Free project, where 100 CU-hours cover up to 400 hours at that allocation before other branch usage.
+
+To reproduce the forced split, configure two test deployments with the same dedicated relay identity, primary advertised hostname and `KHIE_LAB_BRIDGE_DATABASE`. Use the direct `verify-full` endpoint for the dedicated `khie_relay_lab` database. Set `TRYCOVE_KHIE_LAB_CONNECTOR_INGRESS` to the second public multiaddr with the same peer ID. The controls use the second ingress before pairing. The optional read-only retry flag `TRYCOVE_KHIE_LAB_RETRY_IDENTITY=1` issues a fresh identity request after an interruption.
+
+## Single-instance experiment
+
+### Hosted observations
 
 | Check | Observed result |
 | --- | --- |
@@ -23,6 +51,7 @@ The measured Vercel experiment fit within Hobby. At the observed 2.05 GB allocat
 - [Vercel WebSocket behavior](https://vercel.com/docs/functions/websockets)
 - [Vercel Hobby allowances](https://vercel.com/docs/plans/hobby)
 - [Netlify Server plan eligibility and metering](https://docs.netlify.com/build/server/)
+- [Neon Free allowances](https://neon.com/docs/introduction/plans)
 
 ## Reproduce
 

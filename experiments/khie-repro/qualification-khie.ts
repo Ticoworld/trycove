@@ -22,7 +22,7 @@ export async function withTrycoveKhie<T>(
   authorize: (transaction: Transaction) => boolean | Promise<boolean>,
   run: (connector: SignerJsonRpc) => Promise<T>,
   relayAddress?:string,
-  connectorAddressDialTimeout?: number,
+  control?: { addressDialTimeout?: number; ingressAddress?: string },
 ): Promise<T> {
   const [{createLibp2p}, {webSockets}, {circuitRelayTransport,circuitRelayServer}, {noise}, {yamux},
     {identify,identifyPush}, {Libp2p}] = await Promise.all([
@@ -55,15 +55,23 @@ export async function withTrycoveKhie<T>(
     }
     const connectorNode = await createLibp2p({
       ...network,
-      connectionManager: connectorAddressDialTimeout ? {addressDialTimeout: connectorAddressDialTimeout} : undefined,
+      connectionManager: control?.addressDialTimeout ? {addressDialTimeout: control.addressDialTimeout} : undefined,
       services:{
         identify:identify(), identifyPush:identifyPush(),
         pairing:Libp2p.pairingService({protocol:'/nervos-ckb/khie/pairing/0.0.1',pairedPeerTimeoutMs:120_000},() => true),
       },
     });
     try {
-      const target = await Libp2p.decodePairingEndpoint(endpoint,'provider');
-      const paired = await connectorNode.services.pairing.pair(target,{signal:AbortSignal.timeout(Math.max(20_000, connectorAddressDialTimeout ?? 0))});
+      if (control?.ingressAddress) {
+        const {multiaddr} = await import('@multiformats/multiaddr');
+        const ingress = multiaddr(control.ingressAddress) as unknown as Parameters<typeof connectorNode.dial>[0];
+        await connectorNode.dial(ingress,{signal:AbortSignal.timeout(20_000)});
+      }
+      const targetEndpoint = control?.ingressAddress
+        ? await (await import('./relay-test-ingress')).atRelayIngress(endpoint,control.ingressAddress)
+        : endpoint;
+      const target = await Libp2p.decodePairingEndpoint(targetEndpoint,'provider');
+      const paired = await connectorNode.services.pairing.pair(target,{signal:AbortSignal.timeout(Math.max(20_000, control?.addressDialTimeout ?? 0))});
       const transport = new Libp2p.JsonRpcTransportLibp2p(connectorNode,paired,{protocol:'/nervos-ckb/khie/json-rpc/0.0.1'});
       const connector = await SignerJsonRpc.new(client,{transport});
       await connector.connect();

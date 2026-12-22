@@ -9,6 +9,7 @@ import { identify, identifyPush } from '@libp2p/identify';
 import { webSockets } from '@libp2p/websockets';
 import { createLibp2p } from 'libp2p';
 import WebSocket, { WebSocketServer, createWebSocketStream } from 'ws';
+import { connectRelayBridge } from './postgres-bridge.mjs';
 
 export function createRelayServer() {
   const host = process.env.KHIE_LAB_HOST;
@@ -18,6 +19,8 @@ export function createRelayServer() {
   }
 
   const instance = randomUUID();
+  const busUrl = process.env.KHIE_LAB_BRIDGE_DATABASE;
+  let bridge;
   let startup;
   async function start() {
     const node = await createLibp2p({
@@ -37,7 +40,7 @@ export function createRelayServer() {
       await node.stop();
       throw new Error('Relay has no WebSocket listener.');
     }
-    return { peer: node.peerId.toString(), localPort };
+    return { peer: node.peerId.toString(), localPort, node };
   }
   function relay() {
     startup ??= start().catch(error => {
@@ -46,17 +49,29 @@ export function createRelayServer() {
     });
     return startup;
   }
+  async function localConnection(inbound) {
+    const { localPort } = await relay();
+    if (inbound.destroyed) return;
+    const upstream = new WebSocket('ws://127.0.0.1:' + localPort, { handshakeTimeout: 5000, perMessageDeflate: false, maxPayload: 1024 * 1024 });
+    const outbound = createWebSocketStream(upstream);
+    pipeline(inbound, outbound, () => inbound.destroy());
+    pipeline(outbound, inbound, () => upstream.terminate());
+  }
   const sockets = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 1024 * 1024 });
   let accepted = 0;
+  const routes = { owner: 0, edge: 0 };
   const server = createServer(async (req, res) => {
     if (req.method !== 'GET') {
       res.writeHead(405).end();
       return;
     }
     try {
-      const { peer } = await relay();
+      const { peer, node } = await relay();
+      const bus = bridge && await bridge.catch(() => undefined);
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ instance, peer, connected: sockets.clients.size, accepted, rssBytes: process.memoryUsage().rss, uptime: process.uptime() }));
+      res.end(JSON.stringify({ instance, peer, connected: sockets.clients.size, accepted, routes,
+        reservations: node.services.circuitRelay.reservations.size, bridge: bus?.status(),
+        rssBytes: process.memoryUsage().rss, uptime: process.uptime() }));
     } catch {
       res.writeHead(503).end();
     }
@@ -71,12 +86,15 @@ export function createRelayServer() {
       const inbound = createWebSocketStream(downstream);
       // Buffer the first Noise bytes while the local relay starts.
       inbound.on('error', () => downstream.terminate());
-      void relay().then(({ localPort }) => {
-        if (inbound.destroyed) return;
-        const upstream = new WebSocket('ws://127.0.0.1:' + localPort, { handshakeTimeout: 5000, perMessageDeflate: false, maxPayload: 1024 * 1024 });
-        const outbound = createWebSocketStream(upstream);
-        pipeline(inbound, outbound, () => downstream.terminate());
-        pipeline(outbound, inbound, () => upstream.terminate());
+      if (!busUrl) {
+        void localConnection(inbound).catch(() => downstream.terminate());
+        return;
+      }
+      bridge ??= connectRelayBridge(busUrl, localConnection, () => { bridge = undefined; });
+      const trace = accepted;
+      void bridge.then(bus => bus.open(inbound)).then(route => {
+        routes[route]++;
+        console.info(JSON.stringify({ stage: 'socket-route', instance, trace, route }));
       }).catch(() => downstream.terminate());
     });
   });

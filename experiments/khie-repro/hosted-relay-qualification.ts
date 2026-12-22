@@ -28,13 +28,26 @@ async function main() {
         const interval = Math.min(holdSeconds - elapsed, 90);
         await new Promise(resolve => setTimeout(resolve, interval * 1000));
         elapsed += interval;
-        const freshIdentity = await connector.buildSender('get_identity', [])();
+        const readIdentity = connector.buildSender('get_identity', []);
+        let freshIdentity: unknown;
+        try {
+          freshIdentity = await readIdentity();
+        } catch (error) {
+          if (process.env.TRYCOVE_KHIE_LAB_RETRY_IDENTITY !== '1') throw error;
+          // A distinct read-only request can confirm that the pairing resumed.
+          // Never replay an authorization, signature, or transaction request.
+          console.log(JSON.stringify({ stage: 'identity-read-interrupted', session: index + 1, message: String(error) }));
+          freshIdentity = await readIdentity();
+        }
         if (freshIdentity !== expected) {
           throw new Error('Identity changed after holding the connection.');
         }
         console.log(JSON.stringify({ stage: 'paired-after-hold', session: index + 1, holdSeconds: elapsed }));
       }
-    }, address, addressDialTimeout || undefined);
+    }, address, {
+      addressDialTimeout: addressDialTimeout || undefined,
+      ingressAddress: process.env.TRYCOVE_KHIE_LAB_CONNECTOR_INGRESS,
+    });
   }));
   for (const trial of trials) if (trial.status === 'rejected') {
     console.error(trial.reason);

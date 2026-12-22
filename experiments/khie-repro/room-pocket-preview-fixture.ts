@@ -7,7 +7,7 @@ import {db} from '../../lib/db';
 import {managedQuotaCellWallets,preparedResources,projects,trialPacks} from '../../lib/schema';
 import {sealManagedWallet} from '../../lib/trials/managed-pocket-wallet';
 import {pudgeBalance} from '../../lib/trials/pudge-chain';
-import {saveTrialDraft,setTrialPackState} from '../../lib/trials/trial-packs';
+import {readPackVersion,saveTrialDraft,setTrialPackState} from '../../lib/trials/trial-packs';
 
 async function main(){
  const pack=process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK;
@@ -23,7 +23,7 @@ async function main(){
  const product=pack+'-product';
  await db.insert(projects).values({id:product,name:'QuotaCell',description:'Prepared Pudge Pocket qualification.',sourceUrl:'https://github.com/Ticoworld/QuotaCell',revision,observedAt:new Date()}).onConflictDoNothing();
  const [existing]=await db.select().from(trialPacks).where(eq(trialPacks.id,pack));
- const draft=existing??await saveTrialDraft({
+ const input={
   id:pack,productId:product,description:'Pay 61 testnet CKB from a prepared Pocket and verify the receipt.',
   prerequisites:['Use a browser on the prepared Pudge testnet session.'],
   application:{name:'QuotaCell',url:url.href,network:'CKB Pudge Testnet',version:revision},
@@ -31,8 +31,27 @@ async function main(){
   tasks:[{id:'pay',title:'Make the prepared payment',instructions:'Open the prepared Pocket. Pair the Trycove temporary wallet. Confirm the 61 CKB payment, then return to verify it here.',observe:['A confirmed delegated payment.']}],
   safety:['Use the prepared identity on Pudge testnet. Never share a private key.'],
   preparedResource:{description:'A funded Pocket with one payment and its preapproved recipient.',allocationMinutes:60,applicationId:'quotacell-playground',launchLabel:'Open prepared Pocket'},
- },db);
+ };
+ const draft=existing??await saveTrialDraft(input,db);
  if(!existing)await setTrialPackState(pack,draft.latestVersion,'published',db);
+ const replace=process.env.TRYCOVE_POCKET_PREVIEW_REPLACE_RESOURCE;
+ if(replace){
+  if(!hosted||!existing?.publishedVersion||!/^[0-9a-f-]{36}$/i.test(replace))throw new Error('Receiver replacement requires an isolated hosted room and one explicit unassigned allocation.');
+  await db.transaction(async tx=>{
+   const [room]=await tx.select().from(trialPacks).where(eq(trialPacks.id,pack)).for('update');
+   if(!room?.publishedVersion||room.state!=='published')throw new Error('The isolated room is unavailable.');
+   const previous=await readPackVersion(pack,room.publishedVersion,tx);
+   const [resource]=await tx.select().from(preparedResources).where(and(eq(preparedResources.id,replace),
+    eq(preparedResources.packId,pack),eq(preparedResources.packVersion,room.publishedVersion),
+    eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId))).for('update');
+   if(!resource||resource.launchUrl!==previous.application.url)throw new Error('The allocation is assigned or does not match its published receiver.');
+   if(previous.application.url===url.href&&previous.application.version===revision)return;
+   const writer=tx as unknown as typeof db;
+   const next=await saveTrialDraft(input,writer,undefined,{mode:'edit'});
+   await setTrialPackState(pack,next.latestVersion,'published',writer);
+   await tx.update(preparedResources).set({packVersion:next.latestVersion,launchUrl:url.href}).where(eq(preparedResources.id,replace));
+  });
+ }
  const sourcePath=process.env.TRYCOVE_POCKET_PREVIEW_SOURCE;
  const identityFile=process.env.TRYCOVE_POCKET_PREVIEW_IDENTITY_FILE;
  if(hosted&&sourcePath&&identityFile)await moveReadyPocket(sourcePath,identityFile,pack,draft.latestVersion,url.href);

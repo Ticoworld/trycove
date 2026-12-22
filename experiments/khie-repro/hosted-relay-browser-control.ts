@@ -6,6 +6,7 @@ import { client } from './qualification-khie';
 
 async function main() {
   const relay = process.env.TRYCOVE_KHIE_RELAY_ADDRESS;
+  const ingress = process.env.TRYCOVE_KHIE_LAB_CONNECTOR_INGRESS;
   if (!relay) throw new Error('Set the authenticated relay multiaddress.');
   const signer = new SignerCkbPrivateKey(client, '0x' + randomBytes(32).toString('hex'));
   const provider = SignerJsonRpcProviderSession.open({
@@ -14,14 +15,17 @@ async function main() {
     confirmRequest: async request => request.method === 'connect',
     getSignerMetadata: () => ({ name: 'Disposable Trycove control' }),
   });
-  let printed = false;
+  let pairing: Promise<void> | undefined;
   const session = KhieSignerSession.open({
     endpointUrl: 'https://app.ckbccc.com/',
     handler: provider.value.handle,
     onEndpointChange: endpoint => {
-      if (endpoint && !printed) {
-        printed = true;
-        console.log(JSON.stringify({ endpoint }));
+      if (endpoint && !pairing) {
+        pairing = (async () => {
+          const address = ingress ? await (await import('./relay-test-ingress')).atRelayIngress(endpoint,ingress) : endpoint;
+          console.log(JSON.stringify({ endpoint: address }));
+        })();
+        void pairing.catch(() => {});
       }
     },
     onPaired: () => console.log(JSON.stringify({ stage: 'ccc-browser-paired' })),
@@ -29,6 +33,7 @@ async function main() {
   });
   try {
     if (!await session.value.connectRelay(relay)) throw new Error('Could not reserve with the hosted relay.');
+    await pairing;
     console.log(JSON.stringify({ wallet: await signer.getRecommendedAddress() }));
     await setTimeout(180_000);
   } finally {

@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "regions": ["cpt1"],
+  "regions": ["iad1"],
   "functions": { "api/relay.mjs": { "maxDuration": 300, "includeFiles": "node_modules/**" } },
   "rewrites": [{ "source": "/", "destination": "/api/relay" }]
 }

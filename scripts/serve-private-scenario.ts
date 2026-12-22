@@ -5,6 +5,7 @@ import {isAbsolute, resolve} from 'node:path';
 import type {runPrivateScenario, ScenarioGate} from './run-private-scenario';
 import {scenarioWorkerConfig, type ScenarioState} from '../lib/trials/scenario-preview';
 import {fiberHostConfig, runFiber} from './fiber-scenario/host';
+import {createCkbWorkbench} from './private-scenario/ckb-workbench';
 
 const config = scenarioWorkerConfig();
 const binary = process.argv[2];
@@ -20,6 +21,8 @@ type Run = {
   proceed?: () => void; comparison?: string;
 };
 const runs = new Map<string, Run>();
+const activeRuns = () => [...runs.values()].filter(run => run.active).length;
+const workbench = createCkbWorkbench(binary,capacity,activeRuns);
 
 function send(response: ServerResponse, code: number, value: unknown) {
   response.writeHead(code, {'content-type': 'application/json', 'cache-control': 'no-store'});
@@ -104,6 +107,14 @@ createServer((request, response) => {
     if (!run.active && run.expiresAt <= Date.now()) runs.delete(key);
   }
   const owner = request.headers['x-scenario-owner'];
+  if (request.url?.startsWith('/workbench/')) {
+    void workbench.handle(request,response,typeof owner === 'string' ? owner : '').catch(error => {
+      console.error('CKB workbench request:',error.message);
+      if (!response.headersSent) send(response,503,{error:'The private workbench could not finish the request.'});
+      else response.end();
+    });
+    return;
+  }
   const owned = typeof owner === 'string' ? runs.get(owner) : undefined;
   if (request.method === 'GET' && request.url === '/state') {
     return send(response, 200, {...(owned?.state ?? {phase: 'idle'}), fiberAvailable: !!fiberHostConfig()});
@@ -116,7 +127,7 @@ createServer((request, response) => {
   if (request.method === 'POST' && (request.url === '/prepare' || request.url === '/prepare-fiber')) {
     if (request.url === '/prepare-fiber' && !fiberHostConfig()) return send(response, 404, {error: 'Fiber is unavailable.'});
     if (owned?.active) return send(response, 409, {error: 'Resume the active workspace.'});
-    if ([...runs.values()].filter(run => run.active).length >= capacity) {
+    if (activeRuns()+workbench.active() >= capacity) {
       return send(response, 429, {error: 'All scenario workspaces are in use. Try again after a workspace finishes.'});
     }
     if (owned) runs.delete(owned.owner);

@@ -26,6 +26,10 @@ export function pudgeFundingEnabled() {
   return process.env.TRYCOVE_PUDGE_FUNDING === '1';
 }
 
+export function pudgeChangeReserve(packId:string) {
+  return packId === process.env.TRYCOVE_FIBER_TRIAL_PACK ? 61 : 0;
+}
+
 export async function createPudgePool(input: {userId:string; projectId:string; packId:string; version:number;
   address:string; recoveryAddress:string; budgetCkb:number; allocationCkb:number}, hosted?:{poolId:string;expiresAt:Date}) {
   const [address,recoveryAddress] = await Promise.all([pudgeAddress(input.address),pudgeAddress(input.recoveryAddress)]);
@@ -37,7 +41,8 @@ export async function createPudgePool(input: {userId:string; projectId:string; p
     const definition = await readPackVersion(input.packId,input.version,tx);
     if (definition.product.id!==input.projectId) throw new Error('Project permission is required.');
     await tx.insert(pudgePools).values({id:hosted?.poolId??randomUUID(),packId:input.packId,packVersion:input.version,
-      address,recoveryAddress,budgetCkb:input.budgetCkb,allocationCkb:input.allocationCkb,hostedExpiresAt:hosted?.expiresAt});
+      address,recoveryAddress,budgetCkb:input.budgetCkb,allocationCkb:input.allocationCkb,changeReserveCkb:pudgeChangeReserve(input.packId),
+      hostedExpiresAt:hosted?.expiresAt});
   });
 }
 
@@ -48,8 +53,9 @@ export async function enrollHostedPudgePool(input:{userId:string;projectId:strin
     input.allocationCkb>Math.min(input.budgetCkb,slot.maxAllocationCkb)) throw new Error('Hosted enrollment is unavailable or outside the approved limits.');
   await checkProjectPermission(db,input.userId,input.projectId,'publish');
   const balance=await pudgeBalance(slot.address);
-  if (balance<BigInt(input.budgetCkb)*SHANNONS || balance>BigInt(input.budgetCkb+1)*SHANNONS)
-    throw new Error('The dedicated balance must cover the budget and stay within one CKB of it.');
+  const required = input.budgetCkb + pudgeChangeReserve(input.packId);
+  if (balance<BigInt(required)*SHANNONS || balance>BigInt(required+1)*SHANNONS)
+    throw new Error('The dedicated balance must cover the budget and change reserve, with at most one extra CKB for fees.');
   return createPudgePool({...input,address:slot.address,recoveryAddress:slot.recoveryAddress},
     {poolId:slot.poolId,expiresAt:new Date(slot.expiresAt)});
 }
@@ -84,7 +90,7 @@ export async function reservePudge(input:{sessionId:string; token:string; userId
     const used = allocations.filter(row=>row.state!=='cancelled').reduce((sum,row)=>sum+row.amountCkb,0);
     const reserved = allocations.filter(row=>row.state==='reserved').reduce((sum,row)=>sum+row.amountCkb,0);
     if (used+pool.allocationCkb>pool.budgetCkb) throw new Error('The funding cap has been reached.');
-    if (await chain.pudgeBalance(pool.address)<BigInt(reserved+pool.allocationCkb)*SHANNONS) throw new Error('The pool has insufficient indexed CKB.');
+    if (await chain.pudgeBalance(pool.address)<BigInt(reserved+pool.allocationCkb+pool.changeReserveCkb)*SHANNONS) throw new Error('The pool has insufficient indexed CKB.');
     await tx.insert(pudgeAllocations).values({sessionId:session.id,poolId:pool.id,testerId:input.userId,address,
       amountCkb:pool.allocationCkb,state:'reserved'});
     if (process.env.TRYCOVE_PUDGE_EVENT_WAKEUPS === '1' && pool.hostedExpiresAt) {

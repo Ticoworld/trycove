@@ -67,9 +67,11 @@ export function advancePayout(config: {poolId: string; expiresAt: Date}, chain: 
         gt(guidedTrialSessions.startedAt, new Date(Date.now() - payoutWindowMs)), isNull(guidedTrialSessions.completedAt)))
       .orderBy(asc(pudgeAllocations.reservedAt)).limit(1);
     if (!allocation) return {state: 'review'};
-    if (await chain.balance() > (BigInt(pool.budgetCkb) + 1n) * SHANNONS) {
-      throw new Error('Dedicated balance exceeds the pool budget plus one CKB for fees.');
+    const balance = await chain.balance();
+    if (balance > BigInt(pool.budgetCkb + pool.changeReserveCkb + 1) * SHANNONS) {
+      throw new Error('Dedicated balance exceeds the pool budget, approved change reserve and fee margin.');
     }
+    if (balance < BigInt(allocation.amountCkb + pool.changeReserveCkb) * SHANNONS) return {state:'review'};
     if (!sendAllowed()) return {state: 'expired'};
     const target = {address: allocation.address, amount: BigInt(allocation.amountCkb) * SHANNONS, reservedAt: allocation.reservedAt};
     const signed = await chain.prepare(target);

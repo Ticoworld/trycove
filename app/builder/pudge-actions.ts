@@ -84,7 +84,7 @@ export async function configureHostedPool(projectId:string, _:string, form:FormD
     return '';
   } catch (error) {
     if (error instanceof Error && ['Hosted enrollment is unavailable or outside the approved limits.',
-      'The dedicated balance must cover the budget and stay within one CKB of it.'].includes(error.message)) return error.message;
+      'The dedicated balance must cover the budget and change reserve, with at most one extra CKB for fees.'].includes(error.message)) return error.message;
     return message(error);
   }
 }

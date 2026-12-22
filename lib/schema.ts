@@ -111,6 +111,7 @@ export const pudgePools = pgTable('pudge_pools', {
   recoveryAddress: text('recovery_address').notNull(),
   budgetCkb: integer('budget_ckb').notNull(),
   allocationCkb: integer('allocation_ckb').notNull(),
+  changeReserveCkb: integer('change_reserve_ckb').notNull().default(0),
   hostedExpiresAt: timestamp('hosted_expires_at', {withTimezone:true}),
   hostedRevokedAt: timestamp('hosted_revoked_at', {withTimezone:true}),
   closedAt: timestamp('closed_at', {withTimezone:true}),

@@ -1,11 +1,12 @@
 import Link from 'next/link';
+import {fixedPointToString} from '@ckb-ccc/core';
 import {inArray} from 'drizzle-orm';
 import {db} from '../../lib/db';
 import {pudgeAllocations,pudgePools} from '../../lib/schema';
 import {pudgeBalance,SHANNONS} from '../../lib/trials/pudge-chain';
 import {ActionForm} from '../account/action-form';
 import {configurePool,configureHostedPool,managePool} from './pudge-actions';
-import {hostedPudgeSlot} from '../../lib/trials/pudge-funding';
+import {hostedPudgeSlot,pudgeChangeReserve} from '../../lib/trials/pudge-funding';
 
 export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:string;version:number|null;label:string}[]}) {
   if (!rooms.length) return null;
@@ -20,10 +21,11 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
     {slot&&!pools.some(pool=>pool.id===slot.poolId)&&<details><summary>Hosted enrollment available</summary>
       <p>Dedicated address <code style={{overflowWrap:'anywhere'}}>{slot.address}</code></p>
       <p>Recovery address <code style={{overflowWrap:'anywhere'}}>{slot.recoveryAddress}</code></p>
-      <p>Signing window ends {new Date(slot.expiresAt).toISOString()}. Fund the dedicated address to the chosen budget, with at most 1 extra CKB for fees.</p>
+      <p>Signing window ends {new Date(slot.expiresAt).toISOString()}. Fund the chosen budget and any listed change reserve. Allow up to 1 extra CKB for fees.</p>
       {eligible.map(room=><ActionForm key={room.id} className="stack" action={configureHostedPool.bind(null,projectId)}>
         <input type="hidden" name="packId" value={room.id}/><input type="hidden" name="version" value={room.version??''}/>
         <h3>{room.label}</h3>
+        {pudgeChangeReserve(room.id)>0&&<p>Keep 61 CKB of change capacity in the pool in addition to the payout budget.</p>}
         <label>Total budget (CKB) <input type="number" name="budget" min={61} max={slot.maxBudgetCkb} defaultValue={slot.maxBudgetCkb} required/></label>
         <label>Per tester (CKB) <input type="number" name="allocation" min={61} max={slot.maxAllocationCkb} defaultValue={slot.maxAllocationCkb} required/></label>
         <label><input type="checkbox" name="consent" value="yes" required/> Authorize testnet payouts within these limits and the displayed signing window</label>
@@ -43,9 +45,11 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
       const rows=allocations.filter(row=>row.poolId===pool.id);
       const paid=rows.filter(row=>row.state==='paid').reduce((sum,row)=>sum+row.amountCkb,0);
       const reserved=rows.filter(row=>row.state==='reserved').reduce((sum,row)=>sum+row.amountCkb,0);
+      const returned=rows.reduce((sum,row)=>sum+BigInt(row.returnedShannons ?? '0'),0n);
       const action=managePool.bind(null,projectId,pool.id);
       return <details key={pool.id} className="card"><summary>{pool.packId} v{pool.packVersion} · {pool.recoveryTx?'Recovered':pool.closedAt?'Closed':'Open'}</summary>
         <p>{paid} paid · {reserved} reserved · {pool.budgetCkb} CKB limit</p>
+        {pool.changeReserveCkb>0&&<p>{pool.changeReserveCkb} CKB change reserve · {fixedPointToString(returned)} CKB returned. Returns replenish the pool balance. The payout limit counts total allocations.</p>}
         <p>Pool ID <code style={{overflowWrap:'anywhere'}}>{pool.id}</code></p>
         <p>{pool.hostedRevokedAt?'Hosted signing revoked':pool.hostedExpiresAt?`Hosted signing window ends ${pool.hostedExpiresAt.toISOString()}`:'Manual payouts'}</p>
         {pool.hostedExpiresAt&&!pool.hostedRevokedAt&&!pool.closedAt&&<ActionForm action={action}>
@@ -59,6 +63,7 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
         {!pool.closedAt&&rows.map(row=><div className="stack" key={row.sessionId}>
           <p>{row.amountCkb} CKB · {row.state} · <code style={{overflowWrap:'anywhere'}}>{row.address}</code></p>
           {row.payoutTx&&<Link href={explorer+row.payoutTx}>View Pudge payout</Link>}
+          {row.returnTx&&<Link href={explorer+row.returnTx}>View verified return of {fixedPointToString(BigInt(row.returnedShannons!))} CKB</Link>}
           {row.state==='reserved'&&row.signedPayout&&<p>Automatic payout pending reconciliation.</p>}
           {row.state==='reserved'&&!row.signedPayout&&<>
             <ActionForm className="stack" action={action}>

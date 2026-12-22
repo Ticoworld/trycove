@@ -1,6 +1,6 @@
 # Phase 1 browser-first qualification
 
-**Working status:** An isolated HTTPS Trial Room completed a funded QuotaCell payment and recovery with the official CCC connector. The distributed Vercel relay preserves its peer ID. Post-replacement reads and duplicate-request recovery have passed controlled tests. Occasional new-session failures during replacement, hosted payment interruption and physical-phone acceptance remain open.
+**Working status:** Awaiting human acceptance. An isolated HTTPS Trial Room completed a funded QuotaCell payment with the official CCC connector. A separate automated run lost the Pudge broadcast acknowledgement and recovered the original result after a receiver reload. The distributed Vercel relay preserves its peer ID. A new CCC pairing can still time out during relay replacement. The funded phone allocation remains available.
 
 This document records browser-first qualification after redesign commit `0d1fb74`.
 
@@ -17,13 +17,17 @@ This document records browser-first qualification after redesign commit `0d1fb74
 
 | Area | Current state | Acceptance still required |
 | --- | --- | --- |
-| Khie relay | Official CCC paired with the routed HTTPS relay. Two simultaneous native CCC sessions recovered their own identities after the lab owner connection was stopped. An earlier replacement run had one success and a stream reset during the other session's setup. | Repeat forced replacement in the browser during a payment |
-| Prepared identity | Hosted Trial Room assigned an isolated fee wallet and Pocket. The phone allocation was funded and unassigned at setup. | Browser exercise with two funded sessions, reload and expiry |
-| Temporary signing policy | The hosted receiver rejected 62 CKB. CCC signed the permitted 61 CKB. The request-loss regression recovered the first signed result without a second approval or signing operation. | Interrupt a funded request and independently reconcile its final state |
+| Khie relay | Official CCC paired with the routed HTTPS relay. Two simultaneous native CCC sessions recovered their own identities after the lab owner connection was stopped. An earlier replacement run had one success and a stream reset during the other session's setup. | Track fresh-pair setup failures across relay replacement |
+| Prepared identity | Hosted Trial Room assigned isolated fee wallets and Pockets for the control and interruption runs. The phone allocation remained funded and unassigned. | Concurrent funded browser sessions and expiry exercise |
+| Temporary signing policy | The hosted receiver rejected 62 CKB. CCC signed the permitted 61 CKB. After loss of the real Pudge broadcast acknowledgement, QuotaCell recorded an uncertain status and reconciled the original transaction after reload. The test observed one approval and one broadcast. | Physical-browser confirmation |
 | QuotaCell Pocket | Pudge confirmed the trial payment, Pocket close, and both fee-wallet and recipient recovery. The closed Pocket retained 134 CKB. | Repeat on a physical phone |
 | HTTPS preview | The `codex/phase1-hosted-vercel` branch deployment at `638143c` showed its enrollment code field and rejected an invalid code in the browser. | Complete the [protected phone preview](https://trycove-phase1-preview-git-ae77e5-timothy-chinecherems-projects.vercel.app/trials/rooms/phase1-quotacell-payment) on cellular data |
 
 The [hosting experiment](../experiments/khie-hosting/README.md) links the independently checked Pudge transactions.
+
+The [automated interruption control](../experiments/khie-repro/hosted-payment-interruption.mjs) runs against a separately funded protected room. It forwards `send_transaction` once, saves the chain hash from the upstream acknowledgement, and drops the acknowledgement before it reaches the browser. QuotaCell preserved the uncertain entry across reload, reconciled it to committed and Trycove verified the original 61 CKB receipt. Direct Pudge RPC independently confirmed the transaction. [Interrupted payment](https://pudge.explorer.nervos.org/transaction/0xb3850344efaba6283f6f1f20acb82603592de74aa11e0657ad5bf5a548a6a072)
+
+The interrupted Pocket closed with 134 CKB in its terminal cell. The delegate fee and recipient sweeps committed to their designated recovery outputs. The automated runner used a separate Pocket and did not enroll in the phone preview. [Pocket close](https://pudge.explorer.nervos.org/transaction/0x9cc2f0fe24220f48b02d45d77751c3c817230e5bc7372d73d03d4f1859e1be3c) · [Delegate fee sweep](https://pudge.explorer.nervos.org/transaction/0x7b4736e4efdb3aaf7f1aca85d7339880c1f3958d8331b921a3822780ff7e400b) · [Recipient sweep](https://pudge.explorer.nervos.org/transaction/0x55e367b8ef6175b7e981d22f0288d3dc257b8580fa2dde9fee1734ca08707925)
 
 A build, unit suite, deployment, observer result or owner report cannot close these rows by itself. The acceptance record must distinguish source claims, implementation, independent chain checks, human actions and adoption.
 

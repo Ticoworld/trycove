@@ -12,6 +12,7 @@ import {cookies} from 'next/headers';
 import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../lib/trials/room-auth';
 import {createHash,randomUUID} from 'node:crypto';
 import {temporaryWalletRequests} from '../../../../lib/schema';
+import {DefinitionSchema} from '../../../../lib/trials/room-definitions';
 
 const requestSchema=z.object({packId:z.string().min(1).max(100),sessionId:z.string().min(16).max(40),sessionToken:z.string().min(0).max(200),resourceId:z.string().min(1).max(200),operation:z.enum(['sign','message']).default('sign'),transaction:z.record(z.string(),z.unknown()).optional(),message:z.unknown().optional()});
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value,(_,v)=>typeof v==='bigint'?`0x${v.toString(16)}`:v)).digest('hex');
@@ -29,12 +30,14 @@ export async function POST(request:Request){
   // observable in browser tooling, logs and replayed requests, so it must not
   // be accepted as an alternative bearer credential.
   if(!session||session.completedAt||!cookie||!tokenMatches(cookie,session.accessTokenSha256,session.startedAt))return NextResponse.json({error:'Temporary wallet access is unavailable.'},{status:403});
+  const definition=DefinitionSchema.parse(JSON.parse(session.definitionSnapshot));
+  const expectedTransfer=definition.preparedResource?.walletOnly ? definition.readiness?.expectedTransfer : undefined;
   const [resource]=await db.select().from(preparedResources).where(and(eq(preparedResources.id,body.resourceId),eq(preparedResources.assignedSessionId,body.sessionId),eq(preparedResources.kind,'identity')));
   if(!resource?.expiresAt||resource.expiresAt<=new Date())return NextResponse.json({error:'Temporary wallet access has expired.'},{status:403});
   const identity=await trialSigningIdentity(resource.id);
   if(!identity)return NextResponse.json({error:'Temporary wallet access is unavailable.'},{status:403});
   if(body.operation==='message'){
-   if(identity.grant)return NextResponse.json({error:'This identity is limited to a Pocket payment.'},{status:403});
+   if(identity.grant||expectedTransfer)return NextResponse.json({error:'This identity is limited to the prepared payment.'},{status:403});
    const signer=new SignerCkbPrivateKey(new ClientPublicTestnet(),identity.privateKey);
    return NextResponse.json({signature:await signer.signMessageRaw(String(body.message??''))});
   }
@@ -53,10 +56,11 @@ export async function POST(request:Request){
    }
    let serialized:string;
    try{
-    const signed=await signTemporaryWalletTransaction({resourceId:resource.id,privateKey:identity.privateKey,transaction:body.transaction as never,quotaCellGrant:identity.grant??configuredQuotaCellGrant(resource.id),policy:{expiresAt:resource.expiresAt!,maxSpendShannons:sessionSpendLimit(),maxFeeShannons:1_000_000n}});
+    const signed=await signTemporaryWalletTransaction({resourceId:resource.id,privateKey:identity.privateKey,transaction:body.transaction as never,expectedTransfer,quotaCellGrant:expectedTransfer?undefined:identity.grant??configuredQuotaCellGrant(resource.id),policy:{expiresAt:resource.expiresAt!,maxSpendShannons:sessionSpendLimit(),maxFeeShannons:1_000_000n}});
     serialized=JSON.stringify(signed,(_,v)=>typeof v==='bigint'?`0x${v.toString(16)}`:v);
    }catch(error){
-    await tx.update(temporaryWalletRequests).set({state:'rejected',completedAt:new Date()}).where(eq(temporaryWalletRequests.id,reservation.id));
+    if (expectedTransfer) await tx.delete(temporaryWalletRequests).where(eq(temporaryWalletRequests.id,reservation.id));
+    else await tx.update(temporaryWalletRequests).set({state:'rejected',completedAt:new Date()}).where(eq(temporaryWalletRequests.id,reservation.id));
     return NextResponse.json({error:error instanceof Error?error.message:'Temporary wallet signing failed.'},{status:400});
    }
    await tx.update(temporaryWalletRequests).set({state:'completed',signedTransaction:serialized,completedAt:new Date()}).where(eq(temporaryWalletRequests.id,reservation.id));

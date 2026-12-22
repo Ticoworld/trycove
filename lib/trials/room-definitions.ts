@@ -59,6 +59,7 @@ const fields = z.object({
     description: text,
     allocationMinutes: z.number().int().min(1).max(10080),
     assignOnStart: z.boolean().optional(),
+    walletOnly: z.boolean().optional(),
     applicationId: trialSlug.optional(),
     claimLabel: text.optional(),
     launchLabel: text.optional(),
@@ -71,9 +72,16 @@ const fields = z.object({
   tasks: z.array(task).min(1).max(12).refine(tasks => new Set(tasks.map(item => item.id)).size === tasks.length, 'Task IDs must be unique.'),
   safety: z.array(text).min(1).max(12),
 });
-const guideLimit = (definition: {preparedResource?: unknown; tasks: {guide?: unknown[]}[]}, context: z.RefinementCtx) => {
+const guideLimit = (definition: z.infer<typeof fields>, context: z.RefinementCtx) => {
   if (definition.preparedResource && definition.tasks.reduce((count, item) => count + Math.max(1, item.guide?.length ?? 0), 0) > 12)
     context.addIssue({code: z.ZodIssueCode.custom, path: ['tasks'], message: 'An integrated guide can contain at most 12 instructions.'});
+  if (!definition.preparedResource?.walletOnly) return;
+  const url = URL.parse(definition.application.url);
+  if (definition.preparedResource.applicationId || definition.readiness?.wallet !== 'mobile-wallet' ||
+      !definition.readiness.pudge || !definition.readiness.expectedTransfer ||
+      url?.protocol !== 'https:' || url.search || url.hash)
+    context.addIssue({code: 'custom', path: ['preparedResource', 'walletOnly'],
+      message: 'Wallet-only access needs a public HTTPS app, a Khie wallet, and an expected Pudge transfer.'});
 };
 
 export const DraftSchema = fields.extend({

@@ -1,4 +1,4 @@
-import {ClientPublicTestnet, SignerCkbPrivateKey, Transaction, type TransactionLike} from '@ckb-ccc/core';
+import {Address, ClientPublicTestnet, SignerCkbPrivateKey, Transaction, type TransactionLike} from '@ckb-ccc/core';
 import {checkPudge,PUDGE_RPC_URL} from './pudge-chain';
 import {verifyQuotaCellPayment,type QuotaCellWalletGrant} from './quotacell-wallet-grant';
 
@@ -32,12 +32,13 @@ export async function signTemporaryWalletTransaction(input: {
   policy: TemporaryWalletPolicy;
   client?: ClientPublicTestnet;
   quotaCellGrant?: QuotaCellWalletGrant;
+  expectedTransfer?: {address:string;shannons:string};
 }) {
   return withTemporaryWalletLock(input.resourceId, async () => {
     const now = Date.now();
     if (input.policy.expiresAt.getTime() <= now) throw new Error('Temporary wallet access has expired.');
     if (input.policy.maxSpendShannons < 0n || input.policy.maxFeeShannons < 0n) throw new Error('Invalid wallet policy.');
-    const client = input.client ?? (input.quotaCellGrant
+    const client = input.client ?? (input.quotaCellGrant || input.expectedTransfer
       ? new ClientPublicTestnet({url:PUDGE_RPC_URL,fallbacks:[]}) : new ClientPublicTestnet());
     const signer = new SignerCkbPrivateKey(client, input.privateKey);
     const transaction = Transaction.from(input.transaction);
@@ -62,6 +63,15 @@ export async function signTemporaryWalletTransaction(input: {
     const spend = transaction.outputs.filter(output => !output.lock.eq(source)).reduce((total, output) => total + output.capacity, 0n);
     if (fee <= 0n || fee > input.policy.maxFeeShannons || spend > input.policy.maxSpendShannons || outputCapacity > inputCapacity)
       throw new Error('Transaction exceeds the temporary-wallet spending policy.');
+    if (input.expectedTransfer) {
+      const recipient = (await Address.fromString(input.expectedTransfer.address,client)).script;
+      const payments = transaction.outputs.filter(output=>!output.lock.eq(source));
+      if (payments.length!==1 || !payments[0].lock.eq(recipient) || payments[0].capacity!==BigInt(input.expectedTransfer.shannons) ||
+          transaction.outputs.some((output,index)=>output.type || transaction.outputsData[index]!=='0x'))
+        throw new Error('This trial wallet can only sign the configured Pudge transfer.');
+      await checkPudge();
+      if (input.policy.expiresAt.getTime()<=Date.now()) throw new Error('Temporary wallet access has expired.');
+    }
     return signer.signOnlyTransaction(transaction);
   });
 }

@@ -328,6 +328,8 @@ export function TrialPackEditor({initial, products, sources, editing, scopedProd
           </label>
           <label className="trial-check"><input type="checkbox" checked={draft.preparedResource.assignOnStart===true}
             onChange={event=>update('preparedResource',{...draft.preparedResource!,assignOnStart:event.target.checked||undefined})}/> Assign prepared access when a tester starts</label>
+          <label className="trial-check"><input type="checkbox" checked={draft.preparedResource.walletOnly===true}
+            onChange={event=>update('preparedResource',{...draft.preparedResource!,walletOnly:event.target.checked||undefined,applicationId:event.target.checked?undefined:draft.preparedResource!.applicationId})}/> Open a Khie-compatible app with a prepared Pudge wallet</label>
           <label>Access button text (optional)
             <input value={draft.preparedResource.claimLabel??''} onChange={event=>update('preparedResource',{...draft.preparedResource!,claimLabel:event.target.value||undefined})}/>
           </label>

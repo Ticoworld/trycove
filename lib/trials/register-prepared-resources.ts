@@ -25,6 +25,9 @@ export async function registerPreparedResources(input:{userId:string;projectId:s
   if(definition.product.id!==input.projectId||!definition.preparedResource)throw new Error('Configure test access for this trial first.');
   const applicationId=definition.preparedResource.applicationId;
   if(input.applicationId!==undefined && input.applicationId!==applicationId)throw new Error('Application does not match this trial.');
+  if (definition.preparedResource.walletOnly &&
+      resources.some(resource=>resource.kind!=='identity' || resource.launchUrl!==new URL(definition.application.url).href))
+    throw new Error('Wallet-only access requires identities at the published application URL.');
   const app=applicationId ? playgroundApplication(applicationId) : null;
   if(applicationId && (!app || new URL(definition.application.url).origin!==app.origin || resources.some(r=>new URL(r.launchUrl).origin!==app.origin)))throw new Error('Application origin does not match its configured receiver.');
  const readiness:(boolean|null)[]=resources.map(()=>null);let cursor=0;

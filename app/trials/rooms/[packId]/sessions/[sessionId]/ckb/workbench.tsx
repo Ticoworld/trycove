@@ -97,6 +97,7 @@ export function CkbWorkbench({endpoint,completed}:{endpoint:string;completed:boo
         <div><dt>Receipt SHA-256</dt><dd><code>{state.result.sha256}</code></dd></div>
       </dl>
       <a className="button secondary" href={endpoint+'?action=receipt'}>Download scenario receipt</a>
+      {!completed&&<button className="button secondary" disabled={busy} onClick={()=>void act('reset')}>Reset private environment</button>}
     </section>}
   </div>;
 }

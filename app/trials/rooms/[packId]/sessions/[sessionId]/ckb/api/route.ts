@@ -13,7 +13,7 @@ async function forward(request: Request, context: Context, method: 'GET'|'POST')
   }
   const query=new URL(request.url).searchParams;
   const action=query.get('action')??'state';
-  if (method==='GET' ? !['state','receipt'].includes(action) : !['prepare','draft','execute'].includes(action)) {
+  if (method==='GET' ? !['state','receipt','history'].includes(action) : !['prepare','draft','execute','reset'].includes(action)) {
     return fail(400,'Unknown workbench action.');
   }
   if (method==='POST'&&(access.completed||request.headers.get('origin')!==(access.previewOrigin??'http://'+host))) {

@@ -21,6 +21,7 @@ type Lease = {
   signed?: Transaction;
   simulatedAckLost?: boolean;
   receipt?: string;
+  history?: string[];
   drafting?: boolean;
 };
 const lifetime = 20 * 60_000;
@@ -155,6 +156,11 @@ export function createCkbWorkbench(binary: string, capacity: number, otherActive
       response.end(lease.receipt);
       return;
     }
+    if (request.method==='GET'&&request.url==='/workbench/history') {
+      response.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+      response.end(JSON.stringify(lease?.history??[]));
+      return;
+    }
     if (request.method!=='POST') return send(response,405,{error:'Action unavailable.'});
     if (request.url==='/workbench/prepare') {
       if (lease) return send(response,200,lease.state);
@@ -167,6 +173,20 @@ export function createCkbWorkbench(binary: string, capacity: number, otherActive
         await dispose(next);
       }).catch(console.error);
       return send(response,202,next.state);
+    }
+    if (request.url==='/workbench/reset'&&lease&&['committed','expired','failed'].includes(lease.state.phase)) {
+      if (lease.receipt) lease.history=[...(lease.history??[]),lease.receipt];
+      lease.receipt=undefined;
+      lease.transaction=undefined;
+      lease.signed=undefined;
+      lease.expires=Date.now()+lifetime;
+      lease.state={phase:'preparing'};
+      void prepare(binary,lease).catch(async error=>{
+        console.error('CKB workbench reset:',error.message);
+        lease.state={phase:'failed'};
+        await dispose(lease);
+      });
+      return send(response,202,lease.state);
     }
     if (!lease||lease.expires<=Date.now()) return send(response,409,{error:'This workspace is unavailable or expired.'});
     if (request.url==='/workbench/draft'&&lease.state.phase==='ready'&&!lease.drafting) {

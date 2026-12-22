@@ -51,3 +51,13 @@
 :is(.tie, .found) > :global(.quiet), .tie :global(.quiet) { margin-top: 6px; transition: background-color .15s, color .15s; }
 :is(.tie, .found):is(:hover, :focus-visible) :global(.quiet) { background: #fff; color: #1b2f3c; }
 .study { margin-top: 40px; }
+
+/* A team asking in its own words: its float, its name, the ask, and one way in. */
+.ask { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px clamp(22px, 3vw, 40px); align-items: start; max-width: 860px; }
+.ask > div { display: grid; gap: 12px; justify-items: start; }
+.ask strong { color: var(--soft); font-weight: 600; font-size: 16px; }
+.ask h2 { font-size: clamp(24px, 2.3vw, 33px); line-height: 1.18; }
+.ask:hover h2 { color: var(--hot-text); }
+.ask > div > :global(.quiet) { margin-top: 6px; transition: background-color .15s, color .15s; }
+.ask:is(:hover, :focus-visible) :global(.quiet) { background: #fff; color: #1b2f3c; }
+@media (max-width: 640px) { .ask { grid-template-columns: 1fr; gap: 14px; } }

@@ -63,7 +63,11 @@ export async function requestPudge(packId:string, sessionId:string, _:string, fo
     const token = (await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
     if (!token) return 'Open your trial session to request funding.';
     await reservePudge({userId:user.id,token,sessionId:sessionKey.parse(sessionId),address:address.parse(form.get('address'))});
-    revalidatePath(`/trials/rooms/${trialSlug.parse(packId)}/sessions/${sessionId}`);
+    const sessionPath = `/trials/rooms/${trialSlug.parse(packId)}/sessions/${sessionId}`;
+    revalidatePath(sessionPath);
+    if (packId===process.env.TRYCOVE_FIBER_TRIAL_PACK) {
+      revalidatePath(`${sessionPath}/fiber`);
+    }
     return '';
   } catch (error) {return message(error);}
 }

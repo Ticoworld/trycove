@@ -13,11 +13,14 @@ export default function config(phase: string): NextConfig {
         : (process.env.TRYCOVE_ROOM_PREVIEW_HOST ? '.next-phase1-production' : '.next-production'),
     serverExternalPackages: ['@electric-sql/pglite', 'pg'],
     async headers() {
-      return [{source: '/fiber/:path*', headers: [
+      const fiberHeaders = [
         {key: 'Cross-Origin-Opener-Policy', value: 'same-origin'},
         {key: 'Cross-Origin-Embedder-Policy', value: 'require-corp'},
-        {key: 'Cross-Origin-Resource-Policy', value: 'cross-origin'},
-      ]}];
+      ];
+      return [
+        {source: '/fiber/:path*', headers: [...fiberHeaders, {key: 'Cross-Origin-Resource-Policy', value: 'cross-origin'}]},
+        {source: '/trials/rooms/:packId/sessions/:sessionId/fiber', headers: [...fiberHeaders, {key: 'Cross-Origin-Resource-Policy', value: 'same-origin'}]},
+      ];
     },
   };
 }

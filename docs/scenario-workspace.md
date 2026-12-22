@@ -4,6 +4,14 @@ Trycove’s **Trials** catalog links to the scenario workspace when an operator 
 
 The workspace also offers **Prepare Fiber workspace** when configured. The worker waits for both channel views and verifies committed, live funding on its CKB node. After the user chooses **Pay 1 CKB invoice**, the worker dry-runs the route, submits one payment, then checks sender `Success`, receiver `Paid`, and matching one-CKB balance changes. [Fiber transfer guide](https://www.fiber.world/docs/quick-start/basic-transfer) · [OffCKB](https://github.com/ckb-devrel/offckb)
 
+## Browser-native Fiber on Pudge
+
+The protected [Fiber preview](https://trycove-phase1-preview-git-0c1078-timothy-chinecherems-projects.vercel.app/fiber) runs Fiber JS `0.10.1` in browser workers. Separate HTTPS origins ran distinct nodes and connected to Bottle. A separate faucet-funded wallet allocated 565 testnet CKB to each node. Both reached `ChannelReady` with 400 CKB outbound and 150 CKB inbound after the funding transactions committed. [Browser A funding](https://pudge.explorer.nervos.org/transaction/0x36802288f537bac1dca8e8e3c33bc4f22e45ac41ccef70eb6315c8813d7dd24d) · [Browser B funding](https://pudge.explorer.nervos.org/transaction/0x11535572ca9c610a572ad5690e0c51bb32889db7a88d12d283230250838ab062)
+
+The 1 CKB invoice `0x400f52ae9b547355970d777b955429b0cba8561fd1d0961fad4344403e0ab1f3` reached sender `Success` and receiver `Paid`. The sender's channel balance decreased by 1.005 CKB and the receiver's increased by 1 CKB. Sender reload restored the same address, channel and payment receipt. A second submission of the same invoice was refused. Both cooperative close transactions committed and returned spendable funds to their corresponding browser wallet. [Browser A settlement](https://pudge.explorer.nervos.org/transaction/0x7ac85844714ca8d9d01b0de69f05649b2a6f6540fc9bf69db12ca2c5ad68a3b5) · [Browser B settlement](https://pudge.explorer.nervos.org/transaction/0x55d183db906ab3a854e9e96c65d019836102300bdcb623b0de252c6cba08f853)
+
+An operator can opt a Trial Pack into the browser flow with `TRYCOVE_FIBER_TRIAL_PACK`. The session route keeps its own browser key, database and payment journal and reuses the existing authenticated Pudge funding pool. The no-cookie rejection and isolation headers were verified locally. A live managed payout and a return from the browser wallet to the funding pool still require qualification. The hosted payment above used separately prepared funds.
+
 ## Run a local preview
 
 Clear database connection variables, set `TRYCOVE_PGLITE_PATH` to an isolated catalog directory, and run the normal migrations. Configure the same worker origin and high-entropy base64url secret in both terminals:

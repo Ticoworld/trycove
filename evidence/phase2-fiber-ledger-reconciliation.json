@@ -1,0 +1,84 @@
+{
+  "network": "CKB Pudge",
+  "verification": "Two RPC endpoints returned the committed transactions. Fee equals consumed capacity less created capacity.",
+  "pool": {
+    "deposited": "119150000000",
+    "paid": "113000000000",
+    "returned": "112999496420",
+    "finalInThisLedger": "119149494476",
+    "payoutsLessReturns": "503580",
+    "payoutFees": "1944",
+    "lifecycleCost": "505524"
+  },
+  "fees": {
+    "routing": "500000",
+    "channelOpeningPaidByTesters": "928",
+    "channelOpeningPaidByPeer": "492",
+    "channelClosing": "1056",
+    "walletReturns": "1596",
+    "seedingPaidBySource": "1856"
+  },
+  "shannonsPerCkb": 100000000,
+  "transactions": [
+    {
+      "kind": "deposits",
+      "hash": "0x9ab0a7fd54afad696276001de52e143972b1bdabc760cefe4e4a2c74d942094e",
+      "height": 23471994,
+      "fee": "928"
+    },
+    {
+      "kind": "deposits",
+      "hash": "0x82caaf77599bc71233215eed7c56a3229fc2a60fe0f7879afa2410331f5127c4",
+      "height": 23472237,
+      "fee": "928"
+    },
+    {
+      "kind": "payouts",
+      "hash": "0x6c09e3f2934e7cd066bfc4f1b72861eb14c65a335208ac04e04ab57a5f578f63",
+      "height": 23472216,
+      "fee": "928"
+    },
+    {
+      "kind": "payouts",
+      "hash": "0x446847ec4e5540fc673627a90a6a4bf9f061c1ec8d31fcae3a38ed860f3257e2",
+      "height": 23472244,
+      "fee": "1016"
+    },
+    {
+      "kind": "opens",
+      "hash": "0x4f6f12257cbd8dfc62b4ecc5bc527e9fc4edae7eb07d32866f1027417cd61984",
+      "height": 23472230,
+      "fee": "710"
+    },
+    {
+      "kind": "opens",
+      "hash": "0xc4bb934185df3ac546c4c1b4460309d7c4ebcc7aa0daa088eb65439cb306e3c5",
+      "height": 23472271,
+      "fee": "710"
+    },
+    {
+      "kind": "closes",
+      "hash": "0x26337b666736b6149cf5edae45ebd75e8300ecd241a3e2dc8bb89152e242fde1",
+      "height": 23472281,
+      "fee": "528"
+    },
+    {
+      "kind": "closes",
+      "hash": "0xb34b4e2a645c2f02d50cb7e15860c32dcc5687fd0a5144af7883fa3406e4377a",
+      "height": 23472281,
+      "fee": "528"
+    },
+    {
+      "kind": "returns",
+      "hash": "0xcc23a2a2df3dde52316e44125b6da921fcdc338d07518b89f19a2e482f091050",
+      "height": 23472289,
+      "fee": "798"
+    },
+    {
+      "kind": "returns",
+      "hash": "0xfc464c2b7ce422abc0df027a152fba27b1074dc42709b3fccd1e322a941c6981",
+      "height": 23472289,
+      "fee": "798"
+    }
+  ]
+}

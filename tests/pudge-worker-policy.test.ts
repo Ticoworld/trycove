@@ -10,7 +10,7 @@ it('isolates the signer, caps total spending and stops sends after revocation or
   expect(canSendPudge(pool,new Date(3000),1999)).toBe(true);
   expect(canSendPudge(pool,new Date(3000),2000)).toBe(false);
   expect(canSendPudge({...pool,hostedRevokedAt:new Date(1000)},new Date(3000),1500)).toBe(false);
-  const rows=[{state:'paid',amountCkb:61},{state:'reserved',amountCkb:61}];
+  const rows=[{state:'paid',amountCkb:61},{state:'reserved',amountCkb:61}] as const;
   expect(()=>assertPudgeSpend(pool,rows)).not.toThrow();
   expect(()=>assertPudgeSpend(pool,[...rows,{state:'reserved',amountCkb:61}])).toThrow('spending');
   expect(()=>assertPudgeSpend(pool,[{state:'reserved',amountCkb:62}])).toThrow('spending');

@@ -10,6 +10,8 @@ The terminal cell is the on-chain authority for owner-only sweeps of late protec
 
 The contract finding is based on QuotaCell `17deeda`, `policy/c/allowance_native_v2.c` and `frontend/src/pocketOwner.ts`. A new recovery-capable protocol would require an independently reviewed contract version and a migration policy for late deposits.
 
+Two independent Pudge RPC endpoints agreed on pay, close, and output values for three previously funded sessions. The three terminal cells retained 402 CKB in total. Both RPCs returned the same committed transaction bodies and the verifier checked the terminal cell was still live. A fresh consecutive hosted run is pending. The next isolated Pocket's fee-cell journal was written, but repeated Pudge and PostgreSQL connection timeouts prevented finishing provisioning. Resume the same journal and confirm balances before allocating again. [Capital reconciliation](../evidence/phase15-quotacell-capital-reconciliation.json)
+
 ## Coordinated recovery
 
 1. Set `TRYCOVE_TRIAL_ADMISSIONS_PAUSED=1` on the web service and private worker. Verify that new Start, prepared claims, funding requests, workspace creation and reset are blocked. Existing receipt reads, verification and recovery remain available. Fence the old payout and Pocket workers before authorizing replacements. The flag stops new intake. Already reserved transactions and in-flight requests still need reconciliation.
@@ -23,6 +25,10 @@ The PostgreSQL rehearsal restored an isolated Neon branch from the preview point
 ## Capacity and cost inputs
 
 The native worker idle sample used 49,917,952 bytes of resident memory and no measurable CPU in five seconds. The ready generation's ten-second sample had 252,682,240 bytes resident across the Node worker and its two native processes, 234.37 CPU milliseconds, and 2,590,082 bytes of disk. These are idle and ready samples on Windows. Startup, reset and transaction peaks on the proposed Linux host require a soak. Budget disk for the 768 MiB per-generation limit, backups, logs and operating-system headroom.
+
+The Vercel relay status sample reported about 120 MiB RSS with no active socket or reservation. The restored preview PostgreSQL database occupied 10,821,632 bytes. A cumulative sample on the source database showed 6,096 commits, six rollbacks, 152,527 buffer hits and 499 reads across the lifetime of its counters. These are point and cumulative samples. They provide no per-journey attribution or billable function CPU and memory totals.
+
+The Vercel preview now explicitly caches only Next.js's content-hashed `/_next/static/immutable/` assets. An authenticated HTTPS probe showed a stylesheet served as an immutable one-year CDN hit and the Trial Room response as private and no-store. No asset migration was needed.
 
 | Hosting item | Release planning |
 | --- | --- |

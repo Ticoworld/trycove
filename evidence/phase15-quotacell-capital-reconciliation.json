@@ -1,0 +1,139 @@
+{
+  "type": "Independent reconciliation of recorded Pudge sessions",
+  "rpc": [
+    "https://testnet.ckb.dev/",
+    "https://testnet.ckbapp.dev/"
+  ],
+  "sessions": [
+    {
+      "pocket": "0xb414e79135c80d39353dea4ffef4a6dac7b4520a1e7e8e3fec6bf30d24901a8b",
+      "recovery": {
+        "hash": "0xf9d0c60557172207ecab8b6332ccaa5b658235c829ed5ae5824bd54bb8cde86f",
+        "block": "0x3b877ba788312c8dc03431fb514aa0ced74501cd84368077c67379078b36e2d7",
+        "feeShannons": "17860",
+        "outputsShannons": [
+          "13400000000",
+          "7300000000",
+          "973199950260"
+        ]
+      },
+      "deposit": {
+        "hash": "0x0301c88e319fa2d63dfd7eac249f232543d3cb570628d7bcc246e1c351482c1e",
+        "block": "0x9497b0895dc759501dc212a0f5357375aa0adf4429053f37b09128c5371d9780",
+        "feeShannons": "9520",
+        "outputsShannons": [
+          "13400000000",
+          "926599968120"
+        ]
+      },
+      "genesis": {
+        "hash": "0xbdda9f2ad9a4eb80427cedc0e551eea9649d27488a7301e98c5a39b04274d056",
+        "block": "0xa4e966a7d6e5ebe6e49f374bad06fb566ba3cf8ebec1f76ad61edb406ff93240",
+        "feeShannons": "22360",
+        "outputsShannons": [
+          "60000000000",
+          "939999977640"
+        ]
+      },
+      "payment": {
+        "hash": "0x03be92b3bcfa78142ddef8e85a124569c73686f1cdd977e528f31e494a048dd7",
+        "block": "0xf67b1bfa5a0efc31bbf8c7204d5c184ff8ceb72709efd0997f396f9c7dbd38e0",
+        "feeShannons": "29040",
+        "outputsShannons": [
+          "60000000000",
+          "7300000000",
+          "6100000000",
+          "993899870960"
+        ]
+      },
+      "releasedPolicyShannons": "46600000000"
+    },
+    {
+      "pocket": "0x0b86480a1a1104e130c4c7c3d8278a2b536448c850ca286384909dbcf2ac42e0",
+      "recovery": {
+        "hash": "0x4e7ae007d1119bc9868d39b57cb2341a927885e060addf8fc76fe4f53fb0dc26",
+        "block": "0x2bb79a607a2b859cc95e4b6716070d15ad4ebf568b1d19e141296c50564a7a00",
+        "feeShannons": "17860",
+        "outputsShannons": [
+          "13400000000",
+          "7300000000",
+          "946399900520"
+        ]
+      },
+      "deposit": {
+        "hash": "0xff712a34aea503fc0f299e32b4f16fa9fbaca7b233ca4580d6f628c952b1ef60",
+        "block": "0x8b14b6ae1ade50ddeee396cf29d356c446dd77b1c429b9706a57f2612f0787fc",
+        "feeShannons": "9520",
+        "outputsShannons": [
+          "13400000000",
+          "899799918380"
+        ]
+      },
+      "genesis": {
+        "hash": "0x5ba25817f96df4a1b4236d6c4e7a627e774f076c53782c5838eb6854991c8d72",
+        "block": "0x2222496826fa886145aa3254b0da1c6c4ce894d7c0ab8992a04237969b873e93",
+        "feeShannons": "22360",
+        "outputsShannons": [
+          "60000000000",
+          "913199927900"
+        ]
+      },
+      "payment": {
+        "hash": "0x825e7aa4dfde88921297673a90bf17932cc21f7192c8a3190822c25a190c9e32",
+        "block": "0x31b5846d6b9e9b7ac6c74ecf194e23feb9900ec941f7dba020e1de85e560514c",
+        "feeShannons": "29040",
+        "outputsShannons": [
+          "60000000000",
+          "7300000000",
+          "6100000000",
+          "993899841920"
+        ]
+      },
+      "releasedPolicyShannons": "46600000000"
+    },
+    {
+      "pocket": "0x81aa8840bfcfbfc46906c4e6a77282d947228fad30dc9213afc34025563d29eb",
+      "recovery": {
+        "hash": "0x5ab12e4dafc4186e3ff0ea07e1d692697359d0f1c4b6567856d0b4e834cbf98e",
+        "block": "0xfdd44210001ae9940790528742ba86cd9823f9bbdab2ab7301e111f34fbddd90",
+        "feeShannons": "17860",
+        "outputsShannons": [
+          "13400000000",
+          "7300000000",
+          "76999850260"
+        ]
+      },
+      "deposit": {
+        "hash": "0x5ae6701be395f9a2dd4e84af3a3d1e54d2ce9a365c96ae8a5d068d5f3e069897",
+        "block": "0xfd1daa1abc75dacf643518aff5143e78bd93df0a66b781e71b5116ab6b951b7e",
+        "feeShannons": "9520",
+        "outputsShannons": [
+          "13400000000",
+          "30399868120"
+        ]
+      },
+      "genesis": {
+        "hash": "0x1e5fdd0c13bd805a3f33efd0f2bcd41da30d0d678090f897fc61e2b946c45c82",
+        "block": "0x5c0439762affd9f1e53047a5ed07ce9aa2aaaafc2d1e33e489e37f0ab5a0f824",
+        "feeShannons": "22360",
+        "outputsShannons": [
+          "60000000000",
+          "43799877640"
+        ]
+      },
+      "payment": {
+        "hash": "0x0dd814ea8080bebce9a604f0e2b19beb2652ed663038e87ecd42c1685f70edaa",
+        "block": "0x9822059db486717fcccccb67ff90073d9c1512dec084b899408c7c9fafeecd90",
+        "feeShannons": "29040",
+        "outputsShannons": [
+          "60000000000",
+          "7300000000",
+          "6100000000",
+          "6199970960"
+        ]
+      },
+      "releasedPolicyShannons": "46600000000"
+    }
+  ],
+  "aggregateTerminalShannons": "40200000000"
+}

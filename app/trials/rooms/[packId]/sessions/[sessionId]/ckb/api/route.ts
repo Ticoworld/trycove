@@ -31,7 +31,8 @@ async function forward(request: Request, context: Context, method: 'GET'|'POST')
       body:action==='draft'?JSON.stringify({amount,destination}):undefined,
       headers:{authorization:'Bearer '+access.secret,'x-scenario-owner':access.owner}});
     return new Response(response.body,{status:response.status,headers:{...noCache,'Content-Type':'application/json',
-      ...(action==='receipt'&&response.ok?{'Content-Disposition':'attachment; filename="trycove-ckb-scenario.json"'}:{})}});
+      ...((action==='receipt'||action==='history')&&response.ok?{'Content-Disposition':
+        action==='history'?'attachment; filename="trycove-ckb-history.json"':'attachment; filename="trycove-ckb-scenario.json"'}:{})}});
   } catch {return fail(503,'The CKB workbench worker is unavailable.');}
 }
 

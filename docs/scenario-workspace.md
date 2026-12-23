@@ -1,5 +1,7 @@
 # Scenario workspace and prepared entry
 
+For the Trial Room workbench, see the [hosted Phase 4 acceptance](phase4-browser-ckb.md#hosted-browser-acceptance) and the [durable Phase 5 worker](phase5-durable-environments.md).
+
 Trycove’s **Trials** catalog links to the scenario workspace when an operator enables the preview. The browser prepares a funded delegate, waits for the participant to send the baseline payment, verifies its rejection, and lets the participant reset and send the corrected payment on another devnet. Trycove retains the Trial Pack versions, coordinated roles and guided receipt digests. The participant controls each transaction. A disposable signer executes on the prepared chain.
 
 The workspace also offers **Prepare Fiber workspace** when configured. The worker waits for both channel views and verifies committed, live funding on its CKB node. After the user chooses **Pay 1 CKB invoice**, the worker dry-runs the route, submits one payment, then checks sender `Success`, receiver `Paid`, and matching one-CKB balance changes. [Fiber transfer guide](https://www.fiber.world/docs/quick-start/basic-transfer) · [OffCKB](https://github.com/ckb-devrel/offckb)

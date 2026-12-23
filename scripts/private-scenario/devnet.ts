@@ -111,7 +111,7 @@ function matchesLock(output: Output, lock: Script) {
     output.lock.args === lock.args;
 }
 
-export async function startDevnet(binary: string, directory: string, lease: string, sponsor: Script, seedCapacity = SEED) {
+async function initializeDevnet(binary: string, directory: string, lease: string, sponsor: Script, seedCapacity: bigint) {
   const rpcPort = await port();
   let peerPort = await port();
   while (peerPort === rpcPort) peerPort = await port();
@@ -129,6 +129,23 @@ export async function startDevnet(binary: string, directory: string, lease: stri
   await writeFile(minerConfig, (await readFile(minerConfig, 'utf8'))
     .replace(/^poll_interval = 1000$/m, 'poll_interval = 200').replace(/^value = 5000$/m, 'value = 350'));
 
+  return rpcPort;
+}
+
+export async function resumeDevnet(binary:string,directory:string,sponsor:Script,seedCapacity:bigint) {
+  const config=await readFile(join(directory,'ckb.toml'),'utf8');
+  const portText=config.match(/^listen_address = "127\.0\.0\.1:(\d+)"$/m)?.[1];
+  const rpcPort=Number(portText);
+  if (!Number.isInteger(rpcPort) || rpcPort<1024 || rpcPort>65535) throw new Error('Saved devnet RPC port is invalid.');
+  return launchDevnet(binary,directory,rpcPort,sponsor,seedCapacity);
+}
+
+export async function startDevnet(binary: string, directory: string, lease: string, sponsor: Script, seedCapacity = SEED) {
+  const rpcPort=await initializeDevnet(binary,directory,lease,sponsor,seedCapacity);
+  return launchDevnet(binary,directory,rpcPort,sponsor,seedCapacity);
+}
+
+async function launchDevnet(binary:string,directory:string,rpcPort:number,sponsor:Script,seedCapacity:bigint) {
   let node: ChildProcess | undefined;
   let miner: ChildProcess | undefined;
   try {
@@ -145,10 +162,25 @@ export async function startDevnet(binary: string, directory: string, lease: stri
     const seedIndex = issued.outputs.findIndex(output => BigInt(output.capacity) === seedCapacity && matchesLock(output, sponsor));
     if (seedIndex < 0 || !deps.outputs[0]) throw new Error('The genesis does not match the scenario fixture.');
     const seed: OutPoint = {tx_hash: issued.hash, index: `0x${seedIndex.toString(16)}`};
-    const client = localClient(`http://127.0.0.1:${rpcPort}/`, {scripts: {
+    miner = await launch(binary, 'miner', directory);
+    return {
+      ...connectDevnet({rpcPort,genesis:genesis.header.hash,seed,dependencyHash:deps.hash},sponsor),
+      processes:[node,miner],
+      close: async () => {try { await stop(miner); } finally { await stop(node); }},
+    };
+  } catch (error) {
+    try { await stop(miner); } finally { await stop(node); }
+    throw error;
+  }
+}
+
+export type DevnetDescriptor = {rpcPort:number;genesis:Hex;seed:OutPoint;dependencyHash:Hex};
+export function connectDevnet(descriptor:DevnetDescriptor,sponsor:Script) {
+  const {rpcPort,dependencyHash}=descriptor;
+  const client = localClient(`http://127.0.0.1:${rpcPort}/`, {scripts: {
       [KnownScript.Secp256k1Blake160]: {
         codeHash: sponsor.codeHash, hashType: sponsor.hashType,
-        cellDeps: [{cellDep: {outPoint: {txHash: deps.hash, index: 0}, depType: 'depGroup'}}],
+        cellDeps: [{cellDep: {outPoint: {txHash: dependencyHash, index: 0}, depType: 'depGroup'}}],
       },
       // OffCKB's CCC export includes DAO metadata as well as the secp lock.
       // CCC resolves this known script while preparing ordinary transactions.
@@ -158,16 +190,7 @@ export async function startDevnet(binary: string, directory: string, lease: stri
         cellDeps: [{cellDep: {outPoint: {txHash: '0x5f93600038e2b2e64bff434f0456ec3f7a48cbe59f3c413161c20a765a7cdd7a', index: 2}, depType: 'code'}}],
       },
     }});
-    miner = await launch(binary, 'miner', directory);
-    return {
-      rpc, genesis: genesis.header.hash, seed, client,
-      secpCellDep: {outPoint: {txHash: deps.hash, index: 0}, depType: 'depGroup' as const},
-      close: async () => {try { await stop(miner); } finally { await stop(node); }},
-    };
-  } catch (error) {
-    try { await stop(miner); } finally { await stop(node); }
-    throw error;
-  }
+  return {...descriptor,rpc:chainRpc(rpcPort),client};
 }
 
 type TransactionResult = {transaction: ChainTransaction | null; tx_status: {status: string; block_hash: Hex | null}};

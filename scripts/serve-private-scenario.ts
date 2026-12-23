@@ -22,7 +22,7 @@ type Run = {
 };
 const runs = new Map<string, Run>();
 const activeRuns = () => [...runs.values()].filter(run => run.active).length;
-const workbench = createCkbWorkbench(binary,capacity,activeRuns);
+const workbench = createCkbWorkbench(binary,capacity,activeRuns,config.secret);
 
 function send(response: ServerResponse, code: number, value: unknown) {
   response.writeHead(code, {'content-type': 'application/json', 'cache-control': 'no-store'});

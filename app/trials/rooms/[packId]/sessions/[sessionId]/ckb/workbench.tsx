@@ -6,8 +6,9 @@ import type {WorkbenchCell,WorkbenchState} from '@/lib/trials/ckb-workbench';
 import styles from '@/app/trials/scenarios/scenario.module.css';
 
 const phaseText:Record<WorkbenchState['phase'],string>={
-  idle:'Ready to prepare',preparing:'Starting a private CKB chain…',ready:'Devnet ready',
+  idle:'Ready to prepare',preparing:'Starting a private CKB chain…',resetting:'Closing the previous chain before reset…',ready:'Devnet ready',
   running:'Waiting for CKB confirmation…',retry:'Checking the saved submission is available',
+  review:'The saved submission still needs confirmation',
   committed:'Transaction committed',expired:'Workspace expired',failed:'The private chain could not start',
 };
 
@@ -67,6 +68,7 @@ export function CkbWorkbench({endpoint,completed}:{endpoint:string;completed:boo
       <h2 aria-live="polite">{phase?phaseText[phase]:'Checking workspace…'}</h2>
       {error&&<p role="alert">{error}</p>}
       {phase==='idle'&&!completed&&<button className="button" disabled={busy} onClick={()=>void act('prepare')}>Prepare identities</button>}
+      {(phase==='expired'||phase==='failed')&&!completed&&<button className="button secondary" disabled={busy} onClick={()=>void act('reset')}>Reset private environment</button>}
       {state?.genesis&&<dl className={styles.values}>
         <div><dt>Private genesis</dt><dd><code>{state.genesis}</code></dd></div>
         <div><dt>Funded identity</dt><dd><code>{state.source}</code></dd></div>
@@ -86,8 +88,8 @@ export function CkbWorkbench({endpoint,completed}:{endpoint:string;completed:boo
       <h2>Review outputs</h2>
       <p>Fee {state.draft.fee} shannons</p>
       <Cells cells={state.draft.outputs}/>
-      {!completed&&(phase==='ready'||phase==='retry')&&<button className="button" disabled={busy}
-        onClick={()=>void act('execute',{hash:state.draft!.hash})}>{phase==='retry'?'Reconcile submission':'Execute on devnet'}</button>}
+      {!completed&&(phase==='ready'||phase==='retry'||phase==='review')&&<button className="button" disabled={busy}
+        onClick={()=>void act('execute',{hash:state.draft!.hash})}>{phase==='ready'?'Execute on devnet':'Reconcile submission'}</button>}
     </section>}
     {state?.result&&<section className={styles.panel}>
       <h2>Scenario receipt</h2>
@@ -99,5 +101,6 @@ export function CkbWorkbench({endpoint,completed}:{endpoint:string;completed:boo
       <a className="button secondary" href={endpoint+'?action=receipt'}>Download scenario receipt</a>
       {!completed&&<button className="button secondary" disabled={busy} onClick={()=>void act('reset')}>Reset private environment</button>}
     </section>}
+    {phase&&phase!=='idle'&&<a href={endpoint+'?action=history'}>Download receipt history</a>}
   </div>;
 }

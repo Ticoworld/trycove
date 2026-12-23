@@ -35,7 +35,7 @@ export type WorkbenchDraft = {
   fee: string;
 };
 export type WorkbenchState = {
-  phase: 'idle' | 'preparing' | 'ready' | 'running' | 'retry' | 'committed' | 'expired' | 'failed';
+  phase: 'idle' | 'preparing' | 'resetting' | 'ready' | 'running' | 'retry' | 'review' | 'committed' | 'expired' | 'failed';
   genesis?: string;
   source?: string;
   receiver?: string;

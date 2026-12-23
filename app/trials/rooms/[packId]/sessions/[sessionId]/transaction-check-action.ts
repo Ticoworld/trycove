@@ -1,21 +1,19 @@
 'use server';
 
-import {cookies} from 'next/headers';
+import {readPrivateTrial} from '@/lib/trials/private-trial-access';
+
 import {Transaction} from '@ckb-ccc/core';
 import {and,eq} from 'drizzle-orm';
 import {db} from '../../../../../../lib/db';
 import {preparedResources,temporaryWalletRequests} from '../../../../../../lib/schema';
 import {inspectPudgeTransaction,txHash} from '../../../../../../lib/trials/pudge-chain';
 import {isPudgeTrial} from '../../../../../../lib/trials/room-definitions';
-import {guidedTrialStore} from '../../../../../../lib/trials/guided-room-store';
-import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../../../lib/trials/room-auth';
 
 type Result = {message:string; hash?:string; expectedAction?:string};
 
 export async function checkSessionTransaction(packId:string,sessionId:string,_:Result|null,form:FormData):Promise<Result> {
-  const token=(await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
-  const session=token ? await guidedTrialStore.loadSession(sessionId,token) : null;
-  if (!session || session.session.packId!==packId || !isPudgeTrial(session.definition)) return {message:'Pudge verification is unavailable for this session.'};
+  const session=(await readPrivateTrial(packId,sessionId))?.trial;
+  if (!session || !isPudgeTrial(session.definition)) return {message:'Pudge verification is unavailable for this session.'};
   try {
     let hash:string;
     if (session.definition.preparedResource?.walletOnly) {

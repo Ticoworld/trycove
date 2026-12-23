@@ -1,10 +1,8 @@
-import {cookies} from 'next/headers';
+import {readPrivateTrial} from '@/lib/trials/private-trial-access';
 import {notFound} from 'next/navigation';
 import {FiberPlayground} from '@/app/fiber/fiber-playground';
 import {authenticatedUser} from '@/lib/authorization';
-import {guidedTrialStore} from '@/lib/trials/guided-room-store';
 import {payoutWindowMs,pudgeFundingEnabled} from '@/lib/trials/pudge-funding';
-import {GUIDED_TRIAL_ACCESS_COOKIE} from '@/lib/trials/room-auth';
 import {fiberFundingChallenge,readFiberAllocation} from '@/lib/trials/fiber-allocation';
 import {db} from '@/lib/db';
 import {pudgePools} from '@/lib/schema';
@@ -19,10 +17,8 @@ export default async function FiberTrialPage({params}: {params: Promise<{packId:
   const {packId, sessionId} = await params;
   if (packId !== process.env.TRYCOVE_FIBER_TRIAL_PACK || !/^[A-Za-z0-9_-]{16,40}$/.test(sessionId)) notFound();
 
-  const token = (await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
-  if (!token) notFound();
-  const trial = await guidedTrialStore.loadSession(sessionId, token);
-  if (!trial || trial.session.packId !== packId || !trial.latestReceipt) notFound();
+  const trial = (await readPrivateTrial(packId,sessionId))?.trial;
+  if (!trial?.latestReceipt) notFound();
 
   const fundingEnabled = pudgeFundingEnabled();
   const user = fundingEnabled ? await authenticatedUser() : null;

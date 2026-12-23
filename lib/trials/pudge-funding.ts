@@ -6,6 +6,7 @@ import {guidedTrialSessions, pudgeAllocations, pudgePools, trialPacks} from '../
 import {tokenMatches} from './guided-room-store';
 import {pudgeAddress, pudgeBalance, SHANNONS, verifyPudgeTransfer} from './pudge-chain';
 import {readPackVersion} from './trial-packs';
+import {pudgeAllocationTotals} from './pudge-accounting';
 import {z} from 'zod';
 
 const hostedSlotSchema = z.object({
@@ -87,8 +88,7 @@ export async function reservePudge(input:{sessionId:string; token:string; userId
     if (session.packId === managedFiberPack && allocations.some(row => row.state !== 'cancelled' && row.address === address)) {
       throw new Error('This Fiber wallet has already been allocated funds.');
     }
-    const used = allocations.filter(row=>row.state!=='cancelled').reduce((sum,row)=>sum+row.amountCkb,0);
-    const reserved = allocations.filter(row=>row.state==='reserved').reduce((sum,row)=>sum+row.amountCkb,0);
+    const {grossAllocatedCkb:used,reservedCkb:reserved}=pudgeAllocationTotals(allocations);
     if (used+pool.allocationCkb>pool.budgetCkb) throw new Error('The funding cap has been reached.');
     if (await chain.pudgeBalance(pool.address)<BigInt(reserved+pool.allocationCkb+pool.changeReserveCkb)*SHANNONS) throw new Error('The pool has insufficient indexed CKB.');
     await tx.insert(pudgeAllocations).values({sessionId:session.id,poolId:pool.id,testerId:input.userId,address,

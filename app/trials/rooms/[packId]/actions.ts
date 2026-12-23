@@ -12,8 +12,9 @@ import {prepareResourceForSession} from '../../../../lib/trials/prepared-entry';
 
 export async function startGuidedTrial(packId: string, selfReported: boolean, previewCode = '') {
   if (selfReported !== true) throw new Error('Confirm the private-session and self-report note before starting.');
-  const requiredCode = packId === process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK && process.env.TRYCOVE_MANAGED_POCKET_PREVIEW_ACCESS;
-  if (requiredCode) {
+  if (packId === process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK) {
+    const requiredCode=process.env.TRYCOVE_MANAGED_POCKET_PREVIEW_ACCESS;
+    if (!requiredCode) return null;
     if (typeof previewCode !== 'string' || previewCode.length > 128) return null;
     const received = Buffer.from(previewCode.trim());
     const expected = Buffer.from(requiredCode);

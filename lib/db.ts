@@ -15,9 +15,14 @@ function getDb(): Database {
  if (!connectionString && !isolatedRoomPreview && (process.env.NODE_ENV === 'production' || process.env.VERCEL)) {
   throw new Error('Hosted Trycove requires DATABASE_URL.');
  }
- globalDb.tcDb = (connectionString
-  ? pgDrizzle(new Pool({connectionString, max: 10, idleTimeoutMillis: 60000, keepAlive: true, connectionTimeoutMillis: 10000}), {schema})
-  : pgliteDrizzle(new PGlite(process.env.TRYCOVE_PGLITE_PATH ?? './.data/trycove'), {schema})) as Database;
+ if (connectionString) {
+  const pool=new Pool({connectionString,max:10,idleTimeoutMillis:60000,keepAlive:true,connectionTimeoutMillis:10000});
+  // node-postgres evicts the idle client. Keep a transport error from taking down the worker.
+  pool.on('error',(error:Error&{code?:string})=>console.error('PostgreSQL idle connection failed.',error.code??'UNKNOWN'));
+  globalDb.tcDb=pgDrizzle(pool,{schema}) as unknown as Database;
+ } else {
+  globalDb.tcDb=pgliteDrizzle(new PGlite(process.env.TRYCOVE_PGLITE_PATH ?? './.data/trycove'),{schema});
+ }
  return globalDb.tcDb;
 }
 // Defer PGlite initialization until a request or command actually queries it.

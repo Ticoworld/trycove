@@ -6,6 +6,7 @@ import {pudgeAllocations,pudgePools} from '../../lib/schema';
 import {pudgeBalance,SHANNONS} from '../../lib/trials/pudge-chain';
 import {ActionForm} from '../account/action-form';
 import {configurePool,configureHostedPool,managePool} from './pudge-actions';
+import {pudgeAllocationTotals} from '../../lib/trials/pudge-accounting';
 import {hostedPudgeSlot,pudgeChangeReserve} from '../../lib/trials/pudge-funding';
 
 export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:string;version:number|null;label:string}[]}) {
@@ -43,13 +44,12 @@ export async function PudgePools({projectId,rooms}:{projectId:string;rooms:{id:s
       </ActionForm></details>)}
     {pools.map(pool=>{
       const rows=allocations.filter(row=>row.poolId===pool.id);
-      const paid=rows.filter(row=>row.state==='paid').reduce((sum,row)=>sum+row.amountCkb,0);
-      const reserved=rows.filter(row=>row.state==='reserved').reduce((sum,row)=>sum+row.amountCkb,0);
-      const returned=rows.reduce((sum,row)=>sum+BigInt(row.returnedShannons ?? '0'),0n);
+      const {paidCkb:paid,reservedCkb:reserved,returnedShannons:returned,paidLessReturnsShannons}=pudgeAllocationTotals(rows);
       const action=managePool.bind(null,projectId,pool.id);
       return <details key={pool.id} className="card"><summary>{pool.packId} v{pool.packVersion} · {pool.recoveryTx?'Recovered':pool.closedAt?'Closed':'Open'}</summary>
         <p>{paid} paid · {reserved} reserved · {pool.budgetCkb} CKB limit</p>
-        {pool.changeReserveCkb>0&&<p>{pool.changeReserveCkb} CKB change reserve · {fixedPointToString(returned)} CKB returned. Returns replenish the pool balance. The payout limit counts total allocations.</p>}
+        {pool.changeReserveCkb>0&&<p>{pool.changeReserveCkb} CKB held for change.</p>}
+        {returned>0n&&<p>{fixedPointToString(returned)} CKB in verified returns. Paid less verified returns is {fixedPointToString(paidLessReturnsShannons)} CKB. The gross payout limit still applies.</p>}
         <p>Pool ID <code style={{overflowWrap:'anywhere'}}>{pool.id}</code></p>
         <p>{pool.hostedRevokedAt?'Hosted signing revoked':pool.hostedExpiresAt?`Hosted signing window ends ${pool.hostedExpiresAt.toISOString()}`:'Manual payouts'}</p>
         {pool.hostedExpiresAt&&!pool.hostedRevokedAt&&!pool.closedAt&&<ActionForm action={action}>

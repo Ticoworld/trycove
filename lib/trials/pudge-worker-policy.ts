@@ -1,4 +1,5 @@
 import type {Address,ClientPublicTestnet,Transaction} from '@ckb-ccc/core';
+import {pudgeAllocationTotals} from './pudge-accounting';
 
 export function assertPudgeSigner(pool:{address:string;closedAt:Date|null}|undefined, signerAddress:string) {
   if (!pool || pool.closedAt || pool.address!==signerAddress) throw new Error('The signer must match the open dedicated Pudge pool.');
@@ -8,11 +9,11 @@ export function canSendPudge(pool:{hostedRevokedAt:Date|null;hostedExpiresAt:Dat
   return !pool.hostedRevokedAt && now<Math.min(expiresAt.getTime(),pool.hostedExpiresAt?.getTime()??Infinity);
 }
 
-export function assertPudgeSpend(pool:{budgetCkb:number;allocationCkb:number}, rows:{state:string;amountCkb:number}[]) {
+export function assertPudgeSpend(pool:{budgetCkb:number;allocationCkb:number}, rows:Parameters<typeof pudgeAllocationTotals>[0]) {
   if (!Number.isSafeInteger(pool.budgetCkb) || pool.budgetCkb<61 || pool.budgetCkb>100000 ||
     !Number.isSafeInteger(pool.allocationCkb) || pool.allocationCkb<61 || pool.allocationCkb>pool.budgetCkb ||
     rows.some(row=>row.amountCkb!==pool.allocationCkb) ||
-    rows.filter(row=>row.state!=='cancelled').reduce((sum,row)=>sum+row.amountCkb,0)>pool.budgetCkb) {
+    pudgeAllocationTotals(rows).grossAllocatedCkb>pool.budgetCkb) {
     throw new Error('Pudge spending exceeds the pool policy.');
   }
 }

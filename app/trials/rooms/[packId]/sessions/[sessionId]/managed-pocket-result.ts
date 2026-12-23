@@ -1,19 +1,17 @@
 'use server';
 
+import {readPrivateTrial} from '@/lib/trials/private-trial-access';
+
 import {Address,ClientPublicTestnet,Script,Transaction} from '@ckb-ccc/core';
 import {and,eq} from 'drizzle-orm';
-import {cookies} from 'next/headers';
 import {db} from '../../../../../../lib/db';
 import {preparedResources,temporaryWalletRequests} from '../../../../../../lib/schema';
-import {guidedTrialStore} from '../../../../../../lib/trials/guided-room-store';
-import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../../../lib/trials/room-auth';
 import {readManagedWallet,usesManagedPocket} from '../../../../../../lib/trials/managed-pocket-wallet';
 import {inspectPudgeTransaction} from '../../../../../../lib/trials/pudge-chain';
 
 export async function checkManagedPocketResult(packId:string,sessionId:string,_previous:string,_form:FormData) {
- const token=(await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
- const loaded=token ? await guidedTrialStore.loadSession(sessionId,token) : null;
- if(loaded?.session.packId!==packId || !usesManagedPocket(packId,loaded.definition.preparedResource?.applicationId))
+ const loaded=(await readPrivateTrial(packId,sessionId))?.trial;
+ if(!loaded || !usesManagedPocket(packId,loaded.definition.preparedResource?.applicationId))
   return 'Open your private trial session to verify this payment.';
  const [resource]=await db.select().from(preparedResources).where(and(
   eq(preparedResources.assignedSessionId,sessionId),eq(preparedResources.packId,packId),

@@ -1,6 +1,5 @@
 'use server';
 
-import {cookies} from 'next/headers';
 import {revalidatePath} from 'next/cache';
 import {ClientPublicTestnet,SignerCkbPublicKey,verifyMessageCkbSecp256k1} from '@ckb-ccc/core';
 import {z} from 'zod';
@@ -8,16 +7,16 @@ import {requireUser} from '@/lib/authorization';
 import {fiberFundingChallenge,recordFiberReturn} from '@/lib/trials/fiber-allocation';
 import {pudgeFundingEnabled,reservePudge} from '@/lib/trials/pudge-funding';
 import {inspectPudgeTransaction,PUDGE_RPC_URL,txHash} from '@/lib/trials/pudge-chain';
-import {GUIDED_TRIAL_ACCESS_COOKIE} from '@/lib/trials/room-auth';
+import {readPrivateTrial} from '@/lib/trials/private-trial-access';
 
 async function access(packId:string, sessionId:string) {
   if (!pudgeFundingEnabled() || packId !== process.env.TRYCOVE_FIBER_TRIAL_PACK || !/^[A-Za-z0-9_-]{16,40}$/.test(sessionId)) {
     throw new Error('Managed Fiber funding is unavailable.');
   }
   const user = await requireUser();
-  const token = (await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
-  if (!token) throw new Error('Open the private Trial Room first.');
-  return {userId:user.id, token, path:`/trials/rooms/${packId}/sessions/${sessionId}/fiber`};
+  const ownership=await readPrivateTrial(packId,sessionId);
+  if (!ownership) throw new Error('Open the private Trial Room first.');
+  return {userId:user.id,token:ownership.token,path:`/trials/rooms/${packId}/sessions/${sessionId}/fiber`};
 }
 
 export async function requestFiberAllocation(packId:string, sessionId:string, publicKey:string, signature:string) {

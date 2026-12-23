@@ -6,6 +6,7 @@ import {DefinitionSchema,type GuidedTrialDefinition} from './room-definitions';
 import {tokenMatches} from './guided-room-store';
 import {confirmPlaygroundResource,playgroundApplication,provisionPlaygroundIdentity} from './playground-apps';
 import {configuredTemporaryWalletKeys,managedWalletReady,usesManagedPocket} from './managed-pocket-wallet';
+import {trialAdmissionsPaused} from './admissions';
 
 function walletOnlyInventory(definition:GuidedTrialDefinition) {
  if (!definition.preparedResource?.walletOnly) return undefined;
@@ -33,6 +34,7 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
   // A retry must never silently assign a second identity or environment.
   const [existing]=await tx.select().from(preparedResources).where(eq(preparedResources.assignedSessionId,sessionId)).for('update');
   if(existing)return existing.expiresAt && existing.expiresAt>now ? existing : null;
+  if(trialAdmissionsPaused())return null;
   const applicationId=parsed.data.preparedResource.applicationId;
   const managed=usesManagedPocket(packId,applicationId);
   const [available]=await tx.select().from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),applicationId ? eq(preparedResources.providerReady,true) : undefined,managed ? readyManagedPocket(tx) : undefined,walletOnlyInventory(parsed.data))).limit(1).for('update');

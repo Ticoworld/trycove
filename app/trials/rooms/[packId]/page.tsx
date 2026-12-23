@@ -14,6 +14,7 @@ import {eq} from 'drizzle-orm';
 import {publicPageMetadata} from '../../../metadata';
 import {LeadLine} from '../../../components/lead-line';
 import {TrialReadiness} from './readiness';
+import {trialAdmissionsPaused} from '../../../../lib/trials/admissions';
 import styles from './room.module.css';
 
 export const dynamic='force-dynamic';
@@ -55,7 +56,7 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
   ]);
   const {product: app, application, tasks, readiness, request, prerequisites, safety} = definition;
   const managedPocket=definition.id===process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK;
-  const canEnroll=available&&(!managedPocket||Boolean(process.env.TRYCOVE_MANAGED_POCKET_PREVIEW_ACCESS));
+  const canEnroll=!trialAdmissionsPaused()&&available&&(!managedPocket||Boolean(process.env.TRYCOVE_MANAGED_POCKET_PREVIEW_ACCESS));
   const label = siblingLabel(definition, rooms);
   return <><TrailBar href="/trials">all trials</TrailBar><div className="bleed">
     <section className={styles.top}>

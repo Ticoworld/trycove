@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
 import {createHash,randomBytes} from 'node:crypto';
-import {mkdtemp,readFile,readdir,stat,writeFile} from 'node:fs/promises';
+import {cp,mkdtemp,readFile,readdir,stat,writeFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {isAbsolute,join} from 'node:path';
@@ -11,7 +11,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 const binary=process.argv[2];
 if (!binary||!isAbsolute(binary)) throw new Error('Pass the absolute path to CKB 0.210.0.');
 assert.match(execFileSync(binary,['--version'],{encoding:'utf8',timeout:5000}),/^ckb 0\.210\.0\b/);
-const root=await mkdtemp(join(tmpdir(),'trycove-ckb-phase5-'));
+let root=await mkdtemp(join(tmpdir(),'trycove-ckb-phase5-'));
+const restoreBackup=process.argv.includes('--restore-backup');
 const bootstrap=createServer();
 await new Promise(resolve=>bootstrap.listen(0,'127.0.0.1',resolve));
 const {port}=bootstrap.address();
@@ -19,11 +20,12 @@ await new Promise(resolve=>bootstrap.close(resolve));
 const origin='http://127.0.0.1:'+port;
 const env={...process.env,TRYCOVE_SCENARIO_WORKER_URL:origin,
   TRYCOVE_SCENARIO_WORKER_SECRET:randomBytes(32).toString('hex'),TRYCOVE_SCENARIO_WORKSPACES:'2',
-  TRYCOVE_CKB_WORKBENCH_STORAGE:root,TRYCOVE_CKB_WORKBENCH_LEASE_MS:'25000',
+  TRYCOVE_CKB_WORKBENCH_STORAGE:root,TRYCOVE_CKB_WORKBENCH_LEASE_MS:restoreBackup?'55000':'25000',
+  TRYCOVE_TRIAL_ADMISSIONS_PAUSED:'',
   TRYCOVE_CKB_WORKBENCH_SIMULATE_ACK_LOSS:'1',DATABASE_URL:'',TRYCOVE_MIGRATION_DATABASE_URL:''};
 const [a,b,c]=Array.from({length:3},()=>randomBytes(32).toString('hex'));
 const wait=async (name,check)=>{
-  for(let i=0;i<160;i++) {
+  for(let i=0;i<(restoreBackup?350:160);i++) {
     const value=await check();
     if(value)return value;
     await delay(200);
@@ -124,7 +126,18 @@ try {
   await cut();
   await wait('interrupted worker descendants stopped',async()=>nativeProcesses.every(stopped)&&!(await rpc(oldPort,'get_tip_block_number').then(()=>true,()=>false))&&
     !(await rpc(otherPort,'get_tip_block_number').then(()=>true,()=>false)));
+  if (restoreBackup) {
+    const backup=await mkdtemp(join(tmpdir(),'trycove-workbench-backup-'));
+    await cp(root,backup,{recursive:true});
+    root=await mkdtemp(join(tmpdir(),'trycove-workbench-restored-'));
+    await cp(backup,root,{recursive:true});
+    env.TRYCOVE_CKB_WORKBENCH_STORAGE=root;
+    env.TRYCOVE_TRIAL_ADMISSIONS_PAUSED='1';
+    assert.equal(snapshot(a).signed,signed.signed);
+    assert.equal(snapshot(a).broadcasts,1);
+  }
   await boot();
+  if (restoreBackup) assert.equal((await request(c,'prepare')).status,503);
   const result=await wait('same draft can reconcile',async()=>{
     const reply=await request(a,'execute?hash='+hash);
     return reply.status===202&&reply;
@@ -136,6 +149,12 @@ try {
   const sha256=verifyReceipt(receipt,hash);
   await wait('committed chain files removed',()=>missing(join(root,old.generation)));
   assert.equal((await request(b,'receipt')).status,404);
+  if (restoreBackup) {
+    assert.equal((await request(a,'reset')).status,503);
+    await cut();
+    env.TRYCOVE_TRIAL_ADMISSIONS_PAUSED='';
+    await boot();
+  }
   const resets=await wait('reset after cleanup',async()=>{
     const results=await Promise.all([request(a,'reset'),request(a,'reset')]);
     return results.some(result=>result.status===202)&&results;
@@ -167,7 +186,7 @@ try {
   assert.equal((await request(a,'execute?hash='+hash)).status,409);
   assert.equal((await readdir(root,{withFileTypes:true})).filter(entry=>entry.isDirectory()).length,0);
   const evidence={genesis:first.genesis,concurrentGenesis:second.genesis,resetGenesis:next.genesis,hash,sha256,block:block.header.hash,
-    submissionAttempts:1,workerRestarts:2,nativeProcessesReaped:4,singleWorkerLock:true,overCapacityStatus:429,overlappingResetStatus:409,expiredAndCleaned:true,receipt};
+    submissionAttempts:1,workerRestarts:restoreBackup?3:2,restoredFromBackup:restoreBackup,nativeProcessesReaped:4,singleWorkerLock:true,overCapacityStatus:429,overlappingResetStatus:409,expiredAndCleaned:true,receipt};
   await writeFile(join(root,'qualification.json'),JSON.stringify(evidence,null,2));
   console.log(JSON.stringify({...evidence,receipt:undefined,artifact:join(root,'qualification.json')}));
 } finally {

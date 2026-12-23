@@ -7,6 +7,7 @@ import {tokenMatches} from './guided-room-store';
 import {pudgeAddress, pudgeBalance, SHANNONS, verifyPudgeTransfer} from './pudge-chain';
 import {readPackVersion} from './trial-packs';
 import {pudgeAllocationTotals} from './pudge-accounting';
+import {trialAdmissionsPaused} from './admissions';
 import {z} from 'zod';
 
 const hostedSlotSchema = z.object({
@@ -80,6 +81,7 @@ export async function reservePudge(input:{sessionId:string; token:string; userId
       if (existing.testerId===input.userId && existing.address===address) return;
       throw new Error('This session already has a funding request.');
     }
+    if (trialAdmissionsPaused()) throw new Error('New funding requests are paused.');
     if (Date.now() >= session.startedAt.getTime() + payoutWindowMs) throw new Error('The funding request window expired.');
     const [pool] = await tx.select().from(pudgePools).where(and(eq(pudgePools.packId,session.packId),
       eq(pudgePools.packVersion,Number(session.definitionVersion)))).for('update');

@@ -264,6 +264,7 @@ export function createCkbWorkbench(binary:string,capacity:number,otherActive:()=
     if (request.method!=='POST') return send(response,405,{error:'Action unavailable.'});
     if (action==='/workbench/prepare') {
       if (lease) return send(response,200,lease.state);
+      if (process.env.TRYCOVE_TRIAL_ADMISSIONS_PAUSED==='1') return send(response,503,{error:'New workspaces are paused.'});
       if (leases.size>=128||!available()) return send(response,429,{error:'All workspaces are in use.'});
       const next:Lease={state:{phase:'preparing'},expires:Date.now()+leaseMs,generation:randomUUID()};
       keep(owner,next);
@@ -273,6 +274,7 @@ export function createCkbWorkbench(binary:string,capacity:number,otherActive:()=
     }
     if (!lease||lease.busy) return send(response,409,{error:'A workspace operation is already in progress.'});
     if (action==='/workbench/reset'&&['committed','expired','failed'].includes(lease.state.phase)) {
+      if (process.env.TRYCOVE_TRIAL_ADMISSIONS_PAUSED==='1') return send(response,503,{error:'New workspaces are paused.'});
       if (!available()||store.generations(owner)>=16) return send(response,429,{error:'Workspace capacity reached.'});
       lease.state={...lease.state,phase:'resetting'};
       keep(owner,lease);

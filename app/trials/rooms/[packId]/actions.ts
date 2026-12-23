@@ -9,8 +9,10 @@ import {managedPocketClaimsPerConnection,usesManagedPocket} from '../../../../li
 import {claimPreparedResource} from '../../../../lib/trials/prepared-resources';
 import {consumeTrialResourceClaim,trialClaimConnection} from '../../../../lib/trials/resource-claim-throttle';
 import {prepareResourceForSession} from '../../../../lib/trials/prepared-entry';
+import {trialAdmissionsPaused} from '../../../../lib/trials/admissions';
 
 export async function startGuidedTrial(packId: string, selfReported: boolean, previewCode = '') {
+  if (trialAdmissionsPaused()) throw new Error('New Trial Room admissions are paused.');
   if (selfReported !== true) throw new Error('Confirm the private-session and self-report note before starting.');
   if (packId === process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK) {
     const requiredCode=process.env.TRYCOVE_MANAGED_POCKET_PREVIEW_ACCESS;

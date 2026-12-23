@@ -13,7 +13,7 @@ import {fiberReturnKey,submitFiberReturn} from './browser-fiber-return';
 
 const openingKey = 'trycove:fiber:testnet:opening:v1';
 const maxPaymentFee = oneCkb;
-const subscribeToHydration=()=>{};
+const subscribeToHydration=()=>()=>{};
 type Receipt = PaymentRecord & {status: string};
 type ManagedFunding = {
   expiresAt: number;

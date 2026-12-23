@@ -21,3 +21,9 @@ Run the worker with the existing pinned CKB 0.210.0 binary, then qualify prepare
 Phase 5 can build on the worker’s lease and receipt boundaries. Shared environments need durable reset snapshots, a capacity budget, per-session ownership, a recovery journal and a server-side policy for every supported action. Automatic Khie pairing can be reduced separately by publishing the approved relay in a compatible app’s connector configuration. No third-party application is modified by this branch.
 
 The first Phase 5 boundary is now present in the worker. A committed lease can be reset into a fresh devnet, while its prior receipt remains in the lease history. The reset action is session-owned and protected by the same preview origin and authorization checks. Durable shared snapshots and multi-user reset policy remain future work.
+
+## Hosted browser acceptance
+
+The protected Vercel preview at revision `237942f` compiled after correcting the workbench stylesheet path. The previous hosted build log identified that module resolution error. The older local Next process also logged PostgreSQL connection failures after compilation. The isolated preview used a fresh catalog database and the existing authenticated scenario gateway to a scoped temporary worker tunnel.
+
+Chrome at 390 CSS pixels opened the Trial Room, started a session, prepared a devnet, inspected the 123 CKB live cell, reviewed a 61 CKB transfer, executed it on CKB 0.210.0, inspected both live outputs and downloaded its receipt. The browser verified the receipt digest and restored the result after reload. Reset produced genesis `0x4535e23a5e5c78083904a82e2950de950ce4d7e7f56d411880fcf4a716ba7081` from `0x290d225c8d9e72b7b23b0021f2d30f4878529371b3b0593d43737f407ee417c1`. [Downloaded receipt](../evidence/phase4-hosted-ckb-receipt.json)

@@ -60,6 +60,14 @@ it('authorizes and caps allocations, reconciles proofs, and closes before recove
     await expect(reservePudge({sessionId:c.sessionId,token:c.accessToken,userId:third,address:'tester-three'})).rejects.toThrow('expired');
     await database.update(schema.guidedTrialSessions).set({startedAt:new Date()}).where(eq(schema.guidedTrialSessions.id,c.sessionId));
     await Promise.all([reservePudge(first),reservePudge(first)]);
+    vi.stubEnv('TRYCOVE_TRIAL_ADMISSIONS_PAUSED','1');
+    try {
+      await expect(reservePudge(first)).resolves.toBeUndefined();
+      await expect(reservePudge({sessionId:b.sessionId,token:b.accessToken,userId:second,address:'tester-two'}))
+        .rejects.toThrow('New funding requests are paused');
+    } finally {
+      vi.unstubAllEnvs();
+    }
     await reservePudge({sessionId:b.sessionId,token:b.accessToken,userId:second,address:'tester-two'});
     await expect(reservePudge({sessionId:c.sessionId,token:c.accessToken,userId:third,address:'tester-three'})).rejects.toThrow('cap');
     const manage={projectId,userId:owner,poolId:pool.id,sessionId:a.sessionId,hash:'payout',index:0};
@@ -77,7 +85,12 @@ it('authorizes and caps allocations, reconciles proofs, and closes before recove
     const verifyReturn = vi.fn().mockResolvedValue({capacity:6_000_000_000n,fee:1000n});
     await expect(recordFiberReturn({...returned,userId:second},database,verifyReturn)).rejects.toThrow('belongs');
     await expect(recordFiberReturn({...returned,token:'invalid'},database,verifyReturn)).rejects.toThrow('private trial');
-    await expect(recordFiberReturn(returned,database,verifyReturn)).resolves.toBe('6000000000');
+    vi.stubEnv('TRYCOVE_TRIAL_ADMISSIONS_PAUSED','1');
+    try {
+      await expect(recordFiberReturn(returned,database,verifyReturn)).resolves.toBe('6000000000');
+    } finally {
+      vi.unstubAllEnvs();
+    }
     await expect(recordFiberReturn(returned,database,verifyReturn)).resolves.toBe('6000000000');
     expect(verifyReturn).toHaveBeenCalledTimes(1);
     expect(verifyReturn).toHaveBeenCalledWith(expect.objectContaining({from:first.address,to:config.address,maxFee:1_000_000n}));

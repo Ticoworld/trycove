@@ -1,0 +1,335 @@
+{
+  "scope": "One cold hosted Chromium sample per journey entry. Does not attribute provider billing counters, worker heap, or full funded runs.",
+  "home": {
+    "durationMs": 4712,
+    "mainThreadTaskSeconds": 0.535537,
+    "mainThreadHeapBytes": 4063516,
+    "sockets": {
+      "opened": 0,
+      "closed": 0,
+      "sentPayloadBytes": 0,
+      "receivedPayloadBytes": 0
+    },
+    "network": {
+      "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app": {
+        "responses": 22,
+        "wireBytes": 302400,
+        "staticResponses": 21,
+        "potentialFunctionResponses": 1
+      }
+    },
+    "largestAssets": [
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/03f6f8mqunaw7.js",
+        "bytes": 75292,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/428_l2z_iznwa.js",
+        "bytes": 52671,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/18h_rhok3eso5.js",
+        "bytes": 45221,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/media/4cf231d25563e07b-s.p.3uuun_-7zsf1g.woff2",
+        "bytes": 30151,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/media/00ee5b4487506171-s.p.3c1mi33283pgx.woff2",
+        "bytes": 19918,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/media/be8b05c98b22069d-s.p.36-e5g14g1tf1.woff2",
+        "bytes": 16360,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/0us4v5i0fw9nx.css",
+        "bytes": 9962,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/3oguneydnu9ia.js",
+        "bytes": 9014,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/turbopack-3h_ctkfaeun7f.js",
+        "bytes": 4880,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/2pvbw4g6ak-xn.js",
+        "bytes": 4576,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/3p3z1gu2tjeq-.js",
+        "bytes": 3852,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/05-_sr3rfw69x.css",
+        "bytes": 2908,
+        "cache": "public,max-age=31536000,immutable"
+      }
+    ]
+  },
+  "ccc": {
+    "durationMs": 26114,
+    "mainThreadTaskSeconds": 3.212698,
+    "mainThreadHeapBytes": 21215280,
+    "sockets": {
+      "opened": 2,
+      "closed": 1,
+      "sentPayloadBytes": 2199,
+      "receivedPayloadBytes": 2645
+    },
+    "network": {
+      "app.ckbccc.com": {
+        "responses": 36,
+        "wireBytes": 915140,
+        "staticResponses": 35,
+        "potentialFunctionResponses": 1
+      },
+      "raw.githubusercontent.com": {
+        "responses": 2,
+        "wireBytes": 2954,
+        "staticResponses": 2,
+        "potentialFunctionResponses": 0
+      }
+    },
+    "largestAssets": [
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/0jm-0co5v94ld.js",
+        "bytes": 242106,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/3b6gmy35g9u0g.js",
+        "bytes": 94180,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/2f_nuu6wv2pe5.js",
+        "bytes": 69437,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/1zdhbrgdd0nan.js",
+        "bytes": 67830,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/3a1xyqsc6xhn_.js",
+        "bytes": 49147,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/0vuk_6zzd2h71.js",
+        "bytes": 46814,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/0bslyyy2dztc2.js",
+        "bytes": 44092,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/2hu0ni7-c6xvw.js",
+        "bytes": 39061,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/1fvx_dmvs5p-i.js",
+        "bytes": 38705,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/40g4it7qgyi8c.js",
+        "bytes": 29042,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/1t_u1yry3ab2s.js",
+        "bytes": 18527,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "app.ckbccc.com",
+        "path": "/_next/static/chunks/3fe5fs82ujl07.js",
+        "bytes": 14973,
+        "cache": "public,max-age=31536000,immutable"
+      }
+    ]
+  },
+  "fiber": {
+    "durationMs": 105649,
+    "mainThreadTaskSeconds": 2.27446,
+    "mainThreadHeapBytes": 7874240,
+    "sockets": {
+      "opened": 0,
+      "closed": 0,
+      "sentPayloadBytes": 0,
+      "receivedPayloadBytes": 0
+    },
+    "network": {
+      "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app": {
+        "responses": 41,
+        "wireBytes": 7552911,
+        "staticResponses": 26,
+        "potentialFunctionResponses": 15
+      },
+      "testnet.ckbapp.dev": {
+        "responses": 12,
+        "wireBytes": 1384,
+        "staticResponses": 0,
+        "potentialFunctionResponses": 1
+      }
+    },
+    "largestAssets": [
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/1j2nxayn88lyc.js",
+        "bytes": 7031849,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/2p41pfcz3yrc2.js",
+        "bytes": 142944,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/2tj2buuwoepz6.js",
+        "bytes": 75271,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/428_l2z_iznwa.js",
+        "bytes": 52693,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/18h_rhok3eso5.js",
+        "bytes": 45266,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/0_to9dao_-zj_.js",
+        "bytes": 39347,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/133hyu1s4t3w-.js",
+        "bytes": 31632,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/media/4cf231d25563e07b-s.p.3uuun_-7zsf1g.woff2",
+        "bytes": 30173,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/media/00ee5b4487506171-s.p.3c1mi33283pgx.woff2",
+        "bytes": 19822,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/media/be8b05c98b22069d-s.p.36-e5g14g1tf1.woff2",
+        "bytes": 16397,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/0us4v5i0fw9nx.css",
+        "bytes": 10017,
+        "cache": "public,max-age=31536000,immutable"
+      },
+      {
+        "host": "trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app",
+        "path": "/_next/static/immutable/chunks/3oguneydnu9ia.js",
+        "bytes": 8985,
+        "cache": "public,max-age=31536000,immutable"
+      }
+    ]
+  },
+  "native": {
+    "idle": {
+      "periodMilliseconds": 5000,
+      "cpuMilliseconds": 0,
+      "rssBytes": 49917952,
+      "workbenchRootFileBytes": 375248
+    },
+    "ready": {
+      "generationDiskBytes": 2590082,
+      "periodMilliseconds": 10016,
+      "processes": [
+        {
+          "rssBytes": 26222592,
+          "role": "ckb",
+          "cpuMilliseconds": 93.75
+        },
+        {
+          "rssBytes": 163217408,
+          "role": "ckb",
+          "cpuMilliseconds": 140.62
+        },
+        {
+          "rssBytes": 63242240,
+          "role": "worker",
+          "cpuMilliseconds": 0
+        }
+      ]
+    }
+  },
+  "relayIdle": {
+    "rssBytes": 125718528,
+    "openSockets": 0,
+    "reservations": 0
+  },
+  "postgresCumulative": {
+    "databaseBytes": 10821632,
+    "committedTransactions": 6096,
+    "rolledBackTransactions": 6,
+    "bufferHits": 152527,
+    "diskReads": 499
+  }
+}

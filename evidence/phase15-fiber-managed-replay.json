@@ -1,0 +1,104 @@
+{
+  "network": "CKB Pudge",
+  "payment": {
+    "hash": "0xfb4583fc4ccb7ca64d41a21418c2ab5ec6d9d152f7e5f6d9d7748d79ee570c96",
+    "sender": "Success",
+    "receiver": "Paid",
+    "amountShannons": "100000000"
+  },
+  "returnInterruption": {
+    "accepted": "0xfc9d662bd9e3a266b97a3134637d6ec88d5bb9635c34b8641c4fb4b48eebbabf",
+    "observedBroadcasts": 1
+  },
+  "accounting": {
+    "allocatedShannons": "113000000000",
+    "returnedShannons": "112999496420",
+    "payoutFeesShannons": "1856",
+    "paidLessReturnsShannons": "503580",
+    "poolLifecycleCostShannons": "505436"
+  },
+  "sourceRpcHosts": [
+    "testnet.ckb.dev",
+    "testnet.ckbapp.dev"
+  ],
+  "payouts": [
+    {
+      "hash": "0xeeed2997dd14a02e2f7d2f67665dec94565706fdeb95f588a27ade574757f206",
+      "block": "0x27d977e525ef0e6afe482c16631dbe70d7f1cbce055414473789af89bec3f047",
+      "feeShannons": "928",
+      "outputs": [
+        "56500000000",
+        "62649999072"
+      ]
+    },
+    {
+      "hash": "0xfbcdbc67cb19d35671fc3ded4742025d276a2e84c3c269893ac8cdb90cb89965",
+      "block": "0xfda6b7fb44c73d2ea76269221c460342dd0284b62f716eb4e212c3790a81bb8c",
+      "feeShannons": "928",
+      "outputs": [
+        "56500000000",
+        "6149998144"
+      ]
+    }
+  ],
+  "closes": [
+    {
+      "hash": "0x76eb27e2ffd10d1bc6b0944f031d03d4a603399a6f2725d8c9768aaf5ebcbbd6",
+      "block": "0x951c620513f645acf90d0db8244e5442f290d511f5fd60717fa24475609d1b48",
+      "feeShannons": "528",
+      "outputs": [
+        "25100500000",
+        "49899499472"
+      ]
+    },
+    {
+      "hash": "0x61a264ff244c1cab6725bd78161d962c70266b26db447cee38d89c58dd6f502e",
+      "block": "0x951c620513f645acf90d0db8244e5442f290d511f5fd60717fa24475609d1b48",
+      "feeShannons": "528",
+      "outputs": [
+        "24900000000",
+        "50099999472"
+      ]
+    }
+  ],
+  "returns": [
+    {
+      "hash": "0xfc9d662bd9e3a266b97a3134637d6ec88d5bb9635c34b8641c4fb4b48eebbabf",
+      "block": "0x65bb78db454b2477619c07ff6040a6d8cfb8faa24ff15b03effadc01b2c0eb0f",
+      "feeShannons": "798",
+      "outputs": [
+        "56399498210"
+      ]
+    },
+    {
+      "hash": "0x118f0de8fae72601561707b392945d9829f3e04759777a19381351032903db13",
+      "block": "0x65bb78db454b2477619c07ff6040a6d8cfb8faa24ff15b03effadc01b2c0eb0f",
+      "feeShannons": "798",
+      "outputs": [
+        "56599998210"
+      ]
+    }
+  ],
+  "channelFunding": [
+    {
+      "hash": "0x42a45964fa1c4ce5eb87cf860d2bfa273244d6ec998d25ac4869ba9cf42add6d",
+      "block": "0xb61041fa03e711e447eb2b2ddb31758c6a3a5b7148d2531ccafaf4dbfc0be1ae",
+      "feeShannons": "710",
+      "outputs": [
+        "75000000000",
+        "6499999536",
+        "4411038798878"
+      ]
+    },
+    {
+      "hash": "0x6cd345a8234a28b7c9b988ba24fd1e64a6cd491b2d4d32b25d7eda9d0dfac39c",
+      "block": "0x9822059db486717fcccccb67ff90073d9c1512dec084b899408c7c9fafeecd90",
+      "feeShannons": "710",
+      "outputs": [
+        "75000000000",
+        "6499999536",
+        "387485486492"
+      ]
+    }
+  ]
+}

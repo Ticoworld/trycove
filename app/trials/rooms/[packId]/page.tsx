@@ -1,7 +1,7 @@
 import {TrailBar} from '../../../components/trail-bar';
 import {cache} from 'react';
 import {notFound} from 'next/navigation';
-import {listPublishedTrials,readPublicTrialPack,startableTrials} from '../../../../lib/trials/trial-packs';
+import {listPublishedTrials,readPublicTrialPack} from '../../../../lib/trials/trial-packs';
 import {siblingLabel} from '../../../../lib/trials/trial-label';
 import {ReportListing} from '../../../components/report-listing';
 import {requestOriginLabel,type GuidedTrialDefinition} from '../../../../lib/trials/room-definitions';
@@ -10,7 +10,7 @@ import {trialLogos} from '../../trial-media';
 import {TrialMark} from '../../trial-visual';
 import {db} from '../../../../lib/db';
 import {projects,opportunities} from '../../../../lib/schema';
-import {eq} from 'drizzle-orm';
+import {and,eq,exists} from 'drizzle-orm';
 import {publicPageMetadata} from '../../../metadata';
 import {LeadLine} from '../../../components/lead-line';
 import {TrialReadiness} from './readiness';
@@ -29,13 +29,13 @@ const readRoom=cache(async(packId:string)=>{
   return room&&{state:room.pack.state,definition:room.definition};
 });
 
-async function canStart(packId:string,definition:GuidedTrialDefinition){
-  if((await listPublishedTrials()).some(room=>room.id===packId))return (await startableTrials()).has(packId);
-  const [product,opportunity]=await Promise.all([
-    db.select({id:projects.id}).from(projects).where(eq(projects.id,definition.product.id)).limit(1),
-    definition.problemMap?.opportunityId?db.select({id:opportunities.id}).from(opportunities).where(eq(opportunities.id,definition.problemMap.opportunityId)).limit(1):null,
-  ]);
-  return product.length>0&&(opportunity===null||opportunity.length>0);
+async function canStart(definition:GuidedTrialDefinition){
+  const opportunityId=definition.problemMap?.opportunityId;
+  const [product]=await db.select({id:projects.id}).from(projects).where(and(
+    eq(projects.id,definition.product.id),
+    opportunityId ? exists(db.select({id:opportunities.id}).from(opportunities).where(eq(opportunities.id,opportunityId))) : undefined,
+  )).limit(1);
+  return Boolean(product);
 }
 
 export async function generateMetadata({params}:{params:Promise<{packId:string}>}){
@@ -49,14 +49,15 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
   const room=await readRoom((await params).packId);
   if(!room)notFound();
   const {state,definition}=room;
+  const admissionsPaused=trialAdmissionsPaused();
   const [logos,available,rooms]=await Promise.all([
-    trialLogos([definition.product.id]),
-    canStart(definition.id,definition),
+    trialLogos([definition.product.id]).catch(() => new Map<string,string>()),
+    admissionsPaused || state!=='published' ? false : canStart(definition),
     listPublishedTrials(),
   ]);
   const {product: app, application, tasks, readiness, request, prerequisites, safety} = definition;
   const managedPocket=definition.id===process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK;
-  const canEnroll=!trialAdmissionsPaused()&&available&&(!managedPocket||Boolean(process.env.TRYCOVE_MANAGED_POCKET_PREVIEW_ACCESS));
+  const canEnroll=available&&(!managedPocket||Boolean(process.env.TRYCOVE_MANAGED_POCKET_PREVIEW_ACCESS));
   const label = siblingLabel(definition, rooms);
   return <><TrailBar href="/trials">all trials</TrailBar><div className="bleed">
     <section className={styles.top}>

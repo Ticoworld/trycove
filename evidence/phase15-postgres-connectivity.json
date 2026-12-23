@@ -1,0 +1,270 @@
+{
+  "scope": "Restricted role on isolated integration database. All query and row-lock probes were read-only or rolled back.",
+  "first": [
+    {
+      "endpoint": "pooled",
+      "deadline": 10000,
+      "pass": "pair",
+      "dns": 2,
+      "family": 4,
+      "connect": 2096,
+      "sslconnect": 4444,
+      "authenticationSASL": 6975,
+      "error": "timeout expired",
+      "failedAt": 10014
+    },
+    {
+      "endpoint": "direct",
+      "deadline": 10000,
+      "pass": "pair",
+      "dns": 4,
+      "family": 4,
+      "connect": 1269,
+      "sslconnect": 3916,
+      "error": "timeout expired",
+      "failedAt": 10016
+    },
+    {
+      "endpoint": "direct",
+      "deadline": 30000,
+      "pass": "pair",
+      "dns": 1,
+      "family": 4,
+      "connect": 1146,
+      "sslconnect": 3199,
+      "authenticationSASL": 5087,
+      "authenticationSASLContinue": 5856,
+      "authenticationSASLFinal": 9929,
+      "authenticationOk": 9929,
+      "readyForQuery": 9930,
+      "encrypted": true,
+      "authorized": true,
+      "queryMs": 972,
+      "rowLockMs": 1338
+    },
+    {
+      "endpoint": "pooled",
+      "deadline": 30000,
+      "pass": "pair",
+      "dns": 1,
+      "family": 4,
+      "connect": 1146,
+      "sslconnect": 1714,
+      "authenticationSASL": 10194,
+      "authenticationSASLContinue": 11026,
+      "authenticationSASLFinal": 16407,
+      "authenticationOk": 16407,
+      "readyForQuery": 16407,
+      "encrypted": true,
+      "authorized": true,
+      "queryMs": 3116,
+      "rowLockMs": 10816
+    },
+    {
+      "endpoint": "pooled",
+      "deadline": 10000,
+      "pass": "pair",
+      "dns": 2,
+      "family": 4,
+      "connect": 1107,
+      "sslconnect": 4605,
+      "error": "timeout expired",
+      "failedAt": 10010
+    },
+    {
+      "endpoint": "direct",
+      "deadline": 10000,
+      "pass": "pair",
+      "dns": 2,
+      "family": 4,
+      "connect": 1107,
+      "sslconnect": 4588,
+      "error": "timeout expired",
+      "failedAt": 10011
+    },
+    {
+      "endpoint": "direct",
+      "kind": "pool",
+      "samples": [
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 7602,
+          "queryMs": 594
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 7606,
+          "queryMs": 610
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 8197,
+          "queryMs": 839
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 8215,
+          "queryMs": 843
+        },
+        {
+          "pass": "warm",
+          "acquireMs": 0,
+          "queryMs": 859
+        },
+        {
+          "pass": "recycled",
+          "error": "Connection terminated due to connection timeout",
+          "failedAt": 10013
+        }
+      ]
+    },
+    {
+      "endpoint": "pooled",
+      "kind": "pool",
+      "samples": [
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 8181,
+          "queryMs": 851
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 8224,
+          "queryMs": 843
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 9032,
+          "queryMs": 873
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 9066,
+          "queryMs": 963
+        },
+        {
+          "pass": "warm",
+          "acquireMs": 0,
+          "queryMs": 1215
+        },
+        {
+          "pass": "recycled",
+          "error": "Connection terminated due to connection timeout",
+          "failedAt": 10008
+        }
+      ]
+    }
+  ],
+  "second": [
+    {
+      "endpoint": "pooled",
+      "deadline": 30000,
+      "pass": "pair",
+      "dns": 3,
+      "family": 4,
+      "connect": 2009,
+      "sslconnect": 2513,
+      "tlsVerified": 6040,
+      "authenticationSASL": 6678,
+      "authenticationSASLContinue": 7250,
+      "authenticationSASLFinal": 8569,
+      "authenticationOk": 8570,
+      "readyForQuery": 8570,
+      "encrypted": true,
+      "authorized": true,
+      "queryMs": 1853,
+      "rowLockMs": 3933
+    },
+    {
+      "endpoint": "direct",
+      "deadline": 30000,
+      "pass": "pair",
+      "dns": 7,
+      "family": 4,
+      "connect": 2015,
+      "sslconnect": 2989,
+      "tlsVerified": 6075,
+      "authenticationSASL": 11227,
+      "authenticationSASLContinue": 11767,
+      "authenticationSASLFinal": 12054,
+      "authenticationOk": 12054,
+      "readyForQuery": 12054,
+      "encrypted": true,
+      "authorized": true,
+      "queryMs": 718,
+      "rowLockMs": 6427
+    },
+    {
+      "endpoint": "pooled",
+      "kind": "pool",
+      "samples": [
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 8891,
+          "queryMs": 2463
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 8890,
+          "queryMs": 2464
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 11353,
+          "queryMs": 1063
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 11354,
+          "queryMs": 1201
+        },
+        {
+          "pass": "warm",
+          "acquireMs": 0,
+          "queryMs": 2250
+        },
+        {
+          "pass": "recycled",
+          "acquireMs": 8716,
+          "queryMs": 2073
+        }
+      ]
+    },
+    {
+      "endpoint": "direct",
+      "kind": "pool",
+      "samples": [
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 8892,
+          "queryMs": 2464
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 8893,
+          "queryMs": 2466
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 11356,
+          "queryMs": 1302
+        },
+        {
+          "pass": "four-concurrent",
+          "acquireMs": 11356,
+          "queryMs": 1308
+        },
+        {
+          "pass": "warm",
+          "acquireMs": 0,
+          "queryMs": 2442
+        },
+        {
+          "pass": "recycled",
+          "acquireMs": 10428,
+          "queryMs": 3215
+        }
+      ]
+    }
+  ]
+}

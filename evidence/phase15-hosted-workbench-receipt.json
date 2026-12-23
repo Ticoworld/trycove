@@ -1,0 +1,91 @@
+{
+  "recipe": "ordinary-cell-transfer/v1",
+  "network": "ckb_dev",
+  "genesis": "0x9ba4aa57fb647bd93a4c7bdd655bbacb95d67e3e70fae9a1c77f09da8fc60c86",
+  "intent": {
+    "destination": "receiver",
+    "shannons": "6100000000"
+  },
+  "feeShannons": "10000",
+  "input": {
+    "txHash": "0x268ded0e5c3c40220d1c0ea9d6e0f4eb187858d36c274556caa18347109fbab1",
+    "index": "0x9",
+    "status": "unknown",
+    "lock": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqv2ef0ud42zmqgnku9ekyatvtem52kdfnq4qadsu",
+    "shannons": "12300000000",
+    "data": "0x"
+  },
+  "outputs": [
+    {
+      "txHash": "0x3d5ba929587ef90b3ed162cc91c76a5e868e1d4d47e700c3cd1e3b7f4c911971",
+      "index": "0x0",
+      "status": "live",
+      "lock": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsq0yam94gvcwphd9waarjavvfmjru2e5zpqsjxl3l",
+      "shannons": "6100000000",
+      "data": "0x"
+    },
+    {
+      "txHash": "0x3d5ba929587ef90b3ed162cc91c76a5e868e1d4d47e700c3cd1e3b7f4c911971",
+      "index": "0x1",
+      "status": "live",
+      "lock": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqv2ef0ud42zmqgnku9ekyatvtem52kdfnq4qadsu",
+      "shannons": "6199990000",
+      "data": "0x"
+    }
+  ],
+  "commit": {
+    "transaction": {
+      "cell_deps": [
+        {
+          "dep_type": "dep_group",
+          "out_point": {
+            "index": "0x0",
+            "tx_hash": "0xf3c518dfeb643be2f9bffc1e17df94375f7d79e1f38351de8f5869df60cd0c8c"
+          }
+        }
+      ],
+      "hash": "0x3d5ba929587ef90b3ed162cc91c76a5e868e1d4d47e700c3cd1e3b7f4c911971",
+      "header_deps": [],
+      "inputs": [
+        {
+          "previous_output": {
+            "index": "0x9",
+            "tx_hash": "0x268ded0e5c3c40220d1c0ea9d6e0f4eb187858d36c274556caa18347109fbab1"
+          },
+          "since": "0x0"
+        }
+      ],
+      "outputs": [
+        {
+          "capacity": "0x16b969d00",
+          "lock": {
+            "args": "0xe4eecb54330e0dda5777a39758c4ee43e2b34104",
+            "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+            "hash_type": "type"
+          },
+          "type": null
+        },
+        {
+          "capacity": "0x1718c56f0",
+          "lock": {
+            "args": "0x8aca5fc6d542d8113b70b9b13ab62f3ba2acd4cc",
+            "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+            "hash_type": "type"
+          },
+          "type": null
+        }
+      ],
+      "outputs_data": [
+        "0x",
+        "0x"
+      ],
+      "version": "0x0",
+      "witnesses": [
+        "0x5500000010000000550000005500000041000000d3da280325a1d1a1af86f3a842830324ea4983a4c8124799a5f85668ccd796e6410d9a52d60d1b273932e9b7f2edee9866d40f6086a77666c5898c791b3087e701"
+      ]
+    },
+    "blockHash": "0xc61cba7e59c5999d17887006c96fde7b1da43394cff7fc9e262071f0e577e545",
+    "height": "0xd"
+  },
+  "sha256": "90712818c8190ae3f3985dc6672e7401a911ef1b35258574aae62e162fb82dda"
+}

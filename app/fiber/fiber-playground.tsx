@@ -73,6 +73,7 @@ export function FiberPlayground({sessionId,managed}: {sessionId?: string;managed
   const node = useRef<Fiber | undefined>(undefined);
   const stop = useRef<(() => void) | undefined>(undefined);
   const operation = useRef(false);
+  const actionRevision = useRef(0);
   const mounted = useRef(false);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [busy, setBusy] = useState('');
@@ -97,14 +98,16 @@ export function FiberPlayground({sessionId,managed}: {sessionId?: string;managed
   const running = snapshot !== undefined;
   useEffect(() => {
     if (!running) return;
+    let polling = false;
     const timer = window.setInterval(() => {
       const instance = node.current;
-      if (!instance || operation.current || document.hidden) return;
-      operation.current = true;
+      if (!instance || polling || operation.current || document.hidden) return;
+      const revision = actionRevision.current;
+      polling = true;
       void readSnapshot(instance, sessionId).then(result => {
-        if (mounted.current) setSnapshot(result);
+        if (mounted.current && node.current === instance && actionRevision.current === revision) setSnapshot(result);
       }).catch(() => { /* The manual refresh reports errors. */ }).finally(() => {
-        operation.current = false;
+        polling = false;
       });
     }, 8000);
     return () => window.clearInterval(timer);
@@ -155,6 +158,7 @@ export function FiberPlayground({sessionId,managed}: {sessionId?: string;managed
   async function run(label: string, action: (instance: Fiber) => Promise<void>) {
     const instance = node.current;
     if (!instance || operation.current) return;
+    actionRevision.current++;
     operation.current = true;
     setBusy(label);
     setError('');

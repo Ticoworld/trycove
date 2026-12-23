@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {useRouter} from 'next/navigation';
 import {fixedPointToString} from '@ckb-ccc/core';
 import type {Channel, Fiber, GetInvoiceResult, HexString, NodeInfoResult} from '@nervosnetwork/fiber-js';
@@ -13,6 +13,7 @@ import {fiberReturnKey,submitFiberReturn} from './browser-fiber-return';
 
 const openingKey = 'trycove:fiber:testnet:opening:v1';
 const maxPaymentFee = oneCkb;
+const subscribeToHydration=()=>{};
 type Receipt = PaymentRecord & {status: string};
 type ManagedFunding = {
   expiresAt: number;
@@ -68,6 +69,7 @@ async function readSnapshot(node: Fiber, sessionId?: string): Promise<Snapshot> 
 }
 
 export function FiberPlayground({sessionId,managed}: {sessionId?: string;managed?: ManagedFunding}) {
+  const hydrated=useSyncExternalStore(subscribeToHydration,()=>true,()=>false);
   const node = useRef<Fiber | undefined>(undefined);
   const stop = useRef<(() => void) | undefined>(undefined);
   const operation = useRef(false);
@@ -216,7 +218,7 @@ export function FiberPlayground({sessionId,managed}: {sessionId?: string;managed
   const canReturn = managed?.allocation?.state === 'paid' && snapshot?.address === managed.allocation.address &&
     (!channel || (channel.state.state_name === 'Closed' && snapshot?.settlement === 'committed')) && !snapshot?.opening;
   const managedCanOpen = !sessionId || Boolean(managed?.allocation?.state === 'paid' && !fundingExpired && !returnPending && !channel && !managed.allocation.returnTx);
-  const buttonDisabled = Boolean(busy);
+  const buttonDisabled = !hydrated || Boolean(busy);
   return <section className="stack" aria-labelledby="fiber-title">
     <h1 id="fiber-title">Fiber testnet playground</h1>
     <p>Run a Fiber node in this browser, open a testnet channel, and exchange 1 CKB payments.</p>

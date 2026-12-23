@@ -10,7 +10,7 @@ The terminal cell is the on-chain authority for owner-only sweeps of late protec
 
 The contract finding is based on QuotaCell `17deeda`, `policy/c/allowance_native_v2.c` and `frontend/src/pocketOwner.ts`. A new recovery-capable protocol would require an independently reviewed contract version and a migration policy for late deposits.
 
-Two independent Pudge RPC endpoints agreed on pay, close, and output values for three previously funded sessions. The three terminal cells retained 402 CKB in total. Both RPCs returned the same committed transaction bodies and the verifier checked the terminal cell was still live. A fresh consecutive hosted run is pending. The next isolated Pocket's fee-cell journal was written, but repeated Pudge and PostgreSQL connection timeouts prevented finishing provisioning. Resume the same journal and confirm balances before allocating again. [Capital reconciliation](../evidence/phase15-quotacell-capital-reconciliation.json)
+Two independent Pudge RPC endpoints agreed on pay, close, and output values for three previously funded sessions. The three terminal cells retained 402 CKB in total. Both RPCs returned the same committed transaction bodies and the verifier checked each terminal cell was still live. A fresh consecutive hosted run is pending. The next isolated delegate fee cell committed, but intermittent PostgreSQL access and QuotaCell's Pudge discovery RPC timed out before genesis preparation completed. Resume the same journal and confirm balances before allocating again. [Capital reconciliation](../evidence/phase15-quotacell-capital-reconciliation.json) · [Next delegate fee cell](https://pudge.explorer.nervos.org/transaction/0x673d7a1e57aab201c18d002ab327ecc965608a3acaa3bd86e13fb8b73aa080b6)
 
 ## Coordinated recovery
 

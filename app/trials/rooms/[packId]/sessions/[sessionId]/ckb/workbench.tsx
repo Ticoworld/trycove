@@ -3,7 +3,7 @@
 import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import type {WorkbenchCell,WorkbenchState} from '@/lib/trials/ckb-workbench';
-import styles from '../../../../scenarios/scenario.module.css';
+import styles from '@/app/trials/scenarios/scenario.module.css';
 
 const phaseText:Record<WorkbenchState['phase'],string>={
   idle:'Ready to prepare',preparing:'Starting a private CKB chain…',ready:'Devnet ready',

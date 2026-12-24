@@ -27,6 +27,7 @@ export function scenarioWorkerConfig() {
 }
 
 export function scenarioPreviewConfig() {
+  if (process.env.TRYCOVE_NATIVE_WORKER_DISABLED === '1') return null;
   if (process.env.NODE_ENV !== 'production' && !process.env.NETLIFY && !process.env.VERCEL &&
     !process.env.TRYCOVE_SCENARIO_PREVIEW_ORIGIN) {
     const worker = scenarioWorkerConfig();

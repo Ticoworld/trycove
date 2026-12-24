@@ -9,6 +9,7 @@ import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../../../lib/trials/room-auth
 import {prepareResourceForSession} from '../../../../../../lib/trials/prepared-entry';
 import {issuePlaygroundHandoff} from '../../../../../../lib/trials/playground-handoffs';
 import {playgroundApplication} from '../../../../../../lib/trials/playground-apps';
+import {readPrivateTrial} from '../../../../../../lib/trials/private-trial-access';
 
 export async function beginPlayground(form:FormData) {
   const loaded=await authorizedTrial(form);
@@ -97,10 +98,9 @@ export async function linkTrialParticipation(form: FormData) {
 async function authorizedTrial(form: FormData) {
   const sessionId = field(form, 'sessionId');
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(sessionId)) notFound();
-  const token = (await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
-  const loaded = token ? await guidedTrialStore.loadSession(sessionId,token) : null;
-  if (!loaded || loaded.session.packId !== field(form, 'packId')) notFound();
-  return loaded;
+  const access=await readPrivateTrial(field(form,'packId'),sessionId);
+  if(!access)notFound();
+  return access.trial;
 }
 
 export async function changeListingConsent(form: FormData) {

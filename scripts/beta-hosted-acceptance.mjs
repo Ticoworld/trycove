@@ -13,9 +13,12 @@ const cookieSecret=process.env.TC_PREVIEW_ACCESS?.trim();
 const users=JSON.parse(process.env.TC_AUTH_USERS??'[]');
 const dsn=process.env.TC_DB_URL;
 const quotaAccess=process.env.TC_QUOTA_ACCESS?.trim();
+const passB=process.env.TC_PASS_B;
+const passBCode=process.env.TC_PASS_B_CODE?.trim();
+const releaseCheck=passB==='paused'||passB==='open';
 const resume=process.env.TC_PASS_A_FIBER==='true'&&process.env.TC_PASS_A_FIBER_RESUME
  ? JSON.parse(process.env.TC_PASS_A_FIBER_RESUME) : null;
-for(const name of ['TC_PREVIEW_ACCESS','TC_AUTH_USERS','TC_DB_URL','TC_QUOTA_ACCESS','TC_PASS_A_FIBER_RESUME']) delete process.env[name];
+for(const name of ['TC_PREVIEW_ACCESS','TC_AUTH_USERS','TC_DB_URL','TC_QUOTA_ACCESS','TC_PASS_A_FIBER_RESUME','TC_PASS_B_CODE']) delete process.env[name];
 assert(cookieSecret&&users.length===2&&dsn,'Isolated acceptance environment is incomplete');
 const safeLog=(stage,fields={})=>console.log(JSON.stringify({stage,...fields}));
 const errorType=e=>e?.name==='TimeoutError'?'TimeoutError':e?.code??'check-failed';
@@ -26,7 +29,7 @@ async function check(stage,fn){
   catch(error){failure=true;safeLog(stage,{result:'FAIL',error:errorType(error)});}
 }
 
-await check('postgres',async()=>{
+if(!releaseCheck)await check('postgres',async()=>{
  const direct=new URL(dsn);
  assert(direct.hostname.endsWith('.neon.tech')&&direct.pathname==='/trycove_integration'&&
   direct.username==='phase15_preview'&&direct.searchParams.get('sslmode')==='verify-full');
@@ -56,7 +59,7 @@ await check('postgres',async()=>{
 
 const browser=await chromium.launch({headless:true});
 try{
- async function session(account){
+ async function previewContext(){
   const context=await browser.newContext();
   const entry=await context.request.get(origin+'/',{headers:{
    'x-vercel-protection-bypass':cookieSecret,'x-vercel-set-bypass-cookie':'true',
@@ -68,6 +71,10 @@ try{
   const probe=await context.request.get(origin+'/trials',{maxRedirects:0});
   safeLog('preview-cookie-only',{status:probe.status()});
   assert.equal(probe.status(),200);
+  return context;
+ }
+ async function session(account){
+  const context=await previewContext();
   const loginAt=performance.now();
   const login=await context.request.post(origin+'/api/auth/sign-in/email',{
    headers:{origin,referer:origin+'/account'},data:{email:account.email,password:account.password},maxRedirects:0});
@@ -75,7 +82,92 @@ try{
   safeLog('neon-auth',{ms:Math.round(performance.now()-loginAt)});
   return context;
  }
- if(quotaAccess)await check('quota-browser',async()=>{
+ if(releaseCheck)await check('pass-b',async()=>{
+  const [anon,owner,other]=await Promise.all([previewContext(),...users.map(session)]);
+  const room='/trials/rooms/integration-fiber';
+  const khie='/trials/rooms/integration-ccc';
+  for(const path of ['/','/projects','/trials',khie,room]){
+   const response=await anon.request.get(origin+path,{maxRedirects:0});
+   assert.equal(response.status(),200,path);
+  }
+  safeLog('pass-b-public-discovery',{result:'PASS'});
+  assert.equal((await owner.request.get(origin+'/api/scenario-preview')).status(),404);
+  safeLog('pass-b-native-worker-disabled',{result:'PASS'});
+  const startButton=page=>page.getByRole('button',{name:'Start',exact:true});
+  const load=async(context,path)=>{const page=await context.newPage();await page.goto(origin+path);return page;};
+  const ownerPage=await load(owner,room);
+  if(passB==='paused'){
+   await ownerPage.getByText('This can’t be started right now.',{exact:true}).waitFor();
+   assert.equal(await startButton(ownerPage).count(),0);
+   safeLog('pass-b-restored-admission-paused',{result:'PASS'});
+   return;
+  }
+  for(const visitor of [anon,other]){
+   const page=await load(visitor,room);
+   await page.getByText(/Funded access is by invitation/).waitFor();
+   assert.equal(await startButton(page).count(),0);
+  }
+  assert(passBCode);
+  const enter=async(page,code)=>{
+   await page.getByLabel('Preview access code').fill(code);
+   await startButton(page).click();
+  };
+  await enter(ownerPage,'invalid-admission');
+  await ownerPage.getByRole('alert').filter({hasText:'Enter the preview access code to start.'}).waitFor();
+  await enter(ownerPage,passBCode);
+  await ownerPage.waitForURL('**/sessions/*');
+  const sessionUrl=new URL(ownerPage.url());
+  assert.equal(sessionUrl.origin,origin);
+  const access=(await owner.cookies(sessionUrl.href)).find(cookie=>cookie.name==='trycove_trial_access');
+  assert(access?.secure&&access.httpOnly);
+  const fiberLink=ownerPage.getByRole('link',{name:'Open Fiber playground'});
+  const fiberUrl=new URL(await fiberLink.getAttribute('href'),sessionUrl);
+  assert.equal(fiberUrl.origin,origin);
+  for(const visitor of [anon,other]){
+   await visitor.addCookies([access]);
+   for(const url of [sessionUrl,fiberUrl]){
+    const res=await visitor.request.get(url.href,{maxRedirects:0});
+    assert(res.status()===404||/NEXT_HTTP_ERROR_FALLBACK;404/.test(await res.text()));
+   }
+  }
+  safeLog('pass-b-restored-admission-open',{result:'PASS',invalidCodeRejected:true,crossUserCookieRejected:true});
+  await ownerPage.goto(fiberUrl.href);
+  await ownerPage.getByRole('button',{name:'Start browser Fiber node'}).click();
+  await ownerPage.getByText('Connected to Bottle',{exact:true}).waitFor({timeout:150000});
+  const asset=await ownerPage.evaluate(()=>performance.getEntriesByType('resource')
+   .filter(entry=>entry.name.includes('/_next/static/')&&entry.name.endsWith('.wasm'))
+   .sort((left,right)=>right.decodedBodySize-left.decodedBodySize)[0]?.name);
+  assert(asset&&new URL(asset).origin===origin);
+  const cached=await owner.request.get(asset,{maxRedirects:0});
+  assert.equal(cached.status(),200);
+  assert.match(cached.headers()['cache-control']??'',/\bimmutable\b/i);
+  safeLog('pass-b-fiber',{result:'PASS',peer:true,wasmImmutable:true});
+  const ccc=await load(owner,khie);
+  await enter(ccc,passBCode);
+  await ccc.waitForURL('**/sessions/*');
+  const link=ccc.getByRole('link',{name:'Open CCC App',exact:true}).first();
+  const destination=new URL(await link.getAttribute('href'));
+  assert.equal(destination.origin,'https://app.ckbccc.com');
+  const external=await browser.newContext();
+  const receiver=await external.newPage();
+  await receiver.goto(destination.href);
+  await ccc.getByText('Pair a compatible CKB application',{exact:true}).click({timeout:90000});
+  const pairing=await ccc.getByLabel('Khie pairing code').inputValue();
+  assert(pairing.length>30);
+  await receiver.getByText('Transfer',{exact:true}).first().click();
+  await receiver.getByRole('button',{name:/connect wallet/i}).first().click();
+  await receiver.getByRole('button',{name:/Khie/i}).last().click();
+  await receiver.getByRole('button',{name:/^Advanced settings$/i}).click();
+  await receiver.getByRole('textbox',{name:'Relay multiaddr'}).fill('/dns4/trycove-khie-vercel-lab.vercel.app/tcp/443/wss/p2p/12D3KooWG692SfJmEeZK9yCHUusEVoXERpAfvsie3DhDJCzC625R');
+  await receiver.getByRole('button',{name:/^(Connect relay|Reconnect)$/i}).click();
+  await receiver.getByText('Tap to copy pairing code',{exact:true}).waitFor({timeout:90000});
+  await receiver.getByRole('textbox',{name:'Wallet pairing code',exact:true}).fill(pairing);
+  await receiver.getByRole('button',{name:'Connect',exact:true}).click();
+  await receiver.getByRole('button',{name:/Open wallet/i}).first().waitFor({timeout:90000});
+  await external.close();
+  safeLog('pass-b-ccc',{result:'PASS',paired:true});
+ });
+ if(!releaseCheck&&quotaAccess)await check('quota-browser',async()=>{
   const expected='0x14188ca496ea84c3c3ce2e1e9073be033f801fc87d0233d8a3e9dcbe48d258c7';
   const receiver='https://trycove-quotacell-app-lab.vercel.app';
   const db=new Client({connectionString:dsn,connectionTimeoutMillis:30000});
@@ -149,7 +241,7 @@ try{
   await page.getByRole('heading',{name:'You went all the way down.'}).waitFor();
   safeLog('quota-finished');await external.close();
  });
- await check('fiber-browser',async()=>{
+ if(!releaseCheck)await check('fiber-browser',async()=>{
   const [owner,other]=await Promise.all(users.map(session));
   const page=await owner.newPage();
   if(!resume){

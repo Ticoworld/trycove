@@ -8,6 +8,7 @@ import {LeadLine} from '../components/lead-line';
 import {publicPageMetadata} from '../metadata';
 import {trialLogos} from './trial-media';
 import {TrialMark} from './trial-visual';
+import {preparedKhieRooms} from '../../lib/trials/funded-admission';
 import styles from './trials.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -21,11 +22,13 @@ export default async function TrialsPage() {
   const [rooms, scenarioAccess] = await Promise.all([listPublishedTrials(), scenarioPreviewAccess(), declarations(undefined, true)]);
   const logos = await trialLogos(rooms.map(room => room.product.id));
   const deepestLast = [...rooms].sort((a, b) => a.tasks.length - b.tasks.length);
+  const prepared=rooms.find(room=>preparedKhieRooms().includes(room.id)&&room.readiness?.availability!=='unavailable');
 
   return <div className={`${styles.page} bleed`}>
     <section className={styles.sky}>
       <h1>{rooms.length ? 'Pick a line and follow it down.' : 'No lines in the water.'}</h1>
-      <p>{rooms.length ? 'Real apps, a few steps each. No account needed.' : 'Nothing is open right now.'}</p>
+      <p>{rooms.length ? 'Browse real apps and guided trials. Funded trials are by invitation.' : 'Nothing is open right now.'}</p>
+      {prepared&&<Link className="button" href={`/trials/rooms/${encodeURIComponent(prepared.id)}`}>Try an app with a prepared wallet</Link>}
       {!rooms.length && <Link className="button" href="/projects">Look around</Link>}
       {scenarioAccess && <Link className="button secondary" href="/trials/scenarios">CKB scenario</Link>}
     </section>

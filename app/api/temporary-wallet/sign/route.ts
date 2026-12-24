@@ -13,6 +13,7 @@ import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../lib/trials/room-auth';
 import {createHash,randomUUID} from 'node:crypto';
 import {temporaryWalletRequests} from '../../../../lib/schema';
 import {DefinitionSchema} from '../../../../lib/trials/room-definitions';
+import {controlledFunding,fundedRoom,trialAccountAccess} from '../../../../lib/trials/funded-admission';
 
 const requestSchema=z.object({packId:z.string().min(1).max(100),sessionId:z.string().min(16).max(40),sessionToken:z.string().min(0).max(200),resourceId:z.string().min(1).max(200),operation:z.enum(['sign','message']).default('sign'),transaction:z.record(z.string(),z.unknown()).optional(),message:z.unknown().optional()});
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value,(_,v)=>typeof v==='bigint'?`0x${v.toString(16)}`:v)).digest('hex');
@@ -30,6 +31,8 @@ export async function POST(request:Request){
   // observable in browser tooling, logs and replayed requests, so it must not
   // be accepted as an alternative bearer credential.
   if(!session||session.completedAt||!cookie||!tokenMatches(cookie,session.accessTokenSha256,session.startedAt))return NextResponse.json({error:'Temporary wallet access is unavailable.'},{status:403});
+  if(controlledFunding()&&(!fundedRoom(body.packId)||!await trialAccountAccess(body.sessionId,true)))
+   return NextResponse.json({error:'Temporary wallet access is unavailable.'},{status:403});
   const definition=DefinitionSchema.parse(JSON.parse(session.definitionSnapshot));
   const expectedTransfer=definition.preparedResource?.walletOnly ? definition.readiness?.expectedTransfer : undefined;
   const [resource]=await db.select().from(preparedResources).where(and(eq(preparedResources.id,body.resourceId),eq(preparedResources.assignedSessionId,body.sessionId),eq(preparedResources.kind,'identity')));

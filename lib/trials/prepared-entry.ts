@@ -5,6 +5,7 @@ import {managedPocketClaimsPerConnection,usesManagedPocket} from './managed-pock
 import {playgroundApplication} from './playground-apps';
 import {claimPreparedResource,getPreparedResource} from './prepared-resources';
 import {consumeTrialResourceClaim,trialClaimConnection} from './resource-claim-throttle';
+import {controlledFunding,fundedRoom,trialAccountAccess} from './funded-admission';
 
 type LoadedTrial = NonNullable<Awaited<ReturnType<typeof guidedTrialStore.loadSession>>>;
 const unavailable = 'No prepared test identity is available right now. Your trial session remains open.';
@@ -14,6 +15,8 @@ export async function prepareResourceForSession(loaded:LoadedTrial,token:string,
   const {id,packId,completedAt} = loaded.session;
   const config = loaded.definition.preparedResource;
   if (!config || completedAt || (trigger==='start' && !config.assignOnStart)) return unavailable;
+  if(controlledFunding()&&(config.walletOnly||usesManagedPocket(packId,config.applicationId))&&
+    (!fundedRoom(packId)||!await trialAccountAccess(id,true)))return unavailable;
   const existing = await getPreparedResource(id,packId,token,database);
   if (existing?.assigned) return '';
   if (!existing?.available || existing.expired) return unavailable;

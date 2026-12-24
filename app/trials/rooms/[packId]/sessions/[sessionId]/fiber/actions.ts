@@ -8,6 +8,7 @@ import {fiberFundingChallenge,recordFiberReturn} from '@/lib/trials/fiber-alloca
 import {pudgeFundingEnabled,reservePudge} from '@/lib/trials/pudge-funding';
 import {inspectPudgeTransaction,PUDGE_RPC_URL,txHash} from '@/lib/trials/pudge-chain';
 import {readPrivateTrial} from '@/lib/trials/private-trial-access';
+import {controlledFunding,fundedParticipant,trialAccountAccess} from '@/lib/trials/funded-admission';
 
 async function access(packId:string, sessionId:string) {
   if (!pudgeFundingEnabled() || packId !== process.env.TRYCOVE_FIBER_TRIAL_PACK || !/^[A-Za-z0-9_-]{16,40}$/.test(sessionId)) {
@@ -21,6 +22,8 @@ async function access(packId:string, sessionId:string) {
 
 export async function requestFiberAllocation(packId:string, sessionId:string, publicKey:string, signature:string) {
   const {userId, token, path} = await access(packId,sessionId);
+  if(controlledFunding()&&(!await fundedParticipant()||!await trialAccountAccess(sessionId,true)))
+    throw new Error('An invited, account-owned trial is required for new funding.');
   const proof = z.string().regex(/^0x[0-9a-f]{130}$/i).parse(signature);
   const client = new ClientPublicTestnet({url:PUDGE_RPC_URL,fallbacks:[]});
   const key = z.string().regex(/^0x0[23][0-9a-f]{64}$/i).parse(publicKey);

@@ -2,7 +2,7 @@ import {createHash, randomBytes, timingSafeEqual} from 'node:crypto';
 import {asc, desc, eq} from 'drizzle-orm';
 import {z} from 'zod';
 import {db} from '../db';
-import {guidedTrialReceipts, guidedTrialSessions, guidedTrialStepEvents} from '../schema';
+import {guidedTrialReceipts, guidedTrialSessions, guidedTrialStepEvents,trialAccountOwners} from '../schema';
 import type {GuidedTrialDefinition, GuidedTrialStatus} from './room-definitions';
 import {DefinitionSchema} from './room-definitions';
 import {readPublicTrialPack} from './trial-packs';
@@ -134,7 +134,7 @@ export function createGuidedTrialStore(database: GuidedTrialDatabase = db) {
   }
 
   return {
-    async createSession(packId: string, selfReported: boolean) {
+    async createSession(packId: string, selfReported: boolean, accountOwner?:string) {
       return database.transaction(async tx => {
         const room = await readPublicTrialPack(packId, tx, true);
         const definition = room?.pack.state === 'published' ? room.definition : null;
@@ -161,6 +161,7 @@ export function createGuidedTrialStore(database: GuidedTrialDatabase = db) {
           completedAt: null,
         };
         await tx.insert(guidedTrialSessions).values(row);
+        if(accountOwner)await tx.insert(trialAccountOwners).values({sessionId,userId:accountOwner});
         await addReceipt(tx, row, definition, [], now);
         return {sessionId, accessToken, startedAt: now};
       });

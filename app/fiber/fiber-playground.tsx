@@ -277,7 +277,7 @@ export function FiberPlayground({sessionId,managed}: {sessionId?: string;managed
       </div>
       <section className="stack" aria-label="Channel funding">
         <h2>Open a testnet channel</h2>
-        <p>Funding requires 500 testnet CKB plus fees. This browser retains the testnet keys and channel state between visits.</p>
+        <p>Opening a channel needs 500 testnet CKB plus fees. In the hosted trial, the channel was ready about 96 seconds after opening. Payout confirmation can take several minutes before that. This browser retains the testnet keys and channel state between visits.</p>
         {managed && sessionId && <div id="fiber-room-funding" className="stack">
           {managed.allocation?.payoutTx && <a href={`https://pudge.explorer.nervos.org/transaction/${managed.allocation.payoutTx}`}>View verified trial payout</a>}
           {!managed.allocation && !fundingExpired && <button className="button secondary" type="button" disabled={buttonDisabled || Boolean(fundingNote)} onClick={() => void run('Reserving testnet funding…', async () => {

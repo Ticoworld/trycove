@@ -1,4 +1,8 @@
 import {pgTable,text,timestamp,serial,integer,index,uniqueIndex,boolean,uuid,primaryKey,date,jsonb} from 'drizzle-orm/pg-core';
+export const trialAccountOwners=pgTable('trial_account_owners',{
+ sessionId:text('session_id').primaryKey().references(()=>guidedTrialSessions.id,{onDelete:'cascade'}),
+ userId:uuid('user_id').notNull(),
+});
 export const preparedResources=pgTable('prepared_resources',{id:text('id').primaryKey(),packId:text('pack_id').notNull(),packVersion:integer('pack_version').notNull(),label:text('label').notNull(),kind:text('kind').notNull(),launchUrl:text('launch_url').notNull(),enabled:boolean('enabled').notNull().default(true),providerReady:boolean('provider_ready').notNull().default(false),retired:boolean('retired').notNull().default(false),assignedSessionId:text('assigned_session_id'),expiresAt:timestamp('expires_at',{withTimezone:true}),admittedAt:timestamp('admitted_at',{withTimezone:true})});
 export const managedQuotaCellWallets=pgTable('managed_quota_cell_wallets',{
  resourceId:text('resource_id').primaryKey().references(()=>preparedResources.id),pocket:text('pocket').unique(),

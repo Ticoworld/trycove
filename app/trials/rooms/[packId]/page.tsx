@@ -15,6 +15,7 @@ import {publicPageMetadata} from '../../../metadata';
 import {LeadLine} from '../../../components/lead-line';
 import {TrialReadiness} from './readiness';
 import {trialAdmissionsPaused} from '../../../../lib/trials/admissions';
+import {fundedEnrollmentCode,fundedParticipant,fundedRoom} from '../../../../lib/trials/funded-admission';
 import styles from './room.module.css';
 
 export const dynamic='force-dynamic';
@@ -56,8 +57,10 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
     listPublishedTrials(),
   ]);
   const {product: app, application, tasks, readiness, request, prerequisites, safety} = definition;
-  const managedPocket=definition.id===process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK;
-  const canEnroll=available&&(!managedPocket||Boolean(process.env.TRYCOVE_MANAGED_POCKET_PREVIEW_ACCESS));
+  const restricted=fundedRoom(definition.id);
+  const hasCode=restricted||definition.id===process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK;
+  const participant=restricted ? await fundedParticipant() : null;
+  const canEnroll=available&&(!restricted||Boolean(participant))&&(!hasCode||Boolean(fundedEnrollmentCode(definition.id)));
   const label = siblingLabel(definition, rooms);
   return <><TrailBar href="/trials">all trials</TrailBar><div className="bleed">
     <section className={styles.top}>
@@ -66,8 +69,9 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
         <h1>Try {app.name}</h1>
         <p>{definition.description}</p>
         {state !== 'published' && <p className={styles.closed} role="status">{state === 'paused' ? 'Paused for now.' : 'Closed to new testers.'}</p>}
-        {!canEnroll && <p className={styles.closed} role="status">This can’t be started right now.</p>}
-        <GuidedTrialStart previewProtected={managedPocket} packId={definition.id} enrollmentOpen={state === 'published' && canEnroll && readiness?.availability !== 'unavailable'}/>
+        {restricted&&!participant&&available ? <p>Funded access is by invitation. <a href="/account">Sign in</a> with your invited account.</p> :
+          !canEnroll && <p className={styles.closed} role="status">This can’t be started right now.</p>}
+        <GuidedTrialStart previewProtected={hasCode} packId={definition.id} enrollmentOpen={state === 'published' && canEnroll && readiness?.availability !== 'unavailable'}/>
       </div>
       <div className={styles.line}><h2>{tasks.length} {tasks.length === 1 ? 'step' : 'steps'}</h2><LeadLine label="Steps in this trial" marks={tasks.map(task => ({id: task.id, label: task.title}))}/></div>
     </section>

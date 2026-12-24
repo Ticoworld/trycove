@@ -59,6 +59,10 @@ export async function managePool(projectId:string, poolId:string, _:string, form
 export async function requestPudge(packId:string, sessionId:string, _:string, form:FormData) {
   if (!pudgeFundingEnabled()) return 'Pudge funding is unavailable.';
   try {
+    const {controlledFunding,fundedRoom,fundedParticipant,trialAccountAccess}=await import('../../lib/trials/funded-admission');
+    const {readPrivateTrial}=await import('../../lib/trials/private-trial-access');
+    if(controlledFunding()&&(!fundedRoom(packId)||!await fundedParticipant()||
+       !await readPrivateTrial(packId,sessionId)||!await trialAccountAccess(sessionId,true)))return 'Funding requires an invited trial.';
     const user = await requireUser();
     const token = (await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
     if (!token) return 'Open your trial session to request funding.';

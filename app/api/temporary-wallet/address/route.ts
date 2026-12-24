@@ -7,6 +7,7 @@ import {guidedTrialSessions,preparedResources} from '../../../../lib/schema';
 import {tokenMatches} from '../../../../lib/trials/guided-room-store';
 import {GUIDED_TRIAL_ACCESS_COOKIE} from '../../../../lib/trials/room-auth';
 import {trialSigningIdentity} from '../../../../lib/trials/managed-pocket-wallet';
+import {fundedRoom,trialAccountAccess,controlledFunding} from '../../../../lib/trials/funded-admission';
 
 export async function GET(request:Request) {
  const unavailable=()=>NextResponse.json({error:'Temporary wallet unavailable.'},{status:403});
@@ -20,6 +21,7 @@ export async function GET(request:Request) {
     eq(guidedTrialSessions.id,sessionId),eq(guidedTrialSessions.packId,packId),
   ));
   if (!session || session.completedAt || !token || !tokenMatches(token,session.accessTokenSha256,session.startedAt)) return unavailable();
+  if(controlledFunding()&&(!fundedRoom(packId)||!await trialAccountAccess(sessionId,true)))return unavailable();
   const [resource] = await db.select().from(preparedResources).where(and(
     eq(preparedResources.id,resourceId),eq(preparedResources.assignedSessionId,sessionId),eq(preparedResources.kind,'identity'),
   ));

@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: beta-network-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   public-endpoints:
     if: github.ref == 'refs/heads/codex/phase1-5-integration'
@@ -36,3 +39,4 @@ jobs:
           TC_PREVIEW_ACCESS: ${{ secrets.TC_PREVIEW_ACCESS }}
           TC_AUTH_USERS: ${{ secrets.TC_AUTH_USERS }}
           TC_DB_URL: ${{ secrets.TC_DB_URL }}
+          TC_QUOTA_ACCESS: ${{ secrets.TC_QUOTA_ACCESS }}

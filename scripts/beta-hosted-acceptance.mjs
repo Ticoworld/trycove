@@ -10,7 +10,8 @@ const origin='https://trycove-phase1-preview-git-4737b2-timothy-chinecherems-pro
 const cookieSecret=process.env.TC_PREVIEW_ACCESS?.trim();
 const users=JSON.parse(process.env.TC_AUTH_USERS??'[]');
 const dsn=process.env.TC_DB_URL;
-for(const name of ['TC_PREVIEW_ACCESS','TC_AUTH_USERS','TC_DB_URL']) delete process.env[name];
+const quotaAccess=process.env.TC_QUOTA_ACCESS?.trim();
+for(const name of ['TC_PREVIEW_ACCESS','TC_AUTH_USERS','TC_DB_URL','TC_QUOTA_ACCESS']) delete process.env[name];
 assert(cookieSecret&&users.length===2&&dsn,'Isolated acceptance environment is incomplete');
 const safeLog=(stage,fields={})=>console.log(JSON.stringify({stage,...fields}));
 const errorType=e=>e?.name==='TimeoutError'?'TimeoutError':e?.code??'check-failed';
@@ -69,6 +70,79 @@ try{
   safeLog('neon-auth',{ms:Math.round(performance.now()-loginAt)});
   return context;
  }
+ if(quotaAccess)await check('quota-browser',async()=>{
+  const expected='0x14188ca496ea84c3c3ce2e1e9073be033f801fc87d0233d8a3e9dcbe48d258c7';
+  const receiver='https://trycove-quotacell-playground.netlify.app';
+  const db=new Client({connectionString:dsn,connectionTimeoutMillis:30000});
+  try{
+   await db.connect();
+   const {rows}=await db.query(`select r.enabled,r.assigned_session_id is not null as assigned,r.launch_url,w.recovered_at is not null as recovered
+    from prepared_resources r join managed_quota_cell_wallets w on w.resource_id=r.id
+    where r.pack_id='integration-quotacell' and w.pocket=$1`,[expected]);
+   assert.equal(rows.length,1);
+   if(rows[0].assigned||rows[0].recovered||!rows[0].enabled){
+    safeLog('quota-journal',{assigned:rows[0].assigned,recovered:rows[0].recovered,eligible:false});
+    return;
+   }
+   assert.equal(new URL(rows[0].launch_url).origin,receiver);
+  }finally{await db.end();}
+  const context=await session(users[0]);
+  const external=await browser.newContext();
+  const app=await external.newPage();
+  // Check the real receiver before spending the single-use admission.
+  await app.goto(receiver+'/app?network=pudge&pocket='+expected,{waitUntil:'domcontentloaded'});
+  await app.getByRole('button',{name:'Connect wallet',exact:true}).click({timeout:30000});
+  await app.getByRole('button',{name:/Khie/}).click({timeout:30000});
+  safeLog('quota-receiver',{khie:true});
+  const page=await context.newPage();
+  let approvals=0;
+  page.on('dialog',async dialog=>{
+   if(dialog.type()==='confirm' && /^Approve this (wallet request|transaction with the temporary Trycove wallet)\?$/.test(dialog.message())){
+    if(dialog.message().includes('transaction'))approvals++;
+    await dialog.accept();
+   }else await dialog.dismiss();
+  });
+  await page.goto(origin+'/trials/rooms/integration-quotacell',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Preview access code').fill(quotaAccess);
+  await page.getByRole('button',{name:'Start',exact:true}).click();
+  await page.waitForURL('**/sessions/*',{waitUntil:'domcontentloaded'});
+  const href=await page.getByRole('link',{name:'Open prepared Pocket'}).getAttribute('href',{timeout:30000});
+  const target=new URL(href);
+  assert.equal(target.origin,receiver);assert.equal(target.searchParams.get('pocket'),expected);
+  safeLog('quota-enrolled');
+  await page.getByText('Pair a compatible CKB application',{exact:true}).click({timeout:80000});
+  const pairing=await page.getByLabel('Khie pairing code').inputValue();
+  await app.getByText('Tap to copy pairing code',{exact:true}).waitFor({timeout:80000});
+  await app.getByRole('textbox',{name:'Wallet pairing code',exact:true}).first().fill(pairing);
+  await app.getByRole('button',{name:'Connect',exact:true}).click();
+  const amount=app.getByLabel('Payment amount (CKB)');
+  const pay=app.getByRole('button',{name:'Pay',exact:true}).first();
+  await amount.or(pay).first().waitFor({timeout:110000});
+  if(!await amount.isVisible())await pay.click();
+  if(await amount.isEditable())await amount.fill('61');
+  else assert.equal(await amount.inputValue(),'61');
+  const sign=app.getByRole('button',{name:'Sign and send payment',exact:true});
+  for(let attempt=0;attempt<3;attempt++){
+   await app.getByRole('button',{name:/^(Review payment|Resume preparation)$/}).click();
+   if(await sign.waitFor({timeout:25000}).then(()=>true,()=>false))break;
+  }
+  await sign.click();
+  const verify=page.getByRole('button',{name:'Verify Pocket payment',exact:true});
+  const result=page.getByText(/Verified 61 CKB on Pudge/);
+  for(let attempt=0;attempt<12;attempt++){
+   if(await result.isVisible())break;
+   await verify.click();
+   await result.waitFor({timeout:5000}).catch(()=>{});
+  }
+  assert.equal(approvals,1);
+  const hash=(await result.textContent({timeout:20000})).match(/0x[0-9a-f]{64}/)?.[0];
+  assert(hash);safeLog('quota-payment',{hash,approvals});
+  await page.getByRole('button',{name:'It worked',exact:true}).click();
+  await page.getByRole('button',{name:'Check my answers',exact:true}).click();
+  await page.getByRole('button',{name:'Finish trial',exact:true}).click();
+  await page.getByRole('heading',{name:'You went all the way down.'}).waitFor();
+  safeLog('quota-finished');await external.close();
+ });
  await check('fiber-browser',async()=>{
   const [owner,other]=await Promise.all(users.map(session));
   const page=await owner.newPage();

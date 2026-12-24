@@ -131,6 +131,13 @@ try{
    }
   }
   safeLog('pass-b-restored-admission-open',{result:'PASS',invalidCodeRejected:true,crossUserCookieRejected:true});
+  const structured=await load(anon,'/trials/rooms/owl-pilot-ux');
+  await startButton(structured).click();
+  await structured.waitForURL('**/sessions/*');
+  await structured.getByRole('button',{name:'It worked',exact:true}).click();
+  await structured.reload();
+  await structured.getByRole('button',{name:'It worked',exact:true}).waitFor();
+  safeLog('pass-b-structured-trial',{result:'PASS'});
   await ownerPage.goto(fiberUrl.href);
   await ownerPage.getByRole('button',{name:'Start browser Fiber node'}).click();
   await ownerPage.getByText('Connected to Bottle',{exact:true}).waitFor({timeout:150000});

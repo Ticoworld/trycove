@@ -15,6 +15,9 @@ on:
         type: choice
         options: [none, paused, open]
         default: none
+      production-smoke:
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -31,7 +34,7 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/beta-network-control.py
   protected-preview:
-    if: github.ref == 'refs/heads/codex/phase1-5-integration' && github.event_name == 'workflow_dispatch' && !inputs.pass-a-admissions
+    if: github.ref == 'refs/heads/codex/phase1-5-integration' && github.event_name == 'workflow_dispatch' && !inputs.pass-a-admissions && !inputs.production-smoke
     environment: trycove-beta-acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -84,3 +87,21 @@ jobs:
         run: |
           test -n "$TRYCOVE_ADMISSION_TEST_DATABASE"
           pnpm exec vitest run tests/prepared-resources.test.ts
+  production-smoke:
+    if: github.ref == 'refs/heads/codex/phase1-5-integration' && inputs.production-smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: |
+          npm install --global pnpm@11.28.11 --ignore-scripts
+          pnpm install --frozen-lockfile
+          npm install --prefix "$RUNNER_TEMP/trycove-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.61.1 esbuild@0.28.1
+          "$RUNNER_TEMP/trycove-browser/node_modules/.bin/playwright-core" install chromium
+          "$RUNNER_TEMP/trycove-browser/node_modules/.bin/esbuild" scripts/production-relay-control.ts --bundle --platform=browser --outfile="$RUNNER_TEMP/production-relay.js"
+      - run: node scripts/production-release-smoke.mjs

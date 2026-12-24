@@ -24,6 +24,8 @@ describe('prepared trial resources',()=>{
    await client.exec(await readFile('migrations/0025_playground_application.sql','utf8'));
    await client.exec(await readFile('migrations/0026_trial_resource_claim_limits.sql','utf8'));
    await client.exec(await readFile('migrations/0027_shared_resource_launch_urls.sql','utf8'));
+   await client.exec(await readFile('migrations/0035_managed_quota_cell_wallets.sql','utf8'));
+   await client.exec(await readFile('migrations/0038_managed_quota_cell_admissions.sql','utf8'));
    await client.exec(await readFile('migrations/0018_identity.sql','utf8'));
    await client.exec(await readFile('migrations/0028_builder_registry.sql','utf8'));
   await client.exec(await readFile('migrations/0029_structured_trial_evidence.sql','utf8'));
@@ -161,7 +163,6 @@ describe('prepared trial resources',()=>{
    expect(carried.find(resource=>resource.id==='carry-unused')?.packVersion).toBe(2);
    expect(carried.find(resource=>resource.id==='carry-active')?.packVersion).toBe(1);
    expect(carried.find(resource=>resource.id==='carry-retired')?.packVersion).toBe(1);
-   await client.exec(await readFile('migrations/0035_managed_quota_cell_wallets.sql','utf8'));
    const managed='managed-pocket-room';
    vi.stubEnv('TRYCOVE_MANAGED_QUOTA_CELL_PACK',managed);
    vi.stubEnv('TRYCOVE_MANAGED_WALLET_KEY','5'.repeat(64));
@@ -179,10 +180,18 @@ describe('prepared trial resources',()=>{
    vi.stubEnv('TRYCOVE_MANAGED_WALLET_KEY','6'.repeat(64));
    expect(await claimPreparedResource(left.sessionId,managed,left.accessToken,database)).toBeNull();
    vi.stubEnv('TRYCOVE_MANAGED_WALLET_KEY','5'.repeat(64));
+   vi.stubEnv('TRYCOVE_QUOTA_CELL_CONCURRENT_ADMISSIONS','1');
+   vi.stubEnv('TRYCOVE_QUOTA_CELL_DAILY_ADMISSIONS','1');
    const managedClaims=await Promise.all([left,right].map(item=>claimPreparedResource(item.sessionId,managed,item.accessToken,database)));
-   expect(new Set(managedClaims.map(item=>item?.id))).toEqual(new Set(managedIds));
-   expect((await claimPreparedResource(left.sessionId,managed,left.accessToken,database))?.id).toBe(managedClaims[0]?.id);
+   expect(managedClaims.filter(Boolean)).toHaveLength(1);
+   const managedWinner=managedClaims[0]?left:right,waiter=managedClaims[0]?right:left;
+   expect((await claimPreparedResource(managedWinner.sessionId,managed,managedWinner.accessToken,database))?.id)
+    .toBe(managedClaims.find(Boolean)?.id);
    expect(await getPreparedResource(right.sessionId,managed,left.accessToken,database)).toBeNull();
+   vi.stubEnv('TRYCOVE_QUOTA_CELL_CONCURRENT_ADMISSIONS','2');
+   expect(await claimPreparedResource(waiter.sessionId,managed,waiter.accessToken,database)).toBeNull();
+   vi.stubEnv('TRYCOVE_QUOTA_CELL_DAILY_ADMISSIONS','2');
+   expect(managedIds).toContain((await claimPreparedResource(waiter.sessionId,managed,waiter.accessToken,database))?.id);
    const exhausted=await store.createSession(managed,true);
    expect(await claimPreparedResource(exhausted.sessionId,managed,exhausted.accessToken,database)).toBeNull();
   } finally {vi.unstubAllEnvs();await client.close();}

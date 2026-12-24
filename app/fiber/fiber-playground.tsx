@@ -35,16 +35,19 @@ type Snapshot = {
   lastInvoice?: GetInvoiceResult;
 };
 
-async function readSnapshot(node: Fiber, sessionId?: string): Promise<Snapshot> {
-  const info = await node.nodeInfo();
+async function readSnapshot(node: Fiber, sessionId?: string, initial=false): Promise<Snapshot> {
+  const [info,channels,peers] = await Promise.all([
+    node.nodeInfo(),node.listChannels({pubkey:router.pubkey,include_closed:true}),node.listPeers(),
+  ]);
   const client = ckbClient();
   const address = fundingAddress(info, client);
-  const channels = await node.listChannels({pubkey: router.pubkey, include_closed: true});
   const channel = channels.channels.reduce<Channel | undefined>((latest, current) =>
     !latest || BigInt(current.created_at) > BigInt(latest.created_at) ? current : latest, undefined);
   const storedOpening = fiberStorageKey(openingKey, sessionId);
   if (channel && channel.state.state_name !== 'Closed') localStorage.removeItem(storedOpening);
-  const connected = (await node.listPeers()).peers.some(peer => peer.pubkey === router.pubkey);
+  const connected = peers.peers.some(peer => peer.pubkey === router.pubkey);
+  if(initial)return {info,address:address.toString(),connected,channel,
+    opening:localStorage.getItem(storedOpening)!==null,receipts:[]};
   const [balance, settlement] = await Promise.all([
     client.getBalanceSingle(address.script).catch(() => undefined),
     channel?.shutdown_transaction_hash ? client.getTransaction(channel.shutdown_transaction_hash)
@@ -126,7 +129,13 @@ export function FiberPlayground({sessionId,managed}: {sessionId?: string;managed
       return;
     }
     operation.current = true;
-    setBusy('Starting the browser node…');
+    performance.clearMeasures('Trycove Fiber module');
+    performance.clearMeasures('Trycove Fiber worker startup');
+    performance.clearMeasures('Trycove Fiber local state');
+    performance.clearMeasures('Trycove Fiber peer connection');
+    const startAt=performance.now();
+    let initializationAt=startAt;
+    setBusy('Loading the Fiber browser engine…');
     setError('');
     let release!: () => void;
     const stopped = new Promise<void>(resolve => { release = resolve; });
@@ -135,12 +144,29 @@ export function FiberPlayground({sessionId,managed}: {sessionId?: string;managed
       await navigator.locks.request(fiberStorageKey('trycove:fiber:testnet', sessionId), {ifAvailable: true}, async lock => {
         if (!lock) throw new Error('Fiber is already running in another tab in this browser.');
         try {
-          const instance = await createBrowserFiber(value => { node.current = value; }, sessionId);
+          const instance = await createBrowserFiber(value => { node.current = value; }, sessionId,()=>{
+            initializationAt=performance.now();
+            performance.measure('Trycove Fiber module',{start:startAt,end:initializationAt});
+            if(mounted.current)setBusy('Starting Fiber and opening browser storage…');
+          });
           if (!mounted.current) return;
-          await refresh(instance);
+          const readyAt=performance.now();
+          performance.measure('Trycove Fiber worker startup',{start:initializationAt,end:readyAt});
+          setBusy('Reading local channel state…');
+          const initial=await readSnapshot(instance,sessionId,true);
+          if(!mounted.current)return;
+          setSnapshot(initial);
+          performance.measure('Trycove Fiber local state',{start:readyAt,end:performance.now()});
           operation.current = false;
           if (mounted.current) setBusy('');
-          void connectRouter(instance).catch(() => { /* The page exposes reconnect when needed. */ });
+          const revision=actionRevision.current;
+          const peerAt=performance.now();
+          void (async()=>{
+            await connectRouter(instance).then(()=>performance.measure('Trycove Fiber peer connection',{start:peerAt,end:performance.now()}),
+              ()=>undefined);
+            const current=await readSnapshot(instance,sessionId);
+            if(mounted.current && node.current===instance && revision===actionRevision.current)setSnapshot(current);
+          })().catch(() => { /* Periodic and manual refresh remain available. */ });
           await stopped;
         } finally {
           await node.current?.stop().catch(() => undefined);

@@ -38,8 +38,10 @@ export function fiberBrowserSigner(sessionId:string) {
   })));
 }
 
-export async function createBrowserFiber(onCreate: (fiber: Fiber) => void, sessionId?: string) {
+export async function createBrowserFiber(onCreate: (fiber: Fiber) => void, sessionId?: string,
+  initializing?: () => void) {
   const {Fiber, randomSecretKey} = await import('@nervosnetwork/fiber-js');
+  initializing?.();
   const [nodeKey, ckbKey] = keys.map(key => credential(fiberStorageKey(key, sessionId), randomSecretKey));
   const node = new Fiber();
   onCreate(node);

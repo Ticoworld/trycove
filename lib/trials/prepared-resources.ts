@@ -1,11 +1,11 @@
-import {and,eq,exists,inArray,isNotNull,isNull} from 'drizzle-orm';
+import {and,eq,exists,inArray,isNotNull,isNull,sql} from 'drizzle-orm';
 import {db} from '../db';
-import {guidedTrialSessions,managedQuotaCellWallets,preparedResources,trialPackVersions} from '../schema';
+import {guidedTrialSessions,managedQuotaCellWallets,preparedResources,trialPacks,trialPackVersions} from '../schema';
 import {createHash} from 'node:crypto';
 import {DefinitionSchema,type GuidedTrialDefinition} from './room-definitions';
 import {tokenMatches} from './guided-room-store';
 import {confirmPlaygroundResource,playgroundApplication,provisionPlaygroundIdentity} from './playground-apps';
-import {configuredTemporaryWalletKeys,managedWalletReady,usesManagedPocket} from './managed-pocket-wallet';
+import {configuredTemporaryWalletKeys,managedPocketLimit,managedWalletReady,usesManagedPocket} from './managed-pocket-wallet';
 import {trialAdmissionsPaused} from './admissions';
 
 function walletOnlyInventory(definition:GuidedTrialDefinition) {
@@ -28,6 +28,9 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
   if(!parsed.success || !parsed.data.preparedResource)return null;
   const version=Number(session.definitionVersion), minutes=parsed.data.preparedResource.allocationMinutes;
   if(!Number.isSafeInteger(version)||version<1)return null;
+  const applicationId=parsed.data.preparedResource.applicationId;
+  const managed=usesManagedPocket(packId,applicationId);
+  if(managed) await tx.select({id:trialPacks.id}).from(trialPacks).where(eq(trialPacks.id,packId)).for('update');
   await tx.select().from(trialPackVersions).where(and(eq(trialPackVersions.packId,packId),eq(trialPackVersions.version,version))).for('update');
   const now=new Date();
   // Keep expired allocations attached until a builder confirms external reset.
@@ -35,8 +38,16 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
   const [existing]=await tx.select().from(preparedResources).where(eq(preparedResources.assignedSessionId,sessionId)).for('update');
   if(existing)return existing.expiresAt && existing.expiresAt>now ? existing : null;
   if(trialAdmissionsPaused())return null;
-  const applicationId=parsed.data.preparedResource.applicationId;
-  const managed=usesManagedPocket(packId,applicationId);
+  if(managed){
+   const day=new Date(now);day.setUTCHours(0,0,0,0);
+   const [{daily,active}]=await tx.select({
+    daily:sql<number>`count(*) filter (where ${preparedResources.admittedAt} >= ${day.toISOString()})`.mapWith(Number),
+    active:sql<number>`count(*) filter (where ${preparedResources.expiresAt} > ${now.toISOString()} and ${managedQuotaCellWallets.recoveredAt} is null)`.mapWith(Number),
+   }).from(managedQuotaCellWallets).innerJoin(preparedResources,eq(preparedResources.id,managedQuotaCellWallets.resourceId))
+    .where(eq(preparedResources.packId,packId));
+   if(daily>=managedPocketLimit('TRYCOVE_QUOTA_CELL_DAILY_ADMISSIONS',10)||
+      active>=managedPocketLimit('TRYCOVE_QUOTA_CELL_CONCURRENT_ADMISSIONS',2))return null;
+  }
   const [available]=await tx.select().from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),applicationId ? eq(preparedResources.providerReady,true) : undefined,managed ? readyManagedPocket(tx) : undefined,walletOnlyInventory(parsed.data))).limit(1).for('update');
   if(!available){
    if(!applicationId||managed)return null;
@@ -59,7 +70,8 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
     return null;
    }
   }
-  const [assigned]=await tx.update(preparedResources).set({assignedSessionId:sessionId,expiresAt:new Date(now.getTime()+minutes*60000),...(available.kind==='identity'?{retired:true,enabled:false}:{})}).where(eq(preparedResources.id,available.id)).returning();
+  const [assigned]=await tx.update(preparedResources).set({assignedSessionId:sessionId,expiresAt:new Date(now.getTime()+minutes*60000),
+   ...(managed?{admittedAt:now}:{}),...(available.kind==='identity'?{retired:true,enabled:false}:{})}).where(eq(preparedResources.id,available.id)).returning();
   return assigned;
  });
 }

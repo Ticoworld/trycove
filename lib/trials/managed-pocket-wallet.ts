@@ -13,6 +13,15 @@ export function managedPocketClaimsPerConnection() {
   return Number.isInteger(configured)&&configured>=1&&configured<=5 ? configured : 1;
 }
 
+export const pocketTerminalCkb=134;
+// Policy, protected deposit, delegate fee cell, and margin for transaction fees.
+export const pocketWorkingCkb=797;
+
+export function managedPocketLimit(name:string,fallback:number) {
+  const value=Number(process.env[name] || fallback);
+  return Number.isSafeInteger(value)&&value>=0 ? value : 0;
+}
+
 function vaultKey() {
   const value = process.env.TRYCOVE_MANAGED_WALLET_KEY;
   if (!value || !/^[0-9a-f]{64}$/i.test(value)) throw new Error('Managed trial wallet key is unavailable.');

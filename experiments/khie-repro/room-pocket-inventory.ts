@@ -1,8 +1,8 @@
-import {and,count,eq} from 'drizzle-orm';
+import {and,count,eq,isNull,sql} from 'drizzle-orm';
 import {db} from '../../lib/db';
 import {guidedTrialSessions,managedQuotaCellWallets,preparedResources,trialPacks} from '../../lib/schema';
 import {readPackVersion} from '../../lib/trials/trial-packs';
-import {sealManagedWallet,usesManagedPocket} from '../../lib/trials/managed-pocket-wallet';
+import {managedPocketLimit,pocketTerminalCkb,pocketWorkingCkb,sealManagedWallet,usesManagedPocket} from '../../lib/trials/managed-pocket-wallet';
 import {checkPudge} from '../../lib/trials/pudge-chain';
 
 export async function reserveRoomPocket(input:{resourceId:string;delegateAddress:string;privateKey:string}) {
@@ -22,9 +22,12 @@ export async function reserveRoomPocket(input:{resourceId:string;delegateAddress
    if(existing.delegateAddress!==input.delegateAddress)throw new Error('The persisted allocation belongs to another delegate.');
    return existing;
   }
-  const [{value}]=await tx.select({value:count()}).from(managedQuotaCellWallets).innerJoin(preparedResources,
+  const [{value,active}]=await tx.select({value:count(),active:sql<number>`count(*) filter (where ${isNull(managedQuotaCellWallets.recoveredAt)})`.mapWith(Number)}).from(managedQuotaCellWallets).innerJoin(preparedResources,
    eq(preparedResources.id,managedQuotaCellWallets.resourceId)).where(eq(preparedResources.packId,packId));
-  if((value+1)*134>budget)throw new Error('The room has reached its terminal-capacity budget.');
+  if((value+1)*pocketTerminalCkb>budget)throw new Error('The room has reached its terminal-capacity budget.');
+  const committed=(value-active)*pocketTerminalCkb+(active+1)*pocketWorkingCkb;
+  if(committed>managedPocketLimit('TRYCOVE_QUOTA_CELL_COMMITTED_CAPITAL_CKB',budget+pocketWorkingCkb-pocketTerminalCkb))
+   throw new Error('The room has reached its committed-capital budget.');
   await tx.insert(preparedResources).values({id:input.resourceId,packId,packVersion:pack.publishedVersion,
    label:'Prepared QuotaCell Pocket',kind:'identity',launchUrl:url.href,enabled:false});
   const [saved]=await tx.insert(managedQuotaCellWallets).values({resourceId:input.resourceId,

@@ -57,7 +57,8 @@ if(!releaseCheck)await check('postgres',async()=>{
  }
 });
 
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,args:['--disable-background-timer-throttling',
+ '--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']});
 try{
  async function previewContext(){
   const context=await browser.newContext();
@@ -152,6 +153,7 @@ try{
    await structured.getByRole('button',{name:'Next step',exact:true}).click();
   }
   await structured.getByRole('button',{name:'Finish trial',exact:true}).click();
+  await structured.getByRole('heading',{name:'You went all the way down.'}).waitFor();
   await structured.reload();
   await structured.getByRole('heading',{name:'You went all the way down.'}).waitFor();
   await structured.getByText('Receipts',{exact:true}).click();
@@ -174,6 +176,8 @@ try{
   });
   await check('pass-b-ccc',async()=>{
   const ccc=await load(owner,khie);
+  ccc.on('dialog',dialog=>dialog.type()==='confirm'&&dialog.message()==='Approve this wallet request?'
+   ? dialog.accept() : dialog.dismiss());
   await enter(ccc,passBCode);
   await ccc.waitForURL('**/sessions/*');
   const link=ccc.getByRole('link',{name:'Open CCC App',exact:true}).first();
@@ -182,16 +186,22 @@ try{
   const external=await browser.newContext();
   const receiver=await external.newPage();
   await receiver.goto(destination.href);
+  await ccc.bringToFront();
   await ccc.getByText('Pair a compatible CKB application',{exact:true}).click({timeout:90000});
   const pairing=await ccc.getByLabel('Khie pairing code').inputValue();
   assert(pairing.length>30);
+  const relay=await ccc.getByLabel('Khie relay address').inputValue();
+  assert.match(relay,/^\/dns4\/trycove-khie-vercel-lab\.vercel\.app\/tcp\/443\/wss\/p2p\//);
+  safeLog('pass-b-ccc-provider-reserved');
+  await receiver.bringToFront();
   await receiver.getByText('Transfer',{exact:true}).first().click();
   await receiver.getByRole('button',{name:/connect wallet/i}).first().click();
   await receiver.getByRole('button',{name:/Khie/i}).last().click();
   await receiver.getByRole('button',{name:/^Advanced settings$/i}).click();
-  await receiver.getByRole('textbox',{name:'Relay multiaddr'}).fill('/dns4/trycove-khie-vercel-lab.vercel.app/tcp/443/wss/p2p/12D3KooWG692SfJmEeZK9yCHUusEVoXERpAfvsie3DhDJCzC625R');
+  await receiver.getByRole('textbox',{name:'Relay multiaddr'}).fill(relay);
   await receiver.getByRole('button',{name:/^(Connect relay|Reconnect)$/i}).click();
   await receiver.getByText('Tap to copy pairing code',{exact:true}).waitFor({timeout:90000});
+  safeLog('pass-b-ccc-receiver-reserved');
   await receiver.getByRole('textbox',{name:'Wallet pairing code',exact:true}).fill(pairing);
   await receiver.getByRole('button',{name:'Connect',exact:true}).click();
   await receiver.getByRole('button',{name:/Open wallet/i}).first().waitFor({timeout:90000});

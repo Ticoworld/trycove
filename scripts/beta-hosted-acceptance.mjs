@@ -72,7 +72,7 @@ try{
  }
  if(quotaAccess)await check('quota-browser',async()=>{
   const expected='0x14188ca496ea84c3c3ce2e1e9073be033f801fc87d0233d8a3e9dcbe48d258c7';
-  const receiver='https://trycove-quotacell-playground.netlify.app';
+  const receiver='https://trycove-quotacell-app-lab.vercel.app';
   const db=new Client({connectionString:dsn,connectionTimeoutMillis:30000});
   try{
    await db.connect();
@@ -90,7 +90,8 @@ try{
   const external=await browser.newContext();
   const app=await external.newPage();
   // Check the real receiver before spending the single-use admission.
-  await app.goto(receiver+'/app?network=pudge&pocket='+expected,{waitUntil:'domcontentloaded'});
+  const opened=await app.goto(receiver+'/?pocket='+expected,{waitUntil:'domcontentloaded'});
+  safeLog('quota-receiver-http',{status:opened?.status()});
   await app.getByRole('button',{name:'Connect wallet',exact:true}).click({timeout:30000});
   await app.getByRole('button',{name:/Khie/}).click({timeout:30000});
   safeLog('quota-receiver',{khie:true});

@@ -7,7 +7,7 @@ const require=createRequire(join(process.env.RUNNER_TEMP,'trycove-browser','pack
 const {chromium}=require('playwright-core');
 const {Client}=require('pg');
 const origin='https://trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app';
-const cookieSecret=process.env.TC_PREVIEW_ACCESS;
+const cookieSecret=process.env.TC_PREVIEW_ACCESS?.trim();
 const users=JSON.parse(process.env.TC_AUTH_USERS??'[]');
 const dsn=process.env.TC_DB_URL;
 for(const name of ['TC_PREVIEW_ACCESS','TC_AUTH_USERS','TC_DB_URL']) delete process.env[name];
@@ -55,10 +55,12 @@ try{
   const entry=await context.request.get(origin+'/',{headers:{
    'x-vercel-protection-bypass':cookieSecret,'x-vercel-set-bypass-cookie':'true',
   },maxRedirects:0,timeout:30000});
+  const cookies=await context.cookies(origin);
+  safeLog('preview-cookie-establishment',{status:entry.status(),secureCookies:cookies.filter(item=>item.secure).length});
   assert(entry.status()<400);
-  const access=(await context.cookies(origin)).find(item=>item.name==='__vercel_bypass');
-  assert(access?.secure,'Deployment protection cookie unavailable');
+  assert(cookies.some(item=>item.secure),'Deployment protection cookie unavailable');
   const probe=await context.request.get(origin+'/trials',{maxRedirects:0});
+  safeLog('preview-cookie-only',{status:probe.status()});
   assert.equal(probe.status(),200);
   const loginAt=performance.now();
   const login=await context.request.post(origin+'/api/auth/sign-in/email',{

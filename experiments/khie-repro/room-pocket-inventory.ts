@@ -5,12 +5,13 @@ import {readPackVersion} from '../../lib/trials/trial-packs';
 import {managedPocketLimit,pocketTerminalCkb,pocketWorkingCkb,sealManagedWallet,usesManagedPocket} from '../../lib/trials/managed-pocket-wallet';
 import {checkPudge} from '../../lib/trials/pudge-chain';
 
-export async function reserveRoomPocket(input:{resourceId:string;delegateAddress:string;privateKey:string}) {
+export async function reserveRoomPocket(input:{resourceId:string;delegateAddress:string;privateKey:string},
+  database=db, verifyNetwork=checkPudge) {
  const packId=process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK;
  const budget=Number(process.env.TRYCOVE_QUOTA_CELL_TERMINAL_BUDGET_CKB);
  if(!packId||!Number.isSafeInteger(budget)||budget<134)throw new Error('Set the managed room and an explicit lifetime terminal-capacity budget.');
- await checkPudge();
- return db.transaction(async tx=>{
+ await verifyNetwork();
+ return database.transaction(async tx=>{
   const [pack]=await tx.select().from(trialPacks).where(eq(trialPacks.id,packId)).for('update');
   if(!pack?.publishedVersion||pack.state!=='published')throw new Error('Managed Pocket room is not published.');
   const definition=await readPackVersion(packId,pack.publishedVersion,tx);

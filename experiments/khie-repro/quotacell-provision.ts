@@ -10,6 +10,29 @@ import {signTemporaryWalletTransaction} from '../../lib/trials/temporary-wallet'
 import {client,qualificationWallet,withTrycoveKhie} from './qualification-khie';
 import {delegateAddress,ownerAddress} from './standard-transfer-control';
 
+// The operator can survive a failed discovery transport. Keep sends, simulations
+// and policy rejections on the original path. A fallback is only for RPC reads.
+function installOperatorReadFallback() {
+  const fetchPrimary=globalThis.fetch;
+  globalThis.fetch=async (input,init)=>{
+    const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+    const alternate=url==='https://testnet.ckb.dev/'?'https://testnet.ckbapp.dev/':
+      url==='https://testnet.ckbapp.dev/'?'https://testnet.ckb.dev/':null;
+    if(!alternate||init?.method!=='POST'||typeof init.body!=='string')
+      return fetchPrimary(input,init);
+    const request=JSON.parse(init.body);
+    if(typeof request.method!=='string'||!request.method.startsWith('get_'))return fetchPrimary(input,init);
+    try{return await fetchPrimary(input,{...init,redirect:'error',signal:AbortSignal.timeout(7000)});}
+    catch(error){
+      if(!(error instanceof TypeError)&&!(error instanceof DOMException&&error.name==='TimeoutError'))throw error;
+      console.warn('QuotaCell discovery transport fallback',request.method);
+      try{return await fetchPrimary(alternate,{...init,redirect:'error',signal:AbortSignal.timeout(15000)});}
+      catch(cause){throw new Error('Both Pudge transports failed for '+request.method,{cause});}
+    }
+  };
+  return ()=>{globalThis.fetch=fetchPrimary;};
+}
+
 type Prepared = {id:string;transaction:string;publicKey:string;genesis:string;fee:string};
 type Grant = {publicKey:string;limit:string;perPayment:string;recipient:ScriptLike};
 type QuotaCell = {
@@ -166,13 +189,16 @@ async function main() {
     return;
   }
   if ((register||recover)&&!allocation) throw new Error('Managed room operations require a unique allocation ID.');
-  await checkPudge();
+  if ((register||recover)&&!process.env.DATABASE_URL&&process.env.TRYCOVE_ROOM_PREVIEW_PGLITE!=='1')
+    throw new Error('Managed Pocket operations require an explicit PostgreSQL connection or isolated PGlite preview.');
   await mkdir(directory,{recursive:true});
   // One operator owns the local journal. Leave it in place after an unclean exit
   // until the previous process is confirmed stopped.
   const lockPath = join(ownerDirectory,'run.lock');
   const lock = await open(lockPath,'wx',0o600);
+  const restoreFetch=installOperatorReadFallback();
   try {
+    await checkPudge();
     await lock.writeFile(String(process.pid));
     const keys = await persisted('test-actors.json',() => ({
       secondDelegate:'0x'+randomBytes(32).toString('hex'),
@@ -222,8 +248,11 @@ async function main() {
       if (!previous || previous.state === 'prepared' || previous.state === 'signed') {
         let signed = previous?.signed;
         if (!signed) {
-          const prepared = await readWithFreshIndex(prepare);
-          await app.validateBeforeSigning(scope,prepared);
+          let prepared:Prepared;
+          try{prepared=await readWithFreshIndex(prepare);}
+          catch(cause){throw new Error(label+' preparation failed',{cause});}
+          try{await app.validateBeforeSigning(scope,prepared);}
+          catch(cause){throw new Error(label+' live input validation failed before signing',{cause});}
           const transaction = Transaction.fromBytes(prepared.transaction);
           hash = transaction.hash();
           if (label === 'payment') {
@@ -336,6 +365,7 @@ async function main() {
     }
     console.log(JSON.stringify({stage:'recovered',pocket,returnedProtectedCkb:73,remainingPolicyCkb:134}));
   } finally {
+    restoreFetch();
     await lock.close();
     await unlink(lockPath);
   }

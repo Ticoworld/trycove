@@ -4,6 +4,10 @@ on:
     branches: [codex/phase1-5-integration]
     paths: [.github/workflows/beta-network-control.yml, scripts/beta-network-control.py, scripts/beta-hosted-acceptance.mjs]
   workflow_dispatch:
+    inputs:
+      pass-a-admissions:
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -20,7 +24,7 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/beta-network-control.py
   protected-preview:
-    if: github.ref == 'refs/heads/codex/phase1-5-integration'
+    if: github.ref == 'refs/heads/codex/phase1-5-integration' && !inputs.pass-a-admissions
     environment: trycove-beta-acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -40,3 +44,24 @@ jobs:
           TC_AUTH_USERS: ${{ secrets.TC_AUTH_USERS }}
           TC_DB_URL: ${{ secrets.TC_DB_URL }}
           TC_QUOTA_ACCESS: ${{ secrets.TC_QUOTA_ACCESS }}
+  hosted-admissions:
+    if: github.ref == 'refs/heads/codex/phase1-5-integration' && inputs.pass-a-admissions
+    environment: trycove-beta-acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: |
+          npm install --global pnpm@11.28.11 --ignore-scripts
+          pnpm install --frozen-lockfile
+      - name: Verify admission policies against a disposable hosted database
+        env:
+          TRYCOVE_ADMISSION_TEST_DATABASE: ${{ secrets.TC_ADMISSION_TEST_DATABASE }}
+        run: |
+          test -n "$TRYCOVE_ADMISSION_TEST_DATABASE"
+          pnpm exec vitest run tests/prepared-resources.test.ts

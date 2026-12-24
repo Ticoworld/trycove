@@ -2,6 +2,8 @@ import {describe,it,expect,vi} from 'vitest';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {drizzle} from 'drizzle-orm/pglite';
+import {drizzle as pgDrizzle} from 'drizzle-orm/node-postgres';
+import {Pool} from 'pg';
 import * as schema from '../lib/schema';
 import {db} from '../lib/db';
 import {saveTrialDraft,setTrialPackState} from '../lib/trials/trial-packs';
@@ -11,10 +13,16 @@ import {prepareResourceForSession} from '../lib/trials/prepared-entry';
 import {consumeTrialResourceClaim,TRIAL_RESOURCE_CLAIM_LIMIT,TRIAL_RESOURCE_CLAIM_WINDOW_MS} from '../lib/trials/resource-claim-throttle';
 import {issuePlaygroundHandoff,redeemPlaygroundHandoff} from '../lib/trials/playground-handoffs';
 import {sealManagedWallet} from '../lib/trials/managed-pocket-wallet';
+import {reserveRoomPocket} from '../experiments/khie-repro/room-pocket-inventory';
 
 describe('prepared trial resources',()=>{
  it('authorizes sessions, assigns exclusively, resumes and expires without putting access in receipts',async()=>{
-  const client=new PGlite();
+  const url=process.env.TRYCOVE_ADMISSION_TEST_DATABASE;
+  if(url&&(new URL(url).pathname!=='/trycove_admission_pass_a'||new URL(url).searchParams.get('sslmode')!=='verify-full'))
+   throw new Error('Admission tests require the dedicated TLS test database.');
+  const local=url?undefined:new PGlite();
+  const remote=url?new Pool({connectionString:url,max:4,connectionTimeoutMillis:30000}):undefined;
+  const client=local??{exec:(query:string)=>remote!.query(query),close:()=>remote!.end()};
   try {
    const names=['initial','connections','footprints','intelligence','trial_evidence','project_repositories','signal_intents','candidate_lifecycle','need_items','need_taxonomy','need_lineage_and_decisions','opportunity_qualification','opportunity_prior_work_reconciliations','external_source_snapshots','guided_trial_rooms','devrel_handoffs','trial_packs'];
    for(let i=0;i<names.length;i++)await client.exec(await readFile(`migrations/${String(i+1).padStart(4,'0')}_${names[i]}.sql`,'utf8'));
@@ -30,7 +38,7 @@ describe('prepared trial resources',()=>{
    await client.exec(await readFile('migrations/0028_builder_registry.sql','utf8'));
   await client.exec(await readFile('migrations/0029_structured_trial_evidence.sql','utf8'));
    await client.exec("INSERT INTO projects(id,name,description,source_url,revision,observed_at) VALUES ('p','Product','','https://example.com','r',now())");
-   const database=drizzle(client,{schema}) as unknown as typeof db;
+   const database=(local?drizzle(local,{schema}):pgDrizzle(remote!,{schema})) as unknown as typeof db;
    const throttleNow=new Date('2026-11-27T12:00:00.000Z'),throttleSecret='claim-throttle-secret-'.padEnd(40,'x');
    for(let i=0;i<TRIAL_RESOURCE_CLAIM_LIMIT;i++)expect(await consumeTrialResourceClaim('203.0.113.9','resource-room',throttleSecret,database,throttleNow)).toBe(true);
    expect(await consumeTrialResourceClaim('203.0.113.9','resource-room',throttleSecret,database,throttleNow)).toBe(false);
@@ -194,6 +202,23 @@ describe('prepared trial resources',()=>{
    expect(managedIds).toContain((await claimPreparedResource(waiter.sessionId,managed,waiter.accessToken,database))?.id);
    const exhausted=await store.createSession(managed,true);
    expect(await claimPreparedResource(exhausted.sessionId,managed,exhausted.accessToken,database)).toBeNull();
+   const oldDatabaseUrl=process.env.DATABASE_URL;
+   process.env.DATABASE_URL=url??'fixture';
+   try {
+    vi.stubEnv('TRYCOVE_QUOTA_CELL_TERMINAL_BUDGET_CKB','402');
+    vi.stubEnv('TRYCOVE_QUOTA_CELL_COMMITTED_CAPITAL_CKB','2391');
+    const reserve=(index:number)=>reserveRoomPocket({
+     resourceId:'reserve-'+index,delegateAddress:'reserved-delegate-'+index,privateKey:'0x'+'9'.repeat(64),
+    },database,async()=>{});
+    const results=await Promise.allSettled([reserve(1),reserve(2)]);
+    expect(results.filter(result=>result.status==='fulfilled')).toHaveLength(1);
+    expect(results.filter(result=>result.status==='rejected').map(result=>String(result.reason))).toEqual([
+     expect.stringContaining('terminal-capacity budget'),
+    ]);
+    vi.stubEnv('TRYCOVE_QUOTA_CELL_TERMINAL_BUDGET_CKB','536');
+    await expect(reserve(3)).rejects.toThrow('committed-capital budget');
+    expect((await database.select().from(schema.managedQuotaCellWallets)).map(row=>row.resourceId).filter(id=>id.startsWith('reserve-'))).toHaveLength(1);
+   }finally{if(oldDatabaseUrl===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=oldDatabaseUrl;}
   } finally {vi.unstubAllEnvs();await client.close();}
  },60000);
 });

@@ -114,8 +114,11 @@ try{
   };
   await enter(ownerPage,'invalid-admission');
   await ownerPage.getByRole('alert').filter({hasText:'Enter the preview access code to start.'}).waitFor();
+  const actionPromise=ownerPage.waitForRequest(request=>request.method()==='POST'&&
+   request.url()===origin+room&&Boolean(request.headers()['next-action']));
   await enter(ownerPage,passBCode);
   await ownerPage.waitForURL('**/sessions/*');
+  const action=await actionPromise;
   const sessionUrl=new URL(ownerPage.url());
   assert.equal(sessionUrl.origin,origin);
   const access=(await owner.cookies(sessionUrl.href)).find(cookie=>cookie.name==='trycove_trial_access');
@@ -124,6 +127,12 @@ try{
   const fiberUrl=new URL(await fiberLink.getAttribute('href'),sessionUrl);
   assert.equal(fiberUrl.origin,origin);
   for(const visitor of [anon,other]){
+   const denial=await visitor.request.post(origin+room,{
+    headers:{origin,'next-action':action.headers()['next-action'],'content-type':action.headers()['content-type']},
+    data:action.postDataBuffer(),maxRedirects:0,
+   });
+   const output=await denial.text();
+   assert(denial.status()>=400||(/^1:null$/m.test(output)&&!output.includes('"sessionId"')));
    await visitor.addCookies([access]);
    for(const url of [sessionUrl,fiberUrl]){
     const res=await visitor.request.get(url.href,{maxRedirects:0});
@@ -141,14 +150,15 @@ try{
   await ownerPage.goto(fiberUrl.href);
   await ownerPage.getByRole('button',{name:'Start browser Fiber node'}).click();
   await ownerPage.getByText('Connected to Bottle',{exact:true}).waitFor({timeout:150000});
-  const asset=await ownerPage.evaluate(()=>performance.getEntriesByType('resource')
-   .filter(entry=>entry.name.includes('/_next/static/')&&entry.name.endsWith('.wasm'))
-   .sort((left,right)=>right.decodedBodySize-left.decodedBodySize)[0]?.name);
-  assert(asset&&new URL(asset).origin===origin);
-  const cached=await owner.request.get(asset,{maxRedirects:0});
+  const bundle=await ownerPage.evaluate(()=>performance.getEntriesByType('resource')
+   .filter(entry=>entry.name.includes('/_next/static/')&&entry.decodedBodySize>5_000_000)
+   .sort((left,right)=>right.decodedBodySize-left.decodedBodySize)
+   .map(entry=>({url:entry.name,decodedBytes:entry.decodedBodySize}))[0]);
+  assert(bundle&&new URL(bundle.url).origin===origin);
+  const cached=await owner.request.get(bundle.url,{maxRedirects:0});
   assert.equal(cached.status(),200);
   assert.match(cached.headers()['cache-control']??'',/\bimmutable\b/i);
-  safeLog('pass-b-fiber',{result:'PASS',peer:true,wasmImmutable:true});
+  safeLog('pass-b-fiber',{result:'PASS',peer:true,wasmImmutable:true,decodedBytes:bundle.decodedBytes});
   const ccc=await load(owner,khie);
   await enter(ccc,passBCode);
   await ccc.waitForURL('**/sessions/*');

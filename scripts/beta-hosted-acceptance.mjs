@@ -13,7 +13,9 @@ const cookieSecret=process.env.TC_PREVIEW_ACCESS?.trim();
 const users=JSON.parse(process.env.TC_AUTH_USERS??'[]');
 const dsn=process.env.TC_DB_URL;
 const quotaAccess=process.env.TC_QUOTA_ACCESS?.trim();
-for(const name of ['TC_PREVIEW_ACCESS','TC_AUTH_USERS','TC_DB_URL','TC_QUOTA_ACCESS']) delete process.env[name];
+const resume=process.env.TC_PASS_A_FIBER==='true'&&process.env.TC_PASS_A_FIBER_RESUME
+ ? JSON.parse(process.env.TC_PASS_A_FIBER_RESUME) : null;
+for(const name of ['TC_PREVIEW_ACCESS','TC_AUTH_USERS','TC_DB_URL','TC_QUOTA_ACCESS','TC_PASS_A_FIBER_RESUME']) delete process.env[name];
 assert(cookieSecret&&users.length===2&&dsn,'Isolated acceptance environment is incomplete');
 const safeLog=(stage,fields={})=>console.log(JSON.stringify({stage,...fields}));
 const errorType=e=>e?.name==='TimeoutError'?'TimeoutError':e?.code??'check-failed';
@@ -150,6 +152,7 @@ try{
  await check('fiber-browser',async()=>{
   const [owner,other]=await Promise.all(users.map(session));
   const page=await owner.newPage();
+  if(!resume){
   await page.goto(origin+'/trials/rooms/integration-fiber',{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'Start',exact:true}).click({timeout:45000});
   await page.waitForURL('**/sessions/*',{waitUntil:'domcontentloaded'});
@@ -174,6 +177,7 @@ try{
    }));
    safeLog('fiber',{kind,nodeVisibleMs,peer,...sample});
   }
+  }
   if(process.env.TC_PASS_A_FIBER!=='true')return;
   const pg=new Client({connectionString:dsn,connectionTimeoutMillis:30000});
   try{
@@ -182,15 +186,34 @@ try{
     from pudge_pools p left join pudge_allocations a on a.pool_id=p.id
     where p.id=$1 and p.pack_id='integration-fiber' and p.pack_version=2 and p.budget_ckb=1130 and p.allocation_ckb=565
     and p.hosted_expires_at>now() and p.closed_at is null group by p.id`,['25399258-00d2-49de-8b50-e233d4bb88eb']);
-   assert.equal(result.rows[0]?.allocations,0,'Replay requires the unallocated rollover');
+   assert.equal(result.rows[0]?.allocations,resume?2:0,'Replay requires the expected rollover reservations');
   }finally{await pg.end();}
   const b=await other.newPage(), button=(p,name)=>p.getByRole('button',{name,exact:true});
+  const pair=[page,b];
+  if(resume){
+   assert.equal(resume.length,2);
+   await Promise.all(pair.map(async(p,i)=>{
+    const recovered=resume[i],url=new URL(recovered.url);
+    assert.equal(url.origin,origin);
+    assert.match(url.pathname,/^\/trials\/rooms\/integration-fiber\/sessions\/[A-Za-z0-9_-]+\/fiber$/);
+    assert.equal(recovered.cookie.name,'trycove_trial_access');
+    assert.equal(recovered.cookie.domain,url.hostname);
+    assert.equal(recovered.cookie.path,url.pathname.slice(0,-6));
+    await p.context().addCookies([recovered.cookie]);
+    await p.addInitScript(({expectedOrigin,records})=>{
+      if(location.origin!==expectedOrigin)return;
+      for(const {name,value} of records)if(!localStorage.getItem(name))localStorage.setItem(name,value);
+    },{expectedOrigin:origin,records:recovered.local});
+    await p.goto(url.href,{waitUntil:'domcontentloaded'});
+    await button(p,'Start browser Fiber node').click();
+   }));
+  }else{
   await b.goto(origin+'/trials/rooms/integration-fiber',{waitUntil:'domcontentloaded'});
   await button(b,'Start').click();await b.waitForURL('**/sessions/*');
   await b.getByRole('link',{name:'Open Fiber playground'}).click();
   await button(b,'Start browser Fiber node').click();
-  const pair=[page,b];
   await Promise.all(pair.map(p=>button(p,'Request 565 testnet CKB').waitFor({timeout:60000})));
+  }
   const checkpoint=async()=>{
    for(const [i,p] of pair.entries()){
     const state=await p.context().storageState({indexedDB:true});
@@ -209,7 +232,7 @@ try{
   const hashFrom=value=>value?.match(/0x[0-9a-f]{64}/)?.[0];
   await Promise.all(pair.map(async(p,index)=>{
    const payoutAt=performance.now();
-   await button(p,'Request 565 testnet CKB').click();
+   if(!resume)await button(p,'Request 565 testnet CKB').click();
    const payout=await p.getByRole('link',{name:'View verified trial payout'}).getAttribute('href',{timeout:240000});
    safeLog('fiber-payout',{index,ms:Math.round(performance.now()-payoutAt),hash:hashFrom(payout)});
    const at=performance.now();await button(p,'Open 500 CKB channel').click({timeout:90000});

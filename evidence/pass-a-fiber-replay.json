@@ -1,0 +1,239 @@
+{
+  "completed": true,
+  "stages": [
+    {
+      "stage": "fiber",
+      "kind": "cold",
+      "nodeVisibleMs": 3123,
+      "peer": true,
+      "stages": [
+        {
+          "name": "Trycove Fiber module",
+          "ms": 528
+        },
+        {
+          "name": "Trycove Fiber worker startup",
+          "ms": 2121
+        },
+        {
+          "name": "Trycove Fiber local state",
+          "ms": 7
+        },
+        {
+          "name": "Trycove Fiber peer connection",
+          "ms": 6
+        }
+      ],
+      "largestAsset": {
+        "transferred": 7026221,
+        "encoded": 7025921,
+        "ms": 303
+      }
+    },
+    {
+      "stage": "fiber",
+      "kind": "warm",
+      "nodeVisibleMs": 2709,
+      "peer": true,
+      "stages": [
+        {
+          "name": "Trycove Fiber module",
+          "ms": 15
+        },
+        {
+          "name": "Trycove Fiber worker startup",
+          "ms": 1865
+        },
+        {
+          "name": "Trycove Fiber local state",
+          "ms": 8
+        },
+        {
+          "name": "Trycove Fiber peer connection",
+          "ms": 3
+        }
+      ],
+      "largestAsset": {
+        "transferred": 0,
+        "encoded": 7025921,
+        "ms": 0
+      }
+    },
+    {
+      "stage": "fiber-browser",
+      "result": "FAIL",
+      "error": "TimeoutError"
+    },
+    {
+      "stage": "fiber-payout",
+      "index": 1,
+      "ms": 2561,
+      "hash": "0x72c7dcc6513a0bcfe8937c2f67483676972e8e6943384e5bbf02f63869087070"
+    },
+    {
+      "stage": "fiber-payout",
+      "index": 0,
+      "ms": 3045,
+      "hash": "0x8faf8e8dcd9e6a4c6fda42de0a9072629865c6deb6d7baeafd760ecf887025bc"
+    },
+    {
+      "stage": "fiber-channel",
+      "index": 0,
+      "ms": 95741
+    },
+    {
+      "stage": "fiber-channel",
+      "index": 1,
+      "ms": 96252
+    },
+    {
+      "stage": "fiber-payment",
+      "ms": 7344,
+      "hash": "0xa3c5dd3555894d4357f41adde13742d559e18595552f81bb206bbab3d5161643"
+    },
+    {
+      "stage": "fiber-close",
+      "index": 1,
+      "ms": 46957,
+      "hash": "0x8817958a3f0ed52ea7bae7c4cb7dab0d3e0071722452d4070e052ff565e0d272"
+    },
+    {
+      "stage": "fiber-close",
+      "index": 0,
+      "ms": 46959,
+      "hash": "0xc06a77e4d284f544815bd0b44bf489db095450f4f64b704612d3693db5e23fa7"
+    },
+    {
+      "stage": "fiber-return",
+      "index": 0,
+      "hash": "0xc96d9c5b86c41500b93f8dca221d2081c681f52404d9ee807d04c0377ca99da5"
+    },
+    {
+      "stage": "fiber-return",
+      "index": 1,
+      "hash": "0xced2ef776bc8da4889a565a93b65228ddb21c2dabfa54a87c97bca9ac222c740"
+    },
+    {
+      "stage": "fiber-funded-complete",
+      "ms": 251777
+    }
+  ],
+  "transactions": {
+    "payouts": [
+      {
+        "hash": "0x72c7dcc6513a0bcfe8937c2f67483676972e8e6943384e5bbf02f63869087070",
+        "block": "0xc4909d318511a3028aca2c0a44bf264647b3096e0726efd4a0fc9f001623b371",
+        "feeShannons": "928",
+        "outputsShannons": [
+          "56500000000",
+          "62649490636"
+        ],
+        "outpoints": [
+          "0x0a880cc617b85010b93571a29d45d3e3d01985ba24258546a28118c3ef0d9006"
+        ]
+      },
+      {
+        "hash": "0x8faf8e8dcd9e6a4c6fda42de0a9072629865c6deb6d7baeafd760ecf887025bc",
+        "block": "0x7b516a0226422578299dec3cc01f11300da6204095a9d3bb5f9c30d1cf58d575",
+        "feeShannons": "928",
+        "outputsShannons": [
+          "56500000000",
+          "6149489708"
+        ],
+        "outpoints": [
+          "0x72c7dcc6513a0bcfe8937c2f67483676972e8e6943384e5bbf02f63869087070"
+        ]
+      }
+    ],
+    "closes": [
+      {
+        "hash": "0x8817958a3f0ed52ea7bae7c4cb7dab0d3e0071722452d4070e052ff565e0d272",
+        "block": "0xa962d78ba9559fb32423f539ecb8a4f650e30fc020e32854ce4e22f715419e8e",
+        "feeShannons": "528",
+        "outputsShannons": [
+          "24900000000",
+          "50099999472"
+        ],
+        "outpoints": [
+          "0xf065ff90d4db9eca315f074c705ebf39545c411658bbd1e4f3703f2288d49312"
+        ]
+      },
+      {
+        "hash": "0xc06a77e4d284f544815bd0b44bf489db095450f4f64b704612d3693db5e23fa7",
+        "block": "0xa962d78ba9559fb32423f539ecb8a4f650e30fc020e32854ce4e22f715419e8e",
+        "feeShannons": "528",
+        "outputsShannons": [
+          "49899499472",
+          "25100500000"
+        ],
+        "outpoints": [
+          "0x2eecfe88c9122b1688dc47be71bde3a600792e4bdde9581cb83f2422a7fa98ad"
+        ]
+      }
+    ],
+    "returns": [
+      {
+        "hash": "0xc96d9c5b86c41500b93f8dca221d2081c681f52404d9ee807d04c0377ca99da5",
+        "block": "0x8c2f23301b2079b758580faa42648168892cea12706b70f202d8b569e121bcf0",
+        "feeShannons": "798",
+        "outputsShannons": [
+          "56399498210"
+        ],
+        "outpoints": [
+          "0x2eecfe88c9122b1688dc47be71bde3a600792e4bdde9581cb83f2422a7fa98ad",
+          "0xc06a77e4d284f544815bd0b44bf489db095450f4f64b704612d3693db5e23fa7"
+        ]
+      },
+      {
+        "hash": "0xced2ef776bc8da4889a565a93b65228ddb21c2dabfa54a87c97bca9ac222c740",
+        "block": "0x8c2f23301b2079b758580faa42648168892cea12706b70f202d8b569e121bcf0",
+        "feeShannons": "798",
+        "outputsShannons": [
+          "56599998210"
+        ],
+        "outpoints": [
+          "0xf065ff90d4db9eca315f074c705ebf39545c411658bbd1e4f3703f2288d49312",
+          "0x8817958a3f0ed52ea7bae7c4cb7dab0d3e0071722452d4070e052ff565e0d272"
+        ]
+      }
+    ],
+    "funding": [
+      {
+        "hash": "0xf065ff90d4db9eca315f074c705ebf39545c411658bbd1e4f3703f2288d49312",
+        "block": "0x5e40e0733c27864f037c3c03396e2ef5b0f1af96de0404aec80900f286a4b276",
+        "feeShannons": "762",
+        "outputsShannons": [
+          "75000000000",
+          "6499999536",
+          "25000499702"
+        ],
+        "outpoints": [
+          "0x72c7dcc6513a0bcfe8937c2f67483676972e8e6943384e5bbf02f63869087070",
+          "0x7ac85844714ca8d9d01b0de69f05649b2a6f6540fc9bf69db12ca2c5ad68a3b5",
+          "0x55d183db906ab3a854e9e96c65d019836102300bdcb623b0de252c6cba08f853"
+        ]
+      },
+      {
+        "hash": "0x2eecfe88c9122b1688dc47be71bde3a600792e4bdde9581cb83f2422a7fa98ad",
+        "block": "0x5e40e0733c27864f037c3c03396e2ef5b0f1af96de0404aec80900f286a4b276",
+        "feeShannons": "710",
+        "outputsShannons": [
+          "75000000000",
+          "6499999536",
+          "7329664721242"
+        ],
+        "outpoints": [
+          "0x8faf8e8dcd9e6a4c6fda42de0a9072629865c6deb6d7baeafd760ecf887025bc",
+          "0x4f6f12257cbd8dfc62b4ecc5bc527e9fc4edae7eb07d32866f1027417cd61984"
+        ]
+      }
+    ]
+  },
+  "pool": {
+    "paidShannons": "113000000000",
+    "returnedShannons": "112999496420",
+    "payoutFees": "1856",
+    "lifecycleCostShannons": "505436",
+    "finalShannons": "119148986128"
+  }
+}

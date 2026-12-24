@@ -14,4 +14,15 @@ The protected Ubuntu job passed against a disposable PostgreSQL database on the 
 
 The expired pool had two paid 565 CKB allocations and two recorded returns, with zero reserved or signed payouts. Both Pudge transactions from each allocation were confirmed before closing the old ledger. Direct reuse of the old signer address is prevented by the unique pool address constraint. The original dedicated address held 1,191.49494564 CKB. A journaled sweep sent 1,191.49491564 CKB to the designated recovery signer and paid 3,000 shannons. Both endpoints agreed on the sweep. The old ledger keeps its recovery transaction. The new isolated version uses the recovered address with two 565 CKB payouts and a 61 CKB reserve. No faucet or other source funded the rollover.
 
-The protected Ubuntu replay is run against that one pool. It refuses new funding if the rollover already has reservations. The runner seals the disposable browser recovery state with an operator public key before requesting money and updates that encrypted backup at channel and payment milestones. The private decryption key stays off the runner. [Funded replay run](https://github.com/Ticoworld/trycove/actions/runs/51596640804)
+The first protected run stopped waiting for payout receipts. Both payouts confirmed, so the next run resumed the same Trial Rooms and wallets from the encrypted recovery checkpoint. It checked for the two existing allocations before opening channels and did not request another payout. The two browser nodes agreed on the 1 CKB payment hash, closed cooperatively and swept their balances back to the pool. The private decryption key stayed off the runner. The temporary resume secret was deleted after recovery. [Initial run](https://github.com/Ticoworld/trycove/actions/runs/51596640804) · [Successful resume](https://github.com/Ticoworld/trycove/actions/runs/51597986914)
+
+| Fiber measurement | Observed time |
+| --- | --- |
+| Cold and warm node visible | 3,123 ms cold; 2,709 ms warm |
+| Cold asset transfer and warm transfer | 303 ms for 7,026,221 bytes; 0 transferred bytes on reload |
+| Funding transaction to channel ready, measured from Open | 95,741 ms and 96,252 ms |
+| Invoice submission to matching settlement views | 7,344 ms |
+| Cooperative close to committed | 46,959 ms and 46,957 ms |
+| Resumed funded journey to both verified returns | 251,777 ms, excluding the earlier payout wait and runner restart |
+
+Two RPCs independently confirmed both payouts, both channel funding transactions, both closes and both pool returns. PostgreSQL recorded 1,129.99496420 CKB returned against 1,130 CKB paid. The pool paid 1,856 shannons for payouts. Channel funding, closing and sweep transactions paid 1,472, 1,056 and 1,596 shannons respectively across both sides. The pool's lifecycle cost was 0.00505436 CKB, including routing and participant-side fees. Its final live balance was 1,191.48986128 CKB. The 0.00003000 CKB rollover fee is separate. [Pudge receipts and measurements](../evidence/pass-a-fiber-replay.json)

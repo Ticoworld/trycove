@@ -204,6 +204,7 @@ try{
   safeLog('pass-b-ccc-receiver-reserved');
   await receiver.getByRole('textbox',{name:'Wallet pairing code',exact:true}).fill(pairing);
   await receiver.getByRole('button',{name:'Connect',exact:true}).click();
+  await ccc.getByText(/Wallet paired\. Approve requests here/).waitFor({timeout:90000});
   await receiver.getByRole('button',{name:/Open wallet/i}).first().waitFor({timeout:90000});
   await external.close();
   safeLog('pass-b-ccc',{result:'PASS',paired:true});

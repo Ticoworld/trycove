@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/beta-network-control.py
   protected-preview:
-    if: github.ref == 'refs/heads/codex/phase1-5-integration' && !inputs.pass-a-admissions
+    if: github.ref == 'refs/heads/codex/phase1-5-integration' && github.event_name == 'workflow_dispatch' && !inputs.pass-a-admissions
     environment: trycove-beta-acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 18

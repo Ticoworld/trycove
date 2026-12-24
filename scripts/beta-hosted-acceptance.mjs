@@ -140,13 +140,25 @@ try{
    }
   }
   safeLog('pass-b-restored-admission-open',{result:'PASS',invalidCodeRejected:true,crossUserCookieRejected:true});
-  const structured=await load(anon,'/trials/rooms/owl-pilot-ux');
+  await check('pass-b-structured-trial',async()=>{
+  const structured=await load(anon,'/trials/rooms/integration-ckb');
   await startButton(structured).click();
   await structured.waitForURL('**/sessions/*');
-  await structured.getByRole('button',{name:'It worked',exact:true}).click();
+  for(let step=0;step<20;step++){
+   await structured.getByRole('button',{name:'It worked',exact:true}).click();
+   await structured.getByText('Saved',{exact:true}).waitFor();
+   const review=structured.getByRole('button',{name:'Check my answers',exact:true});
+   if(await review.isVisible()){await review.click();break;}
+   await structured.getByRole('button',{name:'Next step',exact:true}).click();
+  }
+  await structured.getByRole('button',{name:'Finish trial',exact:true}).click();
   await structured.reload();
-  await structured.getByRole('button',{name:'It worked',exact:true}).waitFor();
+  await structured.getByRole('heading',{name:'You went all the way down.'}).waitFor();
+  await structured.getByText('Receipts',{exact:true}).click();
+  await structured.getByText(/Latest receipt SHA-256 verified/).waitFor();
   safeLog('pass-b-structured-trial',{result:'PASS'});
+  });
+  await check('pass-b-fiber',async()=>{
   await ownerPage.goto(fiberUrl.href);
   await ownerPage.getByRole('button',{name:'Start browser Fiber node'}).click();
   await ownerPage.getByText('Connected to Bottle',{exact:true}).waitFor({timeout:150000});
@@ -159,6 +171,8 @@ try{
   assert.equal(cached.status(),200);
   assert.match(cached.headers()['cache-control']??'',/\bimmutable\b/i);
   safeLog('pass-b-fiber',{result:'PASS',peer:true,wasmImmutable:true,decodedBytes:bundle.decodedBytes});
+  });
+  await check('pass-b-ccc',async()=>{
   const ccc=await load(owner,khie);
   await enter(ccc,passBCode);
   await ccc.waitForURL('**/sessions/*');
@@ -183,6 +197,7 @@ try{
   await receiver.getByRole('button',{name:/Open wallet/i}).first().waitFor({timeout:90000});
   await external.close();
   safeLog('pass-b-ccc',{result:'PASS',paired:true});
+  });
  });
  if(!releaseCheck&&quotaAccess)await check('quota-browser',async()=>{
   const expected='0x14188ca496ea84c3c3ce2e1e9073be033f801fc87d0233d8a3e9dcbe48d258c7';

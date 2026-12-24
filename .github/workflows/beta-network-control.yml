@@ -2,7 +2,7 @@ name: Beta network control
 on:
   push:
     branches: [codex/phase1-5-integration]
-    paths: [.github/workflows/beta-network-control.yml, scripts/beta-network-control.py]
+    paths: [.github/workflows/beta-network-control.yml, scripts/beta-network-control.py, scripts/beta-hosted-acceptance.mjs]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,3 +16,23 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/beta-network-control.py
+  protected-preview:
+    if: github.ref == 'refs/heads/codex/phase1-5-integration'
+    environment: trycove-beta-acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/trycove-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.61.1 pg@8.16.3
+          "$RUNNER_TEMP/trycove-browser/node_modules/.bin/playwright-core" install chromium
+      - run: node scripts/beta-hosted-acceptance.mjs
+        env:
+          TC_PREVIEW_ACCESS: ${{ secrets.TC_PREVIEW_ACCESS }}
+          TC_AUTH_USERS: ${{ secrets.TC_AUTH_USERS }}
+          TC_DB_URL: ${{ secrets.TC_DB_URL }}

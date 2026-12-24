@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import {join} from 'node:path';
+import {createRequire} from 'node:module';
+import {performance} from 'node:perf_hooks';
+
+const require=createRequire(join(process.env.RUNNER_TEMP,'trycove-browser','package.json'));
+const {chromium}=require('playwright-core');
+const {Client}=require('pg');
+const origin='https://trycove-phase1-preview-git-4737b2-timothy-chinecherems-projects.vercel.app';
+const cookieSecret=process.env.TC_PREVIEW_ACCESS;
+const users=JSON.parse(process.env.TC_AUTH_USERS??'[]');
+const dsn=process.env.TC_DB_URL;
+for(const name of ['TC_PREVIEW_ACCESS','TC_AUTH_USERS','TC_DB_URL']) delete process.env[name];
+assert(cookieSecret&&users.length===2&&dsn,'Isolated acceptance environment is incomplete');
+const safeLog=(stage,fields={})=>console.log(JSON.stringify({stage,...fields}));
+const errorType=e=>e?.name==='TimeoutError'?'TimeoutError':e?.code??'check-failed';
+let failure=false;
+async function check(stage,fn){
+  try{await fn();}
+  catch(error){failure=true;safeLog(stage,{result:'FAIL',error:errorType(error)});}
+}
+
+await check('postgres',async()=>{
+ const direct=new URL(dsn);
+ assert(direct.hostname.endsWith('.neon.tech')&&direct.pathname==='/trycove_integration'&&
+  direct.username==='phase15_preview'&&direct.searchParams.get('sslmode')==='verify-full');
+ const pooled=new URL(direct);pooled.hostname=pooled.hostname.replace('.', '-pooler.');
+ for(const [endpoint,url] of [['direct',direct],['pooled',pooled]]){
+  const client=new Client({connectionString:url.href,connectionTimeoutMillis:30000});
+  const ms=()=>Math.round(performance.now()-start);
+  const start=performance.now(), timing={};
+  client.connection.stream.once('lookup',()=>timing.dns=ms());
+  client.connection.once('connect',()=>timing.tcp=ms());
+  client.connection.once('sslconnect',()=>client.connection.stream.once('secureConnect',()=>timing.tls=ms()));
+  try{
+   await client.connect();timing.ready=ms();
+   assert(client.connection.stream.authorized);
+   const first=ms();
+   const db=await client.query('select current_database() db,current_user role');
+   timing.firstQuery=ms()-first;assert.equal(db.rows[0].role,'phase15_preview');
+   const warm=ms();
+   await client.query('begin read only');
+   const rooms=await client.query("select id from trial_packs where id in ('integration-fiber','integration-quotacell')");
+   assert.equal(rooms.rowCount,2);await client.query('rollback');
+   timing.warmTransaction=ms()-warm;
+   safeLog('postgres',{endpoint,...timing});
+  }finally{await client.end();}
+ }
+});
+
+const browser=await chromium.launch({headless:true});
+try{
+ async function session(account){
+  const context=await browser.newContext();
+  const entry=await context.request.get(origin+'/',{headers:{
+   'x-vercel-protection-bypass':cookieSecret,'x-vercel-set-bypass-cookie':'true',
+  },maxRedirects:0,timeout:30000});
+  assert(entry.status()<400);
+  const access=(await context.cookies(origin)).find(item=>item.name==='__vercel_bypass');
+  assert(access?.secure,'Deployment protection cookie unavailable');
+  const probe=await context.request.get(origin+'/trials',{maxRedirects:0});
+  assert.equal(probe.status(),200);
+  const loginAt=performance.now();
+  const login=await context.request.post(origin+'/api/auth/sign-in/email',{
+   headers:{origin,referer:origin+'/account'},data:{email:account.email,password:account.password},maxRedirects:0});
+  assert.equal(login.status(),200);
+  safeLog('neon-auth',{ms:Math.round(performance.now()-loginAt)});
+  return context;
+ }
+ await check('fiber-browser',async()=>{
+  const [owner,other]=await Promise.all(users.map(session));
+  const page=await owner.newPage();
+  await page.goto(origin+'/trials/rooms/integration-fiber',{waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:'Start',exact:true}).click({timeout:45000});
+  await page.waitForURL('**/sessions/*',{waitUntil:'domcontentloaded'});
+  const target=new URL(await page.getByRole('link',{name:'Open Fiber playground'}).getAttribute('href'),page.url());
+  assert.equal(target.origin,origin);
+  const denied=await other.request.get(target.href,{maxRedirects:0});
+  assert(denied.status()===404||/NEXT_HTTP_ERROR_FALLBACK;404/.test(await denied.text()));
+  safeLog('hosted-admission',{ownerAccepted:true,unrelatedBrowserDenied:true});
+  for(const kind of ['cold','warm']){
+   await page.goto(target.href,{waitUntil:'domcontentloaded'});
+   const started=performance.now();
+   await page.getByRole('button',{name:'Start browser Fiber node'}).click({timeout:30000});
+   await page.getByText('Fiber node',{exact:true}).waitFor({timeout:150000});
+   const nodeVisibleMs=Math.round(performance.now()-started);
+   const peer=await page.getByText('Connected to Bottle',{exact:true}).waitFor({timeout:30000}).then(()=>true,()=>false);
+   const sample=await page.evaluate(()=>({
+    stages:performance.getEntriesByType('measure').filter(e=>e.name.startsWith('Trycove Fiber'))
+     .map(e=>({name:e.name,ms:Math.round(e.duration)})),
+    largestAsset:performance.getEntriesByType('resource').filter(e=>e.name.includes('/_next/static/'))
+     .sort((a,b)=>b.decodedBodySize-a.decodedBodySize).slice(0,1)
+     .map(e=>({transferred:e.transferSize,encoded:e.encodedBodySize,ms:Math.round(e.duration)}))[0],
+   }));
+   safeLog('fiber',{kind,nodeVisibleMs,peer,...sample});
+  }
+ });
+}finally{await browser.close();}
+if(failure)process.exitCode=1;

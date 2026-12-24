@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {performance} from 'node:perf_hooks';
+import {createCipheriv,publicEncrypt,randomBytes,constants} from 'node:crypto';
+import {writeFile,rename} from 'node:fs/promises';
 
 const require=createRequire(join(process.env.RUNNER_TEMP,'trycove-browser','package.json'));
 const {chromium}=require('playwright-core');
@@ -16,6 +18,7 @@ assert(cookieSecret&&users.length===2&&dsn,'Isolated acceptance environment is i
 const safeLog=(stage,fields={})=>console.log(JSON.stringify({stage,...fields}));
 const errorType=e=>e?.name==='TimeoutError'?'TimeoutError':e?.code??'check-failed';
 let failure=false;
+let runCheckpoint;
 async function check(stage,fn){
   try{await fn();}
   catch(error){failure=true;safeLog(stage,{result:'FAIL',error:errorType(error)});}
@@ -171,6 +174,80 @@ try{
    }));
    safeLog('fiber',{kind,nodeVisibleMs,peer,...sample});
   }
+  if(process.env.TC_PASS_A_FIBER!=='true')return;
+  const pg=new Client({connectionString:dsn,connectionTimeoutMillis:30000});
+  try{
+   await pg.connect();
+   const result=await pg.query(`select count(a.session_id)::int allocations
+    from pudge_pools p left join pudge_allocations a on a.pool_id=p.id
+    where p.id=$1 and p.pack_id='integration-fiber' and p.pack_version=2 and p.budget_ckb=1130 and p.allocation_ckb=565
+    and p.hosted_expires_at>now() and p.closed_at is null group by p.id`,['25399258-00d2-49de-8b50-e233d4bb88eb']);
+   assert.equal(result.rows[0]?.allocations,0,'Replay requires the unallocated rollover');
+  }finally{await pg.end();}
+  const b=await other.newPage(), button=(p,name)=>p.getByRole('button',{name,exact:true});
+  await b.goto(origin+'/trials/rooms/integration-fiber',{waitUntil:'domcontentloaded'});
+  await button(b,'Start').click();await b.waitForURL('**/sessions/*');
+  await b.getByRole('link',{name:'Open Fiber playground'}).click();
+  await button(b,'Start browser Fiber node').click();
+  const pair=[page,b];
+  await Promise.all(pair.map(p=>button(p,'Request 565 testnet CKB').waitFor({timeout:60000})));
+  const checkpoint=async()=>{
+   for(const [i,p] of pair.entries()){
+    const state=await p.context().storageState({indexedDB:true});
+    const key=randomBytes(32),iv=randomBytes(12);
+    const sealedKey=publicEncrypt({key:process.env.TC_RECOVERY_PUBLIC_KEY,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},key);
+    const cipher=createCipheriv('aes-256-gcm',key,iv);
+    const data=Buffer.concat([cipher.update(JSON.stringify({url:p.url(),state})),cipher.final()]);
+    const dest=join(process.env.RUNNER_TEMP,'fiber-'+i+'.sealed');
+    await writeFile(dest+'.tmp',JSON.stringify([sealedKey,iv,cipher.getAuthTag(),data].map(part=>part.toString('base64'))),{mode:0o600});
+    await rename(dest+'.tmp',dest);
+   }
+  };
+  await checkpoint();
+  runCheckpoint=checkpoint;
+  const begin=performance.now();
+  const hashFrom=value=>value?.match(/0x[0-9a-f]{64}/)?.[0];
+  await Promise.all(pair.map(async(p,index)=>{
+   const payoutAt=performance.now();
+   await button(p,'Request 565 testnet CKB').click();
+   const payout=await p.getByRole('link',{name:'View verified trial payout'}).getAttribute('href',{timeout:240000});
+   safeLog('fiber-payout',{index,ms:Math.round(performance.now()-payoutAt),hash:hashFrom(payout)});
+   const at=performance.now();await button(p,'Open 500 CKB channel').click({timeout:90000});
+   await p.getByText('ChannelReady',{exact:true}).waitFor({timeout:210000});
+   safeLog('fiber-channel',{index,ms:Math.round(performance.now()-at)});
+  }));
+  await checkpoint();
+  await button(b,'Create 1 CKB invoice').click();
+  const invoice=b.getByLabel(/Latest receive invoice/);
+  await page.getByLabel('Fiber testnet invoice',{exact:true}).fill(await invoice.inputValue());
+  const payAt=performance.now();await button(page,'Pay 1 CKB invoice').click();
+  const [sent,received]=await Promise.all([
+   page.getByText(/Sent\s*·\s*Success\s*·/).textContent({timeout:130000}),
+   b.getByText(/Received\s*·\s*Paid\s*·/).textContent({timeout:130000}),
+  ]);
+  const payment=hashFrom(sent);assert(payment&&received.includes(payment));
+  safeLog('fiber-payment',{ms:Math.round(performance.now()-payAt),hash:payment});
+  await checkpoint();
+  await Promise.all(pair.map(async(p,index)=>{
+   const at=performance.now();await button(p,'Close channel to browser wallet').click();
+   const hash=hashFrom(await p.getByText(/0x[0-9a-f]{64}\s*·\s*committed/).first().textContent({timeout:210000}));
+   assert(hash);safeLog('fiber-close',{index,ms:Math.round(performance.now()-at),hash});
+  }));
+  await Promise.all(pair.map(p=>button(p,'Return spendable CKB to funding pool').click()));
+  await Promise.all(pair.map(async(p,index)=>{
+   const link=p.getByRole('link',{name:'View verified return'});
+   for(let attempt=0;attempt<60&&!await link.isVisible();attempt++){
+    const verify=button(p,'Check return to funding pool');
+    if(await verify.isEnabled({timeout:3000}).catch(()=>false))await verify.click();
+    await p.waitForTimeout(5000);
+   }
+   const hash=hashFrom(await link.getAttribute('href',{timeout:20000}));assert(hash);
+   safeLog('fiber-return',{index,hash});
+  }));
+  safeLog('fiber-funded-complete',{ms:Math.round(performance.now()-begin)});
  });
-}finally{await browser.close();}
+}finally{
+ if(runCheckpoint)await runCheckpoint().catch(()=>safeLog('fiber-checkpoint',{result:'previous sealed backup retained'}));
+ await browser.close();
+}
 if(failure)process.exitCode=1;

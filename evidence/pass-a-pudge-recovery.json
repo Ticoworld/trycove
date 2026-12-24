@@ -1,0 +1,55 @@
+{
+  "rpc": [
+    "https://testnet.ckb.dev/",
+    "https://testnet.ckbapp.dev/"
+  ],
+  "terminalCellLive": true,
+  "transactions": {
+    "payment": {
+      "hash": "0xd4b7014e8859ea1abdc655f45152822bbb25dcac5c52192c93a9194e425ae5bf",
+      "block": "0x83b0ebbaee349fa371744b41039264ccf447cdb347d5e62afe8fb9c844ac1de3",
+      "feeShannons": "29040",
+      "outputsShannons": [
+        "60000000000",
+        "7300000000",
+        "6100000000",
+        "6199970960"
+      ]
+    },
+    "close": {
+      "hash": "0x72249e09a1fc201020e2ea2e57a9677cd1f65cb8a77d6d27d8c9fb2e05be0e32",
+      "block": "0x1eee90bd7d2a8e77d5dfa22a005274235fa01fe87a8a6325d2491ed6d7436f48",
+      "feeShannons": "17860",
+      "outputsShannons": [
+        "13400000000",
+        "7300000000",
+        "57499469480"
+      ]
+    },
+    "delegateSweep": {
+      "hash": "0x4e3592bee79ec6bfb2ec05512fad95e4a8fe4fff21109a9c509a5a3af70a69a1",
+      "block": "0xa463eae7582dcfdf7f016aff9d0720491c7fe0a8faaa1775185cca9e4255ce0d",
+      "feeShannons": "100000",
+      "outputsShannons": [
+        "6199870960"
+      ]
+    },
+    "recipientSweep": {
+      "hash": "0xecbc9986e5769a2e809e55462e14624ec55b49be1a86f800b1e7ad5d1fa8cf82",
+      "block": "0x184cc6b02d4eacb48be283ec073ae9e25cbba19f094667e4b0797179b7689742",
+      "feeShannons": "100000",
+      "outputsShannons": [
+        "6100000000",
+        "7299900000"
+      ]
+    },
+    "poolRollover": {
+      "hash": "0x0a880cc617b85010b93571a29d45d3e3d01985ba24258546a28118c3ef0d9006",
+      "block": "0x3df87f26c2f624d28815763dad0402021400b68b533ed237f8dfbf4fa927e18d",
+      "feeShannons": "3000",
+      "outputsShannons": [
+        "119149491564"
+      ]
+    }
+  }
+}

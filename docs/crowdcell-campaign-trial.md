@@ -45,7 +45,7 @@ GitHub Actions was not used for this schedule because its cron runs arrived thre
 
 ## Capacity
 
-The pool admits up to 5 sessions at once and 25 a UTC day (12,350 CKB), with one start per connection every 10 minutes. The same 12,350 CKB also caps what is outstanding. A completed campaign leaves about 406 CKB in its deposit and creator wallet for good, so roughly 30 completed campaigns fill that cap whatever the day. An abandoned session returns almost everything.
+The pool admits up to 5 sessions at once and 25 a UTC day (12,350 CKB), with one start per connection every 10 minutes. A refused start does not use that turn; a connection may try 20 times a minute. The same 12,350 CKB also caps what is outstanding. A completed campaign leaves about 406 CKB in its deposit and creator wallet for good, so roughly 30 completed campaigns fill that cap whatever the day. An abandoned session returns almost everything.
 
 Payouts confirm side by side. Each is prepared under the pool lock from cells that no other signed payout spends, preferring the smallest cell that covers 494 CKB plus change. Up to four smaller cells are folded into the change, because the pool must stay under 100 live cells. Keep ready cells of about 556 CKB. Migration `0044` allows parallel signed payouts for anonymous sessions only, so account-bound pools still send one at a time.
 

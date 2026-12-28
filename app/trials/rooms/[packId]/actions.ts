@@ -7,7 +7,7 @@ import {db} from '../../../../lib/db';
 import {GUIDED_TRIAL_ACCESS_COOKIE, GUIDED_TRIAL_ACCESS_MAX_AGE_SECONDS} from '../../../../lib/trials/room-auth';
 import {managedPocketClaimsPerConnection,usesManagedPocket} from '../../../../lib/trials/managed-pocket-wallet';
 import {claimPreparedResource} from '../../../../lib/trials/prepared-resources';
-import {consumeTrialResourceClaim,trialClaimConnection} from '../../../../lib/trials/resource-claim-throttle';
+import {consumeTrialResourceClaim,trialClaimConnection,trialStartAttemptAllowed} from '../../../../lib/trials/resource-claim-throttle';
 import {prepareResourceForSession} from '../../../../lib/trials/prepared-entry';
 import {trialAdmissionsPaused} from '../../../../lib/trials/admissions';
 import {fundedEnrollmentCode,fundedParticipant,fundedRoom,validEnrollmentCode} from '../../../../lib/trials/funded-admission';
@@ -30,10 +30,13 @@ export async function startGuidedTrial(packId: string, selfReported: boolean, pr
     !restricted&&(await readPublicTrialPack(packId))?.definition.preparedResource?.transactionPolicy))return null;
   if(recoverable?.admission==='session'){
     if(room?.pack.state!=='published'||room.definition.readiness?.availability==='unavailable')return null;
-    if(!await managedConnectionAllowed(packId,1))return null;
+    const connection=await startConnection(packId);
+    if(!connection)return null;
     const capacityReached=new Error('Prepared wallet capacity reached.');
     try{
       const created=await db.transaction(async tx=>{
+        // Taken with the wallet: a refusal rolls the connection's turn back too.
+        if(!await claimTurn(connection,packId,1,tx))throw capacityReached;
         const session=await createGuidedTrialStore(tx).createSession(packId,selfReported);
         if(!await reserveRecoverableWallet(session.sessionId,session.accessToken,tx))throw capacityReached;
         return session;
@@ -49,10 +52,12 @@ export async function startGuidedTrial(packId: string, selfReported: boolean, pr
   if(!publicEntry&&!recoverable&&(restricted||packId===process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK)&&
     !validEnrollmentCode(fundedEnrollmentCode(packId),previewCode))return null;
   if(publicEntry){
-    if(!await managedConnectionAllowed(packId))return null;
+    const connection=await startConnection(packId);
+    if(!connection)return null;
     const capacityReached=new Error('QuotaCell trial capacity reached');
     try{
       const result=await db.transaction(async tx=>{
+        if(!await claimTurn(connection,packId,undefined,tx))throw capacityReached;
         const created=await createGuidedTrialStore(tx).createSession(packId,selfReported);
         const resource=await claimPreparedResource(created.sessionId,packId,created.accessToken,tx);
         const wallet=resource&&await readManagedWallet(resource.id,tx);
@@ -66,7 +71,8 @@ export async function startGuidedTrial(packId: string, selfReported: boolean, pr
   const created = await guidedTrialStore.createSession(packId, selfReported,account?.id);
   const loaded=await guidedTrialStore.loadSession(created.sessionId,created.accessToken);
   if(usesManagedPocket(packId,loaded?.definition.preparedResource?.applicationId)){
-    if(await managedConnectionAllowed(packId)){
+    const connection=await managedConnection();
+    if(connection&&await claimTurn(connection,packId)){
       await claimPreparedResource(created.sessionId,packId,created.accessToken);
     }
   } else if (loaded?.definition.preparedResource?.assignOnStart) {
@@ -88,9 +94,17 @@ async function openSession(packId:string,created:Awaited<ReturnType<typeof guide
   return {sessionId: created.sessionId, startedAt: created.startedAt.toISOString()};
 }
 
-async function managedConnectionAllowed(packId:string,limit=managedPocketClaimsPerConnection()) {
+async function managedConnection() {
  const secret=process.env.TRYCOVE_MANAGED_PREVIEW_THROTTLE_SECRET ?? process.env.TRYCOVE_CLAIM_THROTTLE_SECRET;
  const address=trialClaimConnection(await headers());
- return Boolean(secret&&secret.length>=32&&(isIP(address)||address==='local-development')&&
-  await consumeTrialResourceClaim(address,packId,secret,undefined,undefined,limit));
+ return secret&&secret.length>=32&&(isIP(address)||address==='local-development')?{address,secret}:null;
+}
+
+async function startConnection(packId:string) {
+ const connection=await managedConnection();
+ return connection&&await trialStartAttemptAllowed(connection.address,packId,connection.secret)?connection:null;
+}
+
+function claimTurn({address,secret}:{address:string;secret:string},packId:string,limit=managedPocketClaimsPerConnection(),database:Pick<typeof db,'transaction'>=db) {
+ return consumeTrialResourceClaim(address,packId,secret,database,undefined,limit);
 }

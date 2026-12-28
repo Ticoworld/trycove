@@ -5,16 +5,20 @@ import {trialResourceClaimLimits,preparedResources} from '../schema';
 
 export const TRIAL_RESOURCE_CLAIM_LIMIT=1;
 export const TRIAL_RESOURCE_CLAIM_WINDOW_MS=10*60_000;
+// Refused starts cost no turn, so this only stops one connection hammering the pool. Phones on one carrier can share an address.
+export const TRIAL_START_ATTEMPT_LIMIT=20;
+export const TRIAL_START_ATTEMPT_WINDOW_MS=60_000;
 
 export function trialClaimConnection(incoming:Pick<Headers,'get'>) {
  const clientIpHeader=process.env.VERCEL==='1'?'x-vercel-forwarded-for':'x-nf-client-connection-ip';
  return incoming.get(clientIpHeader)?.trim() || (process.env.NODE_ENV!=='production'?'local-development':'');
 }
 
-export async function consumeTrialResourceClaim(ip:string,packId:string,secret:string,database=db,now=new Date(),provisionClaimLimit?:number) {
+export async function consumeTrialResourceClaim(ip:string,packId:string,secret:string,
+ database:Pick<typeof db,'transaction'>=db,now=new Date(),provisionClaimLimit?:number,windowMs=TRIAL_RESOURCE_CLAIM_WINDOW_MS) {
  if(secret.length<32)throw new Error('Trial claim throttling is not configured.');
  const bucketKey=createHmac('sha256',secret).update(`${packId}\n${ip}`).digest('hex');
- const cutoff=new Date(now.getTime()-TRIAL_RESOURCE_CLAIM_WINDOW_MS);
+ const cutoff=new Date(now.getTime()-windowMs);
  return database.transaction(async tx=>{
   const configured=Number(process.env.TRYCOVE_RESOURCE_CLAIM_LIMIT ?? TRIAL_RESOURCE_CLAIM_LIMIT);
   const requested=Number.isInteger(configured)&&configured>=1&&configured<=100?configured:TRIAL_RESOURCE_CLAIM_LIMIT;
@@ -31,4 +35,9 @@ export async function consumeTrialResourceClaim(ip:string,packId:string,secret:s
    }}).returning({attempts:trialResourceClaimLimits.attempts});
   return bucket.attempts<=limit;
  });
+}
+
+/** Counted for every try, admitted or not. */
+export function trialStartAttemptAllowed(ip:string,packId:string,secret:string,database:Pick<typeof db,'transaction'>=db,now=new Date()) {
+ return consumeTrialResourceClaim(ip,`${packId}\nattempts`,secret,database,now,TRIAL_START_ATTEMPT_LIMIT,TRIAL_START_ATTEMPT_WINDOW_MS);
 }

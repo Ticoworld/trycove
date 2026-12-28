@@ -64,14 +64,13 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
 
       {stage==='create'&&!connecting&&<section className={styles.step}>
         <h1>Create a test campaign</h1>
-        <p>{pending?'Check the request above, then approve it.':`Fill in the form in your ${appName} tab. When you submit, come back here to approve.`}</p>
+        <p>{pending?'Check the request above, then approve it.':`Fill in the form in your ${appName} tab and submit it. Then wait here: your approval shows up within about 30 seconds.`}</p>
         <dl className={styles.fields}>{guide.fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-        {!pending&&<button type="button" className="quiet" onClick={()=>setReconnect(true)}>Connect again</button>}
       </section>}
 
       {stage==='sending'&&<section className={styles.step}>
         <h1>Creating your campaign</h1>
-        <p>Usually one to two minutes. Don’t submit it again: Trycove finishes this one, even if you close the tab.</p>
+        <p>Usually one to two minutes. Stay here or close the tab, Trycove finishes it. {appName} may keep saying “Creating…”: ignore that and don’t submit again.</p>
         <ol className={styles.journey} aria-live="polite">{sendSteps(session).map(item=><li key={item.id} data-state={item.state}>{item.label}</li>)}</ol>
         {resumed&&session.receipt?.status!=='committed'&&<p role="status">Trycove is sending your approved transaction for you. It can’t be created twice.</p>}
         {session.receipt?.status==='unavailable'&&<p role="status">Pudge is slow to answer. Your transaction is saved and Trycove keeps checking.</p>}
@@ -92,6 +91,10 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
       {!finished&&<details className={styles.more}>
         <summary>{stage==='done'?'Tell us how it went':'Something not working?'}</summary>
         <div className="stack">
+          {stage==='create'&&!connecting&&!pending&&<>
+            <p>Submitted over a minute ago and nothing to approve? Connect again, then submit again in {appName}.</p>
+            <button type="button" className="button secondary" onClick={()=>setReconnect(true)}>Connect again</button>
+          </>}
           {stage!=='done'&&help}
           <QuickFeedback packId={packId} sessionId={sessionId} taskId={taskIds[Math.min(Math.max(at,0),taskIds.length-1)]} finish={stage==='done'}/>
         </div>
@@ -154,7 +157,7 @@ function Done({session,endpoint,appName}:{session:WalletSession;endpoint:string;
   }
   return <section className={styles.step}>
     <h1>Your campaign is on Pudge</h1>
-    <p>“{campaign?.title}” is confirmed. {appName} can take a few minutes to list it.</p>
+    <p>“{campaign?.title}” is live. If your {appName} tab still says “Creating…”, close it.</p>
     <div className={styles.choices}>
       <a className="button" href={receipt!.campaignUrl!} target="_blank" rel="noreferrer">Open your campaign<ExternalLink size={17} aria-hidden="true"/></a>
       <a className="button secondary" href={explorer(receipt!.hash)} target="_blank" rel="noreferrer">See the transaction<ExternalLink size={17} aria-hidden="true"/></a>

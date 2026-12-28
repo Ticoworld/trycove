@@ -8,8 +8,9 @@ export function recoverablePoolExposure(allocations:readonly (Allocation&{reserv
   for(const row of allocations){
     if(row.state==='cancelled')continue;
     if(row.reservedAt.getTime()>=utcDay)dailyCkb+=row.amountCkb;
-    // The anonymous pilot can leave a campaign-owned deposit even after wallet change returns.
-    if(row.state==='reserved'||row.testerId===null||!row.returnTx||!row.returnedShannons)outstandingCkb+=row.amountCkb;
+    if(row.state==='reserved'||!row.returnTx||!row.returnedShannons)outstandingCkb+=row.amountCkb;
+    // An anonymous campaign keeps its deposit after the change returns, so only verified returns free the cap.
+    else if(row.testerId===null)outstandingCkb+=Number((BigInt(row.amountCkb)*SHANNONS-BigInt(row.returnedShannons)+SHANNONS-1n)/SHANNONS);
   }
   return {dailyCkb,outstandingCkb};
 }

@@ -20,7 +20,7 @@ const transaction = z.object({
 
 async function rpc(method:string, params:unknown[]) {
   const result = await fetch(PUDGE_RPC_URL, {
-    method:'POST', redirect:'error', cache:'no-store', signal:AbortSignal.timeout(6000),
+    method:'POST', redirect:'error', cache:'no-store', signal:AbortSignal.timeout(9000),
     headers:{'Content-Type':'application/json'}, body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),
   });
   if (!result.ok) throw new Error('Pudge RPC unavailable.');
@@ -56,13 +56,12 @@ export async function pudgeBalance(address:string) {
 }
 
 export async function inspectPudgeTransaction(hash:string, expected?:{address:string;shannons:string}) {
-  await checkPudge();
-  const value = await rpc('get_transaction',[txHash.parse(hash)]);
+  const [,value,height] = await Promise.all([checkPudge(),rpc('get_transaction',[txHash.parse(hash)]),rpc('get_tip_block_number',[])]);
   if (value === null) return {status:'unknown',confirmations:0};
   const {tx_status:receipt,transaction:tx} = transaction.parse(value);
   if (receipt.status!=='committed' || receipt.block_number==null) return {status:receipt.status,confirmations:0};
-  const tip=quantity.parse(await rpc('get_tip_block_number',[]));
-  if (tip<receipt.block_number) throw new Error('Pudge confirmation is unavailable.');
+  // Asked at the same moment, the tip can trail a block that has just been found.
+  const latest=quantity.parse(height), tip=latest<receipt.block_number?receipt.block_number:latest;
   const destination=expected?await lock(expected.address):null;
   const expectedAction=expected&&destination&&tx
     ? tx.outputs.some((cell,index)=>cell.type===null && tx.outputs_data[index]==='0x' &&

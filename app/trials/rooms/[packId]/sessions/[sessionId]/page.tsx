@@ -5,7 +5,10 @@ import {db} from '../../../../../../lib/db';
 import {isPudgeTrial,type GuidedTrialStatus} from '../../../../../../lib/trials/room-definitions';
 import {feedbackListingConsents,handoffReports,quotaCellApprovals,trialParticipations} from '../../../../../../lib/schema';
 import {eq} from 'drizzle-orm';
-import {TrialStudio} from './trial-studio';
+import {TrialReceipts,TrialStudio} from './trial-studio';
+import {KhieSession} from './khie-session';
+import {readWalletSession} from '@/lib/trials/wallet-session-store';
+import {crowdCellGuide} from '@/lib/trials/crowdcell-campaign-room';
 import Link from 'next/link';
 import {authenticatedUser} from '../../../../../../lib/authorization';
 import {changeListingConsent,linkTrialParticipation,claimResource} from './actions';
@@ -70,14 +73,13 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
   db.select({id:handoffReports.id,shareToken:handoffReports.shareToken,createdAt:handoffReports.createdAt,revokedAt:handoffReports.revokedAt, listed:feedbackListingConsents.reportId}).from(handoffReports).leftJoin(feedbackListingConsents,eq(feedbackListingConsents.reportId,handoffReports.id)).where(eq(handoffReports.sessionId,sessionId)),
  ]):[null,[]];
  const canProvision=resource ? 'provision' in resource && Boolean((resource as {provision?:boolean}).provision) : false;
- const campaign=Boolean(loaded.definition.preparedResource?.transactionPolicy);
+ const campaign=loaded.definition.preparedResource?.transactionPolicy==='crowdcell-create';
+ const walletSession=campaign?await readWalletSession(sessionId,Boolean(loaded.session.completedAt),false):null;
  const walletResource=resource?.assigned;
  const testAccess=resource&&<section id="prepared-resource" className={styles.access}>
   <h2>Test access</h2>
-  {campaign&&!walletResource&&!resource.pending&&<KhieTemporaryWalletProviderSlot packId={packId} sessionId={sessionId} resourceId="" durableApprovals receiptOnly/>}
-  {(managed||loaded.definition.readiness?.wallet==='mobile-wallet')&&walletResource&&(!loaded.session.completedAt||campaign)&&
-    <KhieTemporaryWalletProviderSlot packId={packId} sessionId={sessionId} resourceId={walletResource.id} showRelay={walletOnly}
-      durableApprovals={campaign} receiptOnly={Boolean(loaded.session.completedAt)}/>}
+  {(managed||loaded.definition.readiness?.wallet==='mobile-wallet')&&walletResource&&!loaded.session.completedAt&&
+    <KhieTemporaryWalletProviderSlot packId={packId} sessionId={sessionId} resourceId={walletResource.id} showRelay={walletOnly}/>}
   <p>{loaded.definition.preparedResource?.description}</p>
   {walletResource ? <>
     <p>{walletResource.label} · {walletResource.expiresAt&&<RemainingTime expiresAt={walletResource.expiresAt.toISOString()}/>}</p>
@@ -98,12 +100,14 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
           label={loaded.definition.preparedResource?.claimLabel??'Get test access'}/>}
       </>}
  </section>;
- return <div className="bleed">{campaign&&testAccess}
+ const appCheck=<ActionForm action={checkSessionAvailability.bind(null,packId,sessionId)}><button type="submit" className="button secondary">Check if the app is up</button></ActionForm>;
+ const receipts=loaded.receipts.map(r=>({version:r.version,sha256:r.receiptSha256,createdAt:r.createdAt.toISOString(),receipt:r.receipt}));
+ return <div className="bleed">{walletSession ? <KhieSession packId={packId} sessionId={sessionId} appName={loaded.definition.application.name}
+   network={loaded.definition.application.network} guide={crowdCellGuide} initial={walletSession} taskIds={loaded.definition.tasks.map(task=>task.id)}
+   finished={Boolean(loaded.session.completedAt)} help={appCheck}/> :
   <TrialStudio packId={packId} sessionId={sessionId} definition={loaded.definition} initialAnswers={latest}
-   finished={!!loaded.session.completedAt} receiptIntact={loaded.receiptIntact}
-   receipts={loaded.receipts.map(r=>({version:r.version,sha256:r.receiptSha256,createdAt:r.createdAt.toISOString(),receipt:r.receipt}))}
-   resource={campaign?undefined:testAccess}/>
- <div className={styles.after}>{walletOnly&&!loaded.definition.preparedResource?.transactionPolicy&&<TransactionCheck packId={packId} sessionId={sessionId} prepared/>}{managed&&resource?.assigned&&<ActionForm action={checkManagedPocketResult.bind(null,packId,sessionId)}><button type="submit" className="button secondary">Verify Pocket payment</button></ActionForm>}
+   finished={!!loaded.session.completedAt} receiptIntact={loaded.receiptIntact} receipts={receipts} resource={testAccess}/>}
+ {(!walletSession||!!loaded.session.completedAt)&&<div className={styles.after}>{walletOnly&&!loaded.definition.preparedResource?.transactionPolicy&&<TransactionCheck packId={packId} sessionId={sessionId} prepared/>}{managed&&resource?.assigned&&<ActionForm action={checkManagedPocketResult.bind(null,packId,sessionId)}><button type="submit" className="button secondary">Verify Pocket payment</button></ActionForm>}
  {workbench&&<Link className="button secondary" href={`/trials/rooms/${encodeURIComponent(packId)}/sessions/${encodeURIComponent(sessionId)}/ckb`}>Open CKB workbench</Link>}
  {packId===process.env.TRYCOVE_FIBER_TRIAL_PACK&&<a className="button secondary" href={`/trials/rooms/${encodeURIComponent(packId)}/sessions/${encodeURIComponent(sessionId)}/fiber`}>Open Fiber playground</a>}
  {!!loaded.session.completedAt&&request&&<FeedbackHandoff productName={loaded.definition.product.name} packId={packId} sessionId={sessionId} items={loaded.definition.tasks.map(t=>({taskId:t.id,title:t.title,outcome:latest[t.id]?.status??'not_recorded',note:latest[t.id]?.note??'',expected:t.expected,failureEvidence:latest[t.id]?.failureEvidence??''}))} request={request.text} requestKind={request.kind} requestVerification={request.verification} sourceUrl={request.sourceUrl} startedAt={loaded.session.startedAt.toISOString()} completedAt={loaded.session.completedAt.toISOString()} environment={loaded.definition.application.network} versionLimitations={loaded.definition.application.version} prerequisites={loaded.definition.prerequisites??[]} existingReports={reportRows.map(r=>({id:r.id,createdAt:r.createdAt.toISOString(),revoked:!!r.revokedAt,url:`/share/${r.shareToken}`,exportUrl:feedbackExportPath(packId,sessionId,r.id)}))}/>}
@@ -120,10 +124,10 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
      <button className="button secondary">Save choice</button>
    </form>)}
  </section>}
- <details className={styles.trouble}><summary>Having trouble?</summary><div className="stack">
-   <ActionForm action={checkSessionAvailability.bind(null,packId,sessionId)}><button type="submit" className="button secondary">Check if the app is up</button></ActionForm>
+ {walletSession?<TrialReceipts intact={loaded.receiptIntact} receipts={receipts}/>:<details className={styles.trouble}><summary>Having trouble?</summary><div className="stack">
+   {appCheck}
    {!walletOnly&&isPudgeTrial(loaded.definition)&&<TransactionCheck packId={packId} sessionId={sessionId}/>}
    {pudgeFundingEnabled()&&!recoverable&&packId!==process.env.TRYCOVE_FIBER_TRIAL_PACK&&<PudgeRequest packId={packId} sessionId={sessionId} version={Number(loaded.session.definitionVersion)} userId={user?.id} preparation={loaded.definition.readiness?.pudgePreparation} finished={!!loaded.session.completedAt}/>}
- </div></details>
- </div></div>;
+ </div></details>}
+ </div>}</div>;
 }

@@ -36,7 +36,7 @@ The public browser audit checked the home, projects, map, connections, guided tr
 
 ## Pudge payout worker
 
-Keep the worker on a trusted operator machine. Create a dedicated ordinary CKB Pudge signer and enroll its public address in the existing builder funding panel. Fund the address with at most the pool budget plus 1 testnet CKB for fees. Store the signer key in a restricted local file outside the checkout and outside hosted configuration. Keep the recovery wallet separate.
+Keep the worker on a trusted operator machine. Create a dedicated ordinary CKB Pudge signer and enroll its public address in the existing builder funding panel. Fund the address with at most the pool budget plus 1 testnet CKB for fees. Store the signer key in a restricted local file outside the checkout and outside hosted configuration. The CrowdCell pool is the approved exception, described in [its maintenance notes](crowdcell-campaign-trial.md#hosted-maintenance). Keep the recovery wallet separate.
 
 Set `DATABASE_URL` to the intended application database and run `pnpm exec tsx scripts/pudge-funding-worker.ts <local-config.json>` periodically using the machine's scheduler. The local JSON contains `poolId`, `expiresAt` as an ISO UTC date, and `signerKeyFile` as an absolute path. Keep the cadence moderate, such as 30 seconds. Each run prepares at most one payout, resubmits only the same signed transaction when the node cannot find it, or reconciles the result. The worker requires migration `0032`.
 

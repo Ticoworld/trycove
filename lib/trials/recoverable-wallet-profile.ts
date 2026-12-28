@@ -25,3 +25,18 @@ export function recoverableWalletProfile(definition:GuidedTrialDefinition) {
       profile.origin==='https://crowdcell.vercel.app'?profile:null;
   } catch {return null;}
 }
+
+/** Every pool this deployment is configured to fund prepared wallets from. */
+export function recoverableWalletPools():{packId:string;poolId:string;policy:'transfer'|'crowdcell-create'}[] {
+  const pools=new Map<string,{packId:string;poolId:string;policy:'transfer'|'crowdcell-create'}>();
+  for(const entry of (process.env.TRYCOVE_FUNDED_KHIE_PACKS||'').split(',')){
+    const parts=entry.trim().split('|');
+    const parsed=profileSchema.safeParse({poolId:parts[1],origin:parts[2],admission:parts[3],policy:parts[4]});
+    if((parts.length===3||parts.length===6)&&parsed.success)pools.set(parts[0],{packId:parts[0],poolId:parsed.data.poolId,policy:parsed.data.policy});
+  }
+  try {
+    const profiles=z.record(z.string(),profileSchema).parse(JSON.parse(process.env.TRYCOVE_RECOVERABLE_WALLET_PROFILES||'{}'));
+    for(const [packId,{poolId,policy}] of Object.entries(profiles))pools.set(packId,{packId,poolId,policy});
+  } catch { /* A malformed profile already closes its room. */ }
+  return [...pools.values()];
+}

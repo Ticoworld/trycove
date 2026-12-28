@@ -14,6 +14,9 @@ export const crowdCellContracts={
 export const crowdCellCreationLimits={
   titleBytes:48,descriptionBytes:72,capacityCkb:432,allocationCkb:494,maxFee:1_000_000n,
 } as const;
+/** The transaction itself is outside the approved shape. Any other failure while checking one is worth retrying. */
+export class CampaignPolicyError extends Error {}
+
 export const pudgeSecpDep='0xf8de3bb47d055cdf460d93a2a6e1b05f7432f9777c8c474abf4eec1d4aee5d37';
 
 export function crowdCellCampaignId(hash:Hex) {return `${hash}_0`;}
@@ -23,26 +26,26 @@ export function inspectCrowdCellCreation(transaction:Transaction,creator:Script,
   if(transaction.version!==0n||transaction.inputs.length<1||transaction.inputs.length>8||
      transaction.inputs.some(input=>input.since!==0n)||transaction.outputs.length<1||transaction.outputs.length>2||
      transaction.outputs.length!==transaction.outputsData.length||transaction.headerDeps.length)
-    throw new Error('Campaign creation must use ordinary wallet inputs and one campaign output.');
+    throw new CampaignPolicyError('Campaign creation must use ordinary wallet inputs and one campaign output.');
   const data=Buffer.from(bytesFrom(transaction.outputsData[0]));
   if(data.length<71||data.length>190||'0x'+data.subarray(0,32).toString('hex')!==creator.hash()||
     data.readBigUInt64LE(32)<100n*SHANNONS||data.readBigUInt64LE(32)>100_000n*SHANNONS||
-    data.subarray(48,65).some(Boolean))throw new Error('Campaign owner, goal or initial state is invalid.');
+    data.subarray(48,65).some(Boolean))throw new CampaignPolicyError('Campaign owner, goal or initial state is invalid.');
   const deadline=data.readBigUInt64LE(40);
   if(tip!==undefined&&(deadline<tip+400n||deadline>tip+86_400n))
-    throw new Error('Choose a deadline between one hour and eight days from now.');
+    throw new CampaignPolicyError('Choose a deadline between one hour and eight days from now.');
   const titleLength=data.readUInt16LE(65);
   const descriptionOffset=67+titleLength;
   if(titleLength<1||titleLength>crowdCellCreationLimits.titleBytes||descriptionOffset+3>data.length)
-    throw new Error('Campaign title is outside the UTF-8 storage limit.');
+    throw new CampaignPolicyError('Campaign title is outside the UTF-8 storage limit.');
   const descriptionLength=data.readUInt16LE(descriptionOffset);
   const categoryOffset=descriptionOffset+2+descriptionLength;
   if(descriptionLength>crowdCellCreationLimits.descriptionBytes||categoryOffset+1!==data.length||
-    data[categoryOffset]<1||data[categoryOffset]>8)throw new Error('Campaign description or category is invalid.');
+    data[categoryOffset]<1||data[categoryOffset]>8)throw new CampaignPolicyError('Campaign description or category is invalid.');
   const decode=new TextDecoder('utf-8',{fatal:true});
   const title=decode.decode(data.subarray(67,descriptionOffset));
   decode.decode(data.subarray(descriptionOffset+2,categoryOffset));
-  if(!title.trim())throw new Error('Campaign title is required.');
+  if(!title.trim())throw new CampaignPolicyError('Campaign title is required.');
   const typeId=new HasherCkb();
   typeId.update(transaction.inputs[0].toBytes());
   typeId.update(numLeToBytes(0,8));
@@ -52,14 +55,14 @@ export function inspectCrowdCellCreation(transaction:Transaction,creator:Script,
     !campaign.lock.eq(Script.from({codeHash:crowdCellContracts.lock.codeHash,hashType:'data2',
       args:'0x'+data.subarray(40,48).toString('hex')}))||campaign.capacity!==capacity||
     capacity>BigInt(crowdCellCreationLimits.capacityCkb)*SHANNONS)
-    throw new Error('Campaign contract, type ID, or committed capacity did not match the approved profile.');
+    throw new CampaignPolicyError('Campaign contract, type ID, or committed capacity did not match the approved profile.');
   const change=transaction.outputs[1];
   if(change&&(change.type||!change.lock.eq(creator)||transaction.outputsData[1]!=='0x'||change.capacity<61n*SHANNONS))
-    throw new Error('Campaign change must stay in the prepared wallet.');
+    throw new CampaignPolicyError('Campaign change must stay in the prepared wallet.');
   if(transaction.cellDeps.length!==2||
     !transaction.cellDeps.some(dep=>dep.depType==='code'&&dep.outPoint.txHash===crowdCellContracts.campaign.txHash&&dep.outPoint.index===0n)||
     !transaction.cellDeps.some(dep=>dep.depType==='depGroup'&&dep.outPoint.txHash===pudgeSecpDep&&dep.outPoint.index===0n))
-    throw new Error('Campaign or Pudge wallet dependencies did not match the approved profile.');
+    throw new CampaignPolicyError('Campaign or Pudge wallet dependencies did not match the approved profile.');
   return {capacity,deadline,title,goal:data.readBigUInt64LE(32)};
 }
 
@@ -69,11 +72,12 @@ export async function verifyCrowdCellCreation(client:ClientPublicTestnet,transac
   const cells=await Promise.all(transaction.inputs.map(input=>client.getCellLive(input.previousOutput,true)));
   let inputs=0n;
   for(const cell of cells){
-    if(!cell||cell.cellOutput.type||cell.outputData!=='0x'||!cell.cellOutput.lock.eq(creator))
-      throw new Error('A campaign input is outside the prepared ordinary wallet.');
+    if(!cell)throw new Error('Pudge has not listed a campaign input yet.');
+    if(cell.cellOutput.type||cell.outputData!=='0x'||!cell.cellOutput.lock.eq(creator))
+      throw new CampaignPolicyError('A campaign input is outside the prepared ordinary wallet.');
     inputs+=cell.cellOutput.capacity;
   }
   const fee=inputs-transaction.outputs.reduce((total,output)=>total+output.capacity,0n);
-  if(fee<=0n||fee>crowdCellCreationLimits.maxFee)throw new Error('The campaign fee exceeds the approved limit.');
+  if(fee<=0n||fee>crowdCellCreationLimits.maxFee)throw new CampaignPolicyError('The campaign fee exceeds the approved limit.');
   return {...campaign,fee};
 }

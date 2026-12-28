@@ -12,6 +12,9 @@ type Answer={status:GuidedTrialStatus;note:string;failureEvidence:string};
 type Props={resource?:React.ReactNode;packId:string;sessionId:string;definition:GuidedTrialDefinition;initialAnswers:Record<string,Answer|null>;finished:boolean;receiptIntact:boolean;receipts:{version:number;sha256:string;createdAt:string;receipt:string}[]};
 type PictureWindow=Window & {documentPictureInPicture?:{requestWindow(options:{width:number;height:number}):Promise<Window>}};
 const outcomes: {value:GuidedTrialStatus;label:string;icon:typeof CheckCircle2}[]=[{value:'completed',label:'It worked',icon:CheckCircle2},{value:'failed',label:'Something failed',icon:OctagonX},{value:'stuck',label:'I got stuck',icon:PauseCircle},{value:'skipped',label:"Couldn't try",icon:SkipForward}];
+export function TrialReceipts({intact,receipts}:{intact:boolean;receipts:Props['receipts']}){
+ return <details><summary>Receipts</summary><p>{intact?'Latest receipt SHA-256 verified.':'Warning: latest receipt digest does not match.'} Results are self-reported and human participation is not independently verified.</p>{receipts.map(r=><details key={r.version}><summary>Receipt v{r.version}, {r.createdAt}</summary><p>SHA-256: <code>{r.sha256}</code></p><pre>{r.receipt}</pre></details>)}</details>;
+}
 export function TrialStudio({resource,packId,sessionId,definition,initialAnswers,finished,receiptIntact,receipts}:Props){
  const [answers,setAnswers]=useState(initialAnswers); const answerRef=useRef(initialAnswers); const durable=useRef(initialAnswers); const queue=useRef<Promise<void>>(Promise.resolve()); const timers=useRef<Record<string,ReturnType<typeof setTimeout>>>({}); const scheduled=useRef<Record<string,string>>({}); const versions=useRef<Record<string,number>>({});
  const [saving,setSaving]=useState<Record<string,boolean>>({}); const [errors,setErrors]=useState<Record<string,string>>({}); const [index,setIndex]=useState(()=>{const first=definition.tasks.findIndex(t=>!initialAnswers[t.id]);return first<0?definition.tasks.length:first}); const [direction,setDirection]=useState(1); const [pip,setPip]=useState<Window|null>(null); const [supported,setSupported]=useState(false); const [notesOpen,setNotesOpen]=useState(false); const [helpOpen,setHelpOpen]=useState(false); const [finishing,setFinishing]=useState(false); const [ready,setReady]=useState(false); const reducedPreference=useReducedMotion(); const reduced=ready&&reducedPreference;
@@ -69,7 +72,7 @@ export function TrialStudio({resource,packId,sessionId,definition,initialAnswers
      </form>
      {errors.finish&&<p role="alert">{errors.finish}</p>}{!allSaved&&<p role="alert">Some answers aren’t saved yet.</p>}
     </>}
-    <details><summary>Receipts</summary><p>{receiptIntact?'Latest receipt SHA-256 verified.':'Warning: latest receipt digest does not match.'} Results are self-reported and human participation is not independently verified.</p>{receipts.map(r=><details key={r.version}><summary>Receipt v{r.version}, {r.createdAt}</summary><p>SHA-256: <code>{r.sha256}</code></p><pre>{r.receipt}</pre></details>)}</details>
+    <TrialReceipts intact={receiptIntact} receipts={receipts}/>
    </motion.section>:<AnimatePresence mode="wait" initial={false}><motion.section className={styles.step} key={task.id} initial={reduced?false:{opacity:0,y:direction*34}} animate={{opacity:1,y:0}} exit={reduced?undefined:{opacity:0,y:direction*-34}} transition={{duration:.22}}>
     <div className={styles.task}>
      <p className={styles.count}>Step {index+1} of {definition.tasks.length}</p>

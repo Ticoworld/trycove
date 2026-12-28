@@ -53,3 +53,13 @@ The real campaign used the isolated test driver's transaction builder, the local
 - [CrowdCell campaign](https://crowdcell.vercel.app/campaigns/0xb464a579150a808b8c1144c82b182c6ec3e7002a82f8fb1d223bdeeb7a07aa0d_0)
 - [Pudge campaign transaction](https://pudge.explorer.nervos.org/transaction/0xb464a579150a808b8c1144c82b182c6ec3e7002a82f8fb1d223bdeeb7a07aa0d)
 - [Pudge campaign change sweep](https://pudge.explorer.nervos.org/transaction/0xf57743c7bb279e1b36471173ae72b1df71606143db3d3c2594e61ae831d39056)
+
+## Unmodified frontend qualification
+
+The live CrowdCell form connected to the funded Trycove wallet through Khie and built the campaign using its live indexer tip. Trycove received the exact campaign request over Khie and recorded explicit approval. When the original browser request stalled after approval, the private room submitted the same approved transaction from its journal. Pudge confirmed it, Trycove showed the receipt after reload, and CrowdCell served the indexed campaign page.
+
+The campaign committed 339 CKB. Recovery returned 92.99899282 CKB to the pool and kept 62 CKB with the creator. Creation cost 0.00000718 CKB and recovery cost 0.001 CKB.
+
+- [CrowdCell campaign](https://crowdcell.vercel.app/campaigns/0xd272da1a6d2b8db47e9efb82e0be01c95723c88958e6b3d2210da9d3e072ade7_0)
+- [Campaign transaction](https://pudge.explorer.nervos.org/transaction/0xd272da1a6d2b8db47e9efb82e0be01c95723c88958e6b3d2210da9d3e072ade7)
+- [Campaign change sweep](https://pudge.explorer.nervos.org/transaction/0xb64f2e190fd4838041aeb4e91de1a90dbbec32a9512b87cbcb7fd8bf429f1776)

@@ -184,6 +184,7 @@ export function KhieTemporaryWalletProvider({packId,sessionId,resourceId,showRel
   const pending=wallet?.approvals.find(approval=>approval.state==='pending');
   const receipt=wallet?.receipt;
   const accounting=wallet?.accounting;
+  const approvedPayment=wallet?.approvals.find(item=>item.kind==='payment'&&item.state==='approved');
   return <section className="stack">
     {!receiptOnly&&<><h3>Trycove temporary wallet</h3><p>{status}</p></>}
     {!receiptOnly&&relayUnavailable&&<button type="button" className="button secondary" onClick={()=>{
@@ -208,6 +209,20 @@ export function KhieTemporaryWalletProvider({packId,sessionId,resourceId,showRel
         }}>{approve?'Approve':'Reject'}</button>)}</div>
       {approvalError&&<p role="alert">{approvalError}</p>}
     </section>}
+    {!receiptOnly&&approvedPayment?.hash&&(!receipt||['unknown','unavailable'].includes(receipt.status))&&
+      <section className="stack" aria-label="Approved campaign submission">
+        <p>If CrowdCell paused after approval, submit the same approved transaction from Trycove.</p>
+        <button type="button" className="button secondary" disabled={deciding} onClick={async()=>{
+          setDeciding(true);
+          setApprovalError('');
+          try{
+            await requestWalletApproval(requests,{action:'resume-payment',hash:approvedPayment.hash});
+            setCopyStatus('The approved transaction was sent to Pudge. Trycove is checking confirmation.');
+          }catch{setApprovalError('Trycove could not confirm the submission. Retry the same approved transaction.');}
+          finally{setDeciding(false);}
+        }}>Submit approved campaign</button>
+        {approvalError&&<p role="alert">{approvalError}</p>}
+      </section>}
     {receipt&&<section className="stack" aria-label="Campaign receipt">
       <h4>{receipt.status==='verified'?'Campaign verified on Pudge':'Waiting for Pudge confirmation'}</h4>
       {receipt.status==='unknown'&&<p>Return to CrowdCell to finish submitting. Trycove will verify this transaction when Pudge receives it.</p>}

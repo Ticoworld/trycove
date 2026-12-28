@@ -10,6 +10,7 @@ import {readPrivateTrial} from '@/lib/trials/private-trial-access';
 import {inspectPudgeTransaction,PUDGE_RPC_URL,txHash} from '@/lib/trials/pudge-chain';
 import {recoverableWalletProfile} from '@/lib/trials/recoverable-wallet-profile';
 import {openManagedWallet} from '@/lib/trials/managed-pocket-wallet';
+import {POST as signTemporaryWallet} from '@/app/api/temporary-wallet/sign/route';
 
 type Context={params:Promise<{packId:string;sessionId:string}>};
 const paymentHex=z.string().max(24000).regex(/^0x(?:[a-f0-9]{2})+$/);
@@ -18,6 +19,7 @@ const operation=z.discriminatedUnion('action',[
   z.object({action:z.literal('payment'),transaction:paymentHex}),
   z.object({action:z.literal('decide'),kind:z.enum(['connect','payment']),hash:txHash.nullable(),approve:z.boolean()}),
   z.object({action:z.literal('export-creator')}),
+  z.object({action:z.literal('resume-payment'),hash:txHash}),
 ]);
 const response=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:{'Cache-Control':'no-store'}});
 const unavailable=()=>response({error:'Trial wallet unavailable.'},403);
@@ -83,6 +85,22 @@ export async function POST(request:Request,{params}:Context){
         'Content-Disposition':'attachment; filename="pudge-campaign-creator.key"','X-Content-Type-Options':'nosniff'}});
     }
     if(access.completed)return unavailable();
+    if(input.action==='resume-payment'){
+      const [approved]=await db.select().from(quotaCellApprovals).where(and(eq(quotaCellApprovals.sessionId,sessionId),
+        eq(quotaCellApprovals.kind,'payment'),eq(quotaCellApprovals.state,'approved'),eq(quotaCellApprovals.hash,input.hash)));
+      if(!approved?.unsignedTransaction||resource.retired||!resource.expiresAt||resource.expiresAt<=new Date())return unavailable();
+      const existing=await inspectPudgeTransaction(input.hash);
+      if(['committed','pending','proposed'].includes(existing.status))return response({hash:input.hash,state:existing.status});
+      const unsigned=Transaction.fromBytes(approved.unsignedTransaction);
+      const signedResult=await signTemporaryWallet(new Request(request.url,{method:'POST',body:JSON.stringify({
+        packId:resource.packId,sessionId,resourceId:resource.id,sessionToken:'',operation:'sign',transaction:unsigned,
+      },(_,value)=>typeof value==='bigint'?`0x${value.toString(16)}`:value)}));
+      if(!signedResult.ok)return signedResult;
+      const signed=Transaction.from((await signedResult.json()).transaction);
+      if(signed.hash()!==input.hash)throw new Error('The signed campaign did not match the approved hash.');
+      if(await client.sendTransaction(signed)!==signed.hash())throw new Error('Pudge returned a different campaign hash.');
+      return response({hash:input.hash,state:'submitted'});
+    }
     return await db.transaction(async tx=>{
       const [current]=await tx.select().from(preparedResources).where(eq(preparedResources.id,resource.id)).for('update');
       if(current?.retired||!current?.expiresAt||current.expiresAt<=new Date())return unavailable();

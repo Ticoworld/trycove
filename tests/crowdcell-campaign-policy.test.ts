@@ -1,6 +1,7 @@
 import {CellInput,HasherCkb,Script,Transaction,numLeToBytes} from '@ckb-ccc/core';
 import {describe,expect,it} from 'vitest';
 import {crowdCellContracts,inspectCrowdCellCreation,pudgeSecpDep,verifyCrowdCellCreation} from '../lib/trials/crowdcell-campaign-policy';
+import {crowdCellGuide} from '../lib/trials/crowdcell-campaign-room';
 import {SHANNONS} from '../lib/trials/pudge-chain';
 
 const creator=Script.from({hashType:'type',codeHash:'0x'+'11'.repeat(32),args:'0x'+'33'.repeat(20)});
@@ -37,6 +38,9 @@ describe('CrowdCell campaign creation policy',()=>{
   it('accepts the exact public frontend shape at the 432 CKB byte limit',()=>{
     expect(inspectCrowdCellCreation(creation(),creator,tip)).toMatchObject({capacity:432n*SHANNONS,deadline});
     expect(inspectCrowdCellCreation(creation('🚀'.repeat(12),'é'.repeat(36)),creator,tip).capacity).toBe(432n*SHANNONS);
+  });
+  it('accepts the description testers are given to copy',()=>{
+    expect(()=>inspectCrowdCellCreation(creation(undefined,crowdCellGuide.sample),creator,tip)).not.toThrow();
   });
   it('rejects overlong metadata, another owner, and a deadline that is too close',()=>{
     expect(()=>inspectCrowdCellCreation(creation('🚀'.repeat(13),''),creator,tip)).toThrow(/UTF-8/);

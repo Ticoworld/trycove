@@ -8,7 +8,7 @@ import {RemainingTime} from './remaining-time';
 import {useKhieSession} from './use-khie-session';
 import styles from './khie-session.module.css';
 
-export type KhieGuide={launchUrl:string;connect:string[];blank:string;fields:[string,string][]};
+export type KhieGuide={launchUrl:string;connect:string[];blank:string;sample:string;fields:[string,string][]};
 const explorer=(hash:string)=>`https://pudge.explorer.nervos.org/transaction/${hash}`;
 const ckb=(shannons:string)=>`${(Number(shannons)/1e8).toLocaleString('en',{maximumFractionDigits:3})} CKB`;
 const track:{label:string;stages:WalletStage[]}[]=[{label:'Connect',stages:['funding','connect']},{label:'Create',stages:['create']},{label:'Confirm',stages:['sending','done']}];
@@ -47,7 +47,7 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
             session.campaign?`“${session.campaign.title}” locks ${ckb(session.campaign.capacity)} of test money. The network fee is at most 0.01 CKB.`:'Loading the campaign details…'}</p>
         </div>
         <div className={styles.choices}>
-          <button type="button" className="button" disabled={deciding||pending.kind==='payment'&&!session.campaign} onClick={()=>void decide(pending,true)}>{deciding?'Saving…':'Approve'}</button>
+          <button type="button" className="button" data-busy={deciding||undefined} disabled={deciding||pending.kind==='payment'&&!session.campaign} onClick={()=>void decide(pending,true)}>{deciding?'Saving…':'Approve'}</button>
           <button type="button" className="button secondary" disabled={deciding} onClick={()=>void decide(pending,false)}>Reject</button>
         </div>
       </section>}
@@ -67,9 +67,11 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
         {pending?<p>{appName} sent your campaign. Check it at the top of this screen, then tap Approve.</p>:<ol className={styles.steps}>
           <li><h2>Go to your {appName} tab</h2></li>
           <li><h2>Fill in the form there</h2>
-            <dl className={styles.fields}>{guide.fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></li>
-          <li><h2>Submit the form</h2></li>
-          <li><h2>Come back here and approve</h2><p>The request appears at the top within about 30 seconds.</p></li>
+            <dl className={styles.fields}>{guide.fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+            <p>Keep the description short. Longer text costs more CKB than your trial wallet has.</p>
+            <CopyButton text={guide.sample} label="Copy a ready description"/></li>
+          <li><h2>Submit it, then count to 15</h2><p>Stay in {appName} while you count. Your phone can pause it if you leave too soon.</p></li>
+          <li><h2>Come back here and approve</h2><p>The request appears at the top of this screen.</p></li>
         </ol>}
       </section>}
 
@@ -98,7 +100,8 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
         <summary>{stage==='done'?'Tell us how it went':'Something not working?'}</summary>
         <div className="stack">
           {stage==='create'&&!connecting&&!pending&&<>
-            <p>Submitted over a minute ago and nothing to approve? Connect again, then submit again in {appName}.</p>
+            <p>Nothing to approve? Go back to {appName} and count to 15 there, then look here again.</p>
+            <p>Still nothing? Reload {appName}, connect again, then submit again.</p>
             <button type="button" className="button secondary" onClick={()=>setReconnect(true)}>Connect again</button>
           </>}
           {stage!=='done'&&help}
@@ -113,7 +116,6 @@ function PairForm({appName,guide,walletCode,pair,paired,waiting}:{appName:string
   pair:(code:string)=>Promise<boolean>;paired:boolean;waiting:boolean}) {
   const [code,setCode]=useState('');
   const [busy,setBusy]=useState(false);
-  const [copied,setCopied]=useState(false);
   const typed=Boolean(code.trim());
   return <>
     <ol className={styles.steps}>
@@ -133,7 +135,7 @@ function PairForm({appName,guide,walletCode,pair,paired,waiting}:{appName:string
       <label htmlFor="khie-code">Khie pairing code</label>
       <input id="khie-code" value={code} onChange={event=>setCode(event.target.value)} placeholder="Paste the code here" maxLength={8192}
         autoComplete="off" autoCapitalize="none" spellCheck={false}/>
-      <button type="submit" className={typed?'button':'button secondary'} disabled={!typed||busy||waiting}>{busy?'Connecting…':'Use this code'}</button>
+      <button type="submit" className={typed?'button':'button secondary'} data-busy={busy||undefined} disabled={!typed||busy||waiting}>{busy?'Connecting…':'Use this code'}</button>
     </form>
     <p role="status" className={styles.live} data-busy={waiting||busy||paired||undefined}>{waiting?'Adding free test CKB to your trial wallet. About two minutes.':
       busy?'Reaching the app through Khie…':paired?`Paired. Waiting for ${appName} to ask for the connection.`:'Your trial wallet is ready.'}</p></li>
@@ -144,17 +146,29 @@ function PairForm({appName,guide,walletCode,pair,paired,waiting}:{appName:string
       <div className="stack">
         <p>If {appName} asks for a wallet code, paste this one there.</p>
         <textarea readOnly rows={3} value={walletCode} aria-label="Trycove wallet pairing code" onFocus={event=>event.currentTarget.select()}/>
-        <button type="button" className="button secondary" onClick={()=>void navigator.clipboard.writeText(walletCode).then(()=>setCopied(true),()=>{})}>{copied?'Copied':'Copy wallet code'}</button>
+        <CopyButton text={walletCode} label="Copy wallet code"/>
       </div>
     </details>}
   </>;
 }
 
+function CopyButton({text,label}:{text:string;label:string}) {
+  const [copied,setCopied]=useState(false);
+  useEffect(()=>{
+    if(!copied)return;
+    const timer=setTimeout(()=>setCopied(false),4000);
+    return()=>clearTimeout(timer);
+  },[copied]);
+  return <button type="button" className="button secondary" aria-live="polite" onClick={()=>void navigator.clipboard.writeText(text).then(()=>setCopied(true),()=>{})}>{copied?'Copied':label}</button>;
+}
+
 function Done({session,endpoint,appName}:{session:WalletSession;endpoint:string;appName:string}) {
   const [error,setError]=useState('');
+  const [key,setKey]=useState<'idle'|'busy'|'saved'>('idle');
   const {receipt,campaign,accounting}=session;
   async function saveKey(){
     setError('');
+    setKey('busy');
     try{
       const response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'export-creator'})});
       if(!response.ok)throw new Error();
@@ -164,7 +178,11 @@ function Done({session,endpoint,appName}:{session:WalletSession;endpoint:string;
       link.download='pudge-campaign-creator.key';
       link.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch{setError('The key could not be downloaded. Please try again.');}
+      setKey('saved');
+    }catch{
+      setKey('idle');
+      setError('The key could not be downloaded. Please try again.');
+    }
   }
   return <section className={styles.step}>
     <h1>Your campaign is on Pudge</h1>
@@ -183,7 +201,8 @@ function Done({session,endpoint,appName}:{session:WalletSession;endpoint:string;
     <li><h2>Save your creator key</h2>
     {accounting?<>
       <p>Import this testnet key into a wallet to manage your campaign later. Anyone with the file can control it.</p>
-      <button type="button" className="button secondary" onClick={()=>void saveKey()}>Download creator key</button>
+      <button type="button" className="button secondary" data-busy={key==='busy'||undefined} disabled={key==='busy'} onClick={()=>void saveKey()}>{key==='busy'?'Getting your key…':key==='saved'?'Download again':'Download creator key'}</button>
+      {key==='saved'&&<p role="status">Download started. Look in your downloads for <b>pudge-campaign-creator.key</b>.</p>}
       {error&&<p role="alert">{error}</p>}
     </>:<p role="status" className={styles.live} data-busy>Returning the leftover test CKB first. Your key is ready after that.</p>}</li>
     <li><h2>Tell us how it went</h2><p>Open it just below.</p></li>

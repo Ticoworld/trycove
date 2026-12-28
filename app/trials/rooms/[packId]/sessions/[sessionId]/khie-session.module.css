@@ -37,8 +37,11 @@
 .live { display: flex; align-items: center; gap: 10px; }
 .live[data-busy]::before, .journey li::before { content: ''; flex: none; width: 13px; height: 13px; border: 2px solid var(--ink); border-radius: 50%; }
 .live[data-busy]::before, .journey li[data-state=now]::before { border-color: var(--hot); background: var(--hot); animation: breathe 1.4s ease-in-out infinite; }
+/* A pressed button shows it is working. */
+.room button[data-busy]::after { content: ''; flex: none; width: 17px; height: 17px; border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: turn .8s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
 @keyframes breathe { 50% { opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .live::before, .journey li::before { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .live::before, .journey li::before { animation: none !important; } .room button[data-busy]::after { animation-duration: 3s; } }
 
 .fields { display: grid; width: 100%; margin: 0; }
 .fields div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; min-height: 48px; padding: 9px 0; border-top: 1px solid var(--line); }

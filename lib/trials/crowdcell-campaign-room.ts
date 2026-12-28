@@ -8,6 +8,7 @@ export const crowdCellGuide={
   launchUrl:applicationUrl,
   connect:['Connect Wallet','Khie','Tap to copy pairing code'],
   blank:'Dark, empty page? Reload it. If that doesn’t help, switch between Wi-Fi and mobile data.',
+  sample:'Live Trycove test of the CrowdCell campaign flow on Pudge testnet.',
   fields:[['Title',`Up to ${limits.titleBytes} characters`],['Description',`Up to ${limits.descriptionBytes} characters, plain text`],
     ['Category','Any'],['Vellum identity','Skip it'],['Goal','100 CKB'],['Deadline','About two hours from now']] as [string,string][],
 };

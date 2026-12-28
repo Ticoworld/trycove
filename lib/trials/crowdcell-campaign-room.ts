@@ -6,10 +6,10 @@ const applicationUrl='https://crowdcell.vercel.app/campaigns/new';
 /** What a tester needs beside the live app. It follows the current policy, so older published copies of the room show it too. */
 export const crowdCellGuide={
   launchUrl:applicationUrl,
-  connect:'Tap Connect Wallet, then Khie, then “Tap to copy pairing code”. Paste it below.',
-  notes:['CrowdCell page dark and empty? Reload it. If that doesn’t help, switch between Wi-Fi and mobile data.'],
+  connect:['Connect Wallet','Khie','Tap to copy pairing code'],
+  blank:'Dark, empty page? Reload it. If that doesn’t help, switch between Wi-Fi and mobile data.',
   fields:[['Title',`Up to ${limits.titleBytes} characters`],['Description',`Up to ${limits.descriptionBytes} characters, plain text`],
-    ['Vellum identity','Skip it'],['Goal','100 CKB'],['Deadline','About two hours from now']] as [string,string][],
+    ['Category','Any'],['Vellum identity','Skip it'],['Goal','100 CKB'],['Deadline','About two hours from now']] as [string,string][],
 };
 
 export function crowdCellCampaignDraft(availability:'available'|'unavailable'='unavailable'){

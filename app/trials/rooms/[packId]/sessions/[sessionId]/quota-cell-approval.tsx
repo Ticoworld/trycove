@@ -48,6 +48,7 @@ export function QuotaCellApproval({packId,sessionId,launchUrl,initial,children}:
   return ()=>{active=false;controller.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',visible);};
  },[endpoint,packId,sessionId,refresh]);
  const pending=launchUrl&&room?.approvals.find(item=>item.state==='pending');
+ const connected=room?.approvals.some(item=>item.kind==='connect'&&item.state==='approved');
  const rejected=room?.approvals.some(item=>item.state==='rejected');
  async function decide(kind:Kind,decision:'approved'|'rejected'){
   setBusy(true);setError('');
@@ -74,7 +75,13 @@ export function QuotaCellApproval({packId,sessionId,launchUrl,initial,children}:
     <button className="button" disabled={busy} onClick={()=>void decide(pending.kind,'approved')}>Approve</button>{' '}
     <button className="button secondary" disabled={busy} onClick={()=>void decide(pending.kind,'rejected')}>Reject</button>
    </div>
-  </> : rejected ? <p>The wallet request was rejected.</p> : launchUrl ? <p>Wallet approvals appear here.</p> :
+  </> : rejected ? <p>You rejected the request. Send it again from QuotaCell below if you change your mind.</p> : launchUrl ? connected ? <>
+   <h2>Step 2 of 2: Send the payment</h2>
+   <p>In QuotaCell below, send the 61 CKB payment. Then approve it here, in this box.</p>
+  </> : <>
+   <h2>Step 1 of 2: Connect the wallet</h2>
+   <p>In QuotaCell below, connect the wallet. Then approve it here, in this box.</p>
+  </> :
    <p>Prepared access has expired. You can still view a completed payment here.</p>}
   {error&&<p role="alert">{error}</p>}
   </section>

@@ -55,7 +55,7 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
   const initial={approvals:approvals.map(({kind,state})=>({kind,state})),
    receipt:payment?.hash?{hash:payment.hash,confirmed:true}:undefined};
   return <div className="bleed stack">
-   <h1>Try QuotaCell</h1>
+   <h1 className={styles.framed}>QuotaCell trial</h1>
    <QuotaCellApproval packId={packId} sessionId={sessionId} launchUrl={launchUrl} initial={initial}>
     <TrialStudio packId={packId} sessionId={sessionId} definition={loaded.definition} initialAnswers={latest}
      finished={!!loaded.session.completedAt} receiptIntact={loaded.receiptIntact}

@@ -8,7 +8,7 @@ import {RemainingTime} from './remaining-time';
 import {useKhieSession} from './use-khie-session';
 import styles from './khie-session.module.css';
 
-export type KhieGuide={launchUrl:string;connect:string;notes:string[];fields:[string,string][]};
+export type KhieGuide={launchUrl:string;connect:string[];blank:string;fields:[string,string][]};
 const explorer=(hash:string)=>`https://pudge.explorer.nervos.org/transaction/${hash}`;
 const ckb=(shannons:string)=>`${(Number(shannons)/1e8).toLocaleString('en',{maximumFractionDigits:3})} CKB`;
 const track:{label:string;stages:WalletStage[]}[]=[{label:'Connect',stages:['funding','connect']},{label:'Create',stages:['create']},{label:'Confirm',stages:['sending','done']}];
@@ -37,7 +37,6 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
   return <div className={styles.room} data-focus-mode>
     <div className={styles.bar}>
       <a className="back" href={room}>Back to trial</a>
-      <strong>{appName}</strong><span>{network}</span>
       {session.open&&session.expiresAt&&<small><RemainingTime expiresAt={session.expiresAt}/></small>}
     </div>
     <div aria-live="assertive" className={styles.pinned}>
@@ -54,6 +53,7 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
       </section>}
     </div>
     <div className={styles.body}>
+      <p className={styles.where}><strong>{appName} trial</strong> {network}</p>
       {at>=0&&<ol className={styles.track} aria-label="Trial progress">{track.map((item,index)=>
         <li key={item.label} data-state={index<at||stage==='done'?'done':index===at?'now':'next'} aria-current={index===at&&stage!=='done'?'step':undefined}>{item.label}</li>)}</ol>}
 
@@ -64,13 +64,19 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
 
       {stage==='create'&&!connecting&&<section className={styles.step}>
         <h1>Create a test campaign</h1>
-        <p>{pending?'Check the request above, then approve it.':`Fill in the form in your ${appName} tab and submit it. Then wait here: your approval shows up within about 30 seconds.`}</p>
-        <dl className={styles.fields}>{guide.fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+        {pending?<p>{appName} sent your campaign. Check it at the top of this screen, then tap Approve.</p>:<ol className={styles.steps}>
+          <li><h2>Go to your {appName} tab</h2></li>
+          <li><h2>Fill in the form there</h2>
+            <dl className={styles.fields}>{guide.fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></li>
+          <li><h2>Submit the form</h2></li>
+          <li><h2>Come back here and approve</h2><p>The request appears at the top within about 30 seconds.</p></li>
+        </ol>}
       </section>}
 
       {stage==='sending'&&<section className={styles.step}>
         <h1>Creating your campaign</h1>
-        <p>Usually one to two minutes. Stay here or close the tab, Trycove finishes it. {appName} may keep saying “Creating…”: ignore that and don’t submit again.</p>
+        <p>Nothing to do now. This takes one to two minutes, and Trycove finishes it even if you close this tab.</p>
+        <p>{appName} may keep saying “Creating…”. Don’t submit again.</p>
         <ol className={styles.journey} aria-live="polite">{sendSteps(session).map(item=><li key={item.id} data-state={item.state}>{item.label}</li>)}</ol>
         {resumed&&session.receipt?.status!=='committed'&&<p role="status">Trycove is sending your approved transaction for you. It can’t be created twice.</p>}
         {session.receipt?.status==='unavailable'&&<p role="status">Pudge is slow to answer. Your transaction is saved and Trycove keeps checking.</p>}
@@ -110,10 +116,14 @@ function PairForm({appName,guide,walletCode,pair,paired,waiting}:{appName:string
   const [copied,setCopied]=useState(false);
   const typed=Boolean(code.trim());
   return <>
-    <div className={styles.launch}>
+    <ol className={styles.steps}>
+    <li><h2>Open {appName}</h2>
       <a className={typed||paired?'button secondary':'button'} href={guide.launchUrl} target="_blank" rel="noreferrer">Open {appName}<ExternalLink size={17} aria-hidden="true"/></a>
-      <p>{guide.connect}</p>
-    </div>
+      <p>It opens in a new tab. Keep this one open.</p></li>
+    <li><h2>In {appName}, get your code</h2>
+      <p>Tap {guide.connect.map((label,index)=><span key={label}>{index>0&&', then '}<b>{label}</b></span>)}.</p>
+      <p className={styles.note}>{guide.blank}</p></li>
+    <li><h2>Come back here and paste it</h2>
     <form className={styles.pair} onSubmit={async event=>{
       event.preventDefault();
       setBusy(true);
@@ -123,11 +133,12 @@ function PairForm({appName,guide,walletCode,pair,paired,waiting}:{appName:string
       <label htmlFor="khie-code">Khie pairing code</label>
       <input id="khie-code" value={code} onChange={event=>setCode(event.target.value)} placeholder="Paste the code here" maxLength={8192}
         autoComplete="off" autoCapitalize="none" spellCheck={false}/>
-      <button type="submit" className={typed?'button':'button secondary'} disabled={!typed||busy||waiting}>{busy?'Connecting…':'Connect wallet'}</button>
+      <button type="submit" className={typed?'button':'button secondary'} disabled={!typed||busy||waiting}>{busy?'Connecting…':'Use this code'}</button>
     </form>
-    <p role="status" className={styles.live} data-busy={waiting||busy||paired||undefined}>{waiting?'Adding test CKB to your wallet. This takes about two minutes.':
-      busy?'Reaching the app through Khie…':paired?`Paired. Waiting for ${appName} to ask for the connection.`:'Your wallet is funded and ready.'}</p>
-    <p className={styles.note}>{guide.notes.join(' ')}</p>
+    <p role="status" className={styles.live} data-busy={waiting||busy||paired||undefined}>{waiting?'Adding free test CKB to your trial wallet. About two minutes.':
+      busy?'Reaching the app through Khie…':paired?`Paired. Waiting for ${appName} to ask for the connection.`:'Your trial wallet is ready.'}</p></li>
+    <li><h2>Approve the connection</h2><p>The request appears at the top of this screen.</p></li>
+    </ol>
     {walletCode&&!paired&&<details className={styles.more}>
       <summary>Pair the other way round</summary>
       <div className="stack">
@@ -158,6 +169,8 @@ function Done({session,endpoint,appName}:{session:WalletSession;endpoint:string;
   return <section className={styles.step}>
     <h1>Your campaign is on Pudge</h1>
     <p>“{campaign?.title}” is live. If your {appName} tab still says “Creating…”, close it.</p>
+    <ol className={styles.steps}>
+    <li><h2>See your campaign</h2>
     <div className={styles.choices}>
       <a className="button" href={receipt!.campaignUrl!} target="_blank" rel="noreferrer">Open your campaign<ExternalLink size={17} aria-hidden="true"/></a>
       <a className="button secondary" href={explorer(receipt!.hash)} target="_blank" rel="noreferrer">See the transaction<ExternalLink size={17} aria-hidden="true"/></a>
@@ -166,12 +179,14 @@ function Done({session,endpoint,appName}:{session:WalletSession;endpoint:string;
       <div><dt>In your campaign</dt><dd>{ckb(campaign!.capacity)}</dd></div>
       {accounting&&<><div><dt>Kept for you</dt><dd>{ckb(accounting.retainedShannons)}</dd></div>
         <div><dt>Returned to Trycove</dt><dd>{ckb(accounting.recoveredShannons)}{accounting.sweepTx&&<a className="quiet" href={explorer(accounting.sweepTx)} target="_blank" rel="noreferrer">See return<ExternalLink size={15} aria-hidden="true"/></a>}</dd></div></>}
-    </dl>
-    {accounting?<div className={styles.keep}>
-      <h2>Keep control of it</h2>
-      <p>Save this testnet key and import it into a wallet to manage your campaign later. Anyone with the file can control it.</p>
+    </dl></li>
+    <li><h2>Save your creator key</h2>
+    {accounting?<>
+      <p>Import this testnet key into a wallet to manage your campaign later. Anyone with the file can control it.</p>
       <button type="button" className="button secondary" onClick={()=>void saveKey()}>Download creator key</button>
       {error&&<p role="alert">{error}</p>}
-    </div>:<p role="status" className={styles.live} data-busy>Returning the leftover test CKB. Your creator key is ready after that.</p>}
+    </>:<p role="status" className={styles.live} data-busy>Returning the leftover test CKB first. Your key is ready after that.</p>}</li>
+    <li><h2>Tell us how it went</h2><p>Open it just below.</p></li>
+    </ol>
   </section>;
 }

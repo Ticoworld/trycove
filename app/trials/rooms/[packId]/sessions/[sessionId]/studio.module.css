@@ -69,6 +69,7 @@
   .outcomes button { min-height: 84px; }
   .tools > :global(.button) { width: 100%; }
 }
+.framed { padding: 14px var(--gutter) 0; font-size: 33px; }
 .integrated {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -80,16 +81,12 @@
 .walletPanel {
   display: grid;
   gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--canvas, #fff);
-  border: 1px solid var(--line, #d8dce2);
-  border-radius: 0.75rem;
+  padding: 14px var(--gutter);
+  background: var(--slate-low);
 }
 
-.walletPanel p,
-.walletPanel h2 {
-  margin: 0;
-}
+.walletPanel p { margin: 0; color: var(--soft); }
+.walletPanel h2 { margin: 0; font: 600 20px/1.3 var(--ui); letter-spacing: 0; }
 
 .receiver {
   display: block;

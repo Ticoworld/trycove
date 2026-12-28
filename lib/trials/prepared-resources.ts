@@ -1,12 +1,14 @@
 import {and,eq,exists,inArray,isNotNull,isNull,sql} from 'drizzle-orm';
 import {db} from '../db';
-import {guidedTrialSessions,managedQuotaCellWallets,preparedResources,trialPacks,trialPackVersions} from '../schema';
+import {guidedTrialSessions,managedQuotaCellWallets,preparedResources,pudgeAllocations,recoverableTrialWallets,trialPacks,trialPackVersions} from '../schema';
 import {createHash} from 'node:crypto';
 import {DefinitionSchema,type GuidedTrialDefinition} from './room-definitions';
 import {tokenMatches} from './guided-room-store';
 import {confirmPlaygroundResource,playgroundApplication,provisionPlaygroundIdentity} from './playground-apps';
 import {configuredTemporaryWalletKeys,managedPocketLimit,managedWalletReady,usesManagedPocket} from './managed-pocket-wallet';
 import {trialAdmissionsPaused} from './admissions';
+import {publicQuotaCell,quotaCellDailyCapitalAdmissions,quotaCellReceiverOrigin} from './public-quota-cell';
+import {recoverableWalletProfile} from './recoverable-wallet-profile';
 
 function walletOnlyInventory(definition:GuidedTrialDefinition) {
  if (!definition.preparedResource?.walletOnly) return undefined;
@@ -19,7 +21,7 @@ const readyManagedPocket=(database:Pick<typeof db,'select'>)=>exists(database.se
  isNotNull(managedQuotaCellWallets.pocket),isNull(managedQuotaCellWallets.recoveredAt))));
 
 // The session and pack-version rows serialize claims, including retries and expiry.
-export async function claimPreparedResource(sessionId:string, packId:string, token:string, database= db, verify=confirmPlaygroundResource) {
+export async function claimPreparedResource(sessionId:string, packId:string, token:string, database:Pick<typeof db,'transaction'>=db, verify=confirmPlaygroundResource) {
  return database.transaction(async tx=>{
   const [session]=await tx.select().from(guidedTrialSessions).where(and(eq(guidedTrialSessions.id,sessionId),eq(guidedTrialSessions.packId,packId))).for('update');
   if(!session || session.completedAt || !tokenMatches(token,session.accessTokenSha256,session.startedAt)) return null;
@@ -38,6 +40,7 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
   const [existing]=await tx.select().from(preparedResources).where(eq(preparedResources.assignedSessionId,sessionId)).for('update');
   if(existing)return existing.expiresAt && existing.expiresAt>now ? existing : null;
   if(trialAdmissionsPaused())return null;
+  if(publicQuotaCell(packId)&&(!managed||new URL(parsed.data.application.url).origin!==quotaCellReceiverOrigin()))return null;
   if(managed){
    const day=new Date(now);day.setUTCHours(0,0,0,0);
    const [{daily,active}]=await tx.select({
@@ -46,6 +49,7 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
    }).from(managedQuotaCellWallets).innerJoin(preparedResources,eq(preparedResources.id,managedQuotaCellWallets.resourceId))
     .where(eq(preparedResources.packId,packId));
    if(daily>=managedPocketLimit('TRYCOVE_QUOTA_CELL_DAILY_ADMISSIONS',10)||
+      (publicQuotaCell(packId)&&daily>=quotaCellDailyCapitalAdmissions())||
       active>=managedPocketLimit('TRYCOVE_QUOTA_CELL_CONCURRENT_ADMISSIONS',2))return null;
   }
   const [available]=await tx.select().from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),applicationId ? eq(preparedResources.providerReady,true) : undefined,managed ? readyManagedPocket(tx) : undefined,walletOnlyInventory(parsed.data))).limit(1).for('update');
@@ -80,12 +84,13 @@ export async function getPreparedResource(sessionId:string, packId:string, token
  const [session]=await database.select().from(guidedTrialSessions).where(and(eq(guidedTrialSessions.id,sessionId),eq(guidedTrialSessions.packId,packId)));
  if(!session || !tokenMatches(token,session.accessTokenSha256,session.startedAt))return null;
  const version=Number(session.definitionVersion);
- let integrated=true, provision=false,managed=false;
+ let integrated=true, provision=false,managed=false,recoverable=false;
  let inventory:ReturnType<typeof walletOnlyInventory>;
  try {
   const parsed=DefinitionSchema.safeParse(JSON.parse(session.definitionSnapshot));
   if (parsed.success) inventory=walletOnlyInventory(parsed.data);
   integrated=!parsed.success || !!parsed.data.preparedResource?.applicationId;
+  recoverable=parsed.success&&Boolean(recoverableWalletProfile(parsed.data));
   const id=parsed.success && parsed.data.preparedResource?.applicationId;
   managed=usesManagedPocket(packId,id||undefined);
   if(id && !session.completedAt && createHash('sha256').update(session.definitionSnapshot).digest('hex')===session.definitionSha256){
@@ -96,6 +101,14 @@ export async function getPreparedResource(sessionId:string, packId:string, token
  const now=new Date();
  const [assigned]=await database.select().from(preparedResources).where(and(eq(preparedResources.assignedSessionId,sessionId),eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version)));
  const [expiredAssignment]=assigned?.expiresAt && assigned.expiresAt<=now ? [assigned] : [];
+ if(recoverable){
+  const [wallet]=assigned?await database.select({retiredAt:recoverableTrialWallets.retiredAt,state:pudgeAllocations.state})
+    .from(recoverableTrialWallets).innerJoin(pudgeAllocations,eq(pudgeAllocations.sessionId,recoverableTrialWallets.sessionId))
+    .where(eq(recoverableTrialWallets.resourceId,assigned.id)):[];
+  const active=Boolean(assigned?.expiresAt&&!expiredAssignment&&wallet&&!wallet.retiredAt);
+  return {assigned:active&&wallet?.state==='paid'?assigned:null,available:!assigned,
+    expired:!!expiredAssignment||Boolean(wallet?.retiredAt),provision:false,pending:active&&wallet?.state==='reserved'};
+ }
  const available=await database.select({id:preparedResources.id}).from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),integrated ? eq(preparedResources.providerReady,true) : undefined,managed ? readyManagedPocket(database) : undefined,inventory)).limit(1);
- return {assigned:assigned && assigned.expiresAt && assigned.expiresAt>now ? assigned : null,available:available.length>0 || (!assigned && provision),expired:!!expiredAssignment,provision:provision && !assigned && available.length===0};
+ return {assigned:assigned && assigned.expiresAt && assigned.expiresAt>now ? assigned : null,available:available.length>0 || (!assigned && provision),expired:!!expiredAssignment,provision:provision && !assigned && available.length===0,pending:false};
 }

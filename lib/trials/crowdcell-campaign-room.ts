@@ -1,0 +1,29 @@
+import {DraftSchema} from './room-definitions';
+import {crowdCellCreationLimits as limits} from './crowdcell-campaign-policy';
+
+const applicationUrl='https://crowdcell.vercel.app/campaigns/new';
+
+export function crowdCellCampaignDraft(availability:'available'|'unavailable'='unavailable'){
+  return DraftSchema.parse({
+    id:'crowdcell-campaign-creation',productId:'crowdcell',
+    description:'Create a real CrowdCell campaign on Pudge with a prepared Trycove wallet.',
+    application:{name:'CrowdCell',url:applicationUrl,network:'Pudge testnet',version:'Live CrowdCell app'},
+    readiness:{wallet:'mobile-wallet',walletName:'Khie',devices:['desktop','mobile'],availability,pudge:true},
+    preparedResource:{walletOnly:true,assignOnStart:true,transactionPolicy:'crowdcell-create',allocationMinutes:90,
+      launchLabel:'Open CrowdCell',description:'Trycove funds a private testnet wallet for one campaign. Keep this tab available for approvals and your receipt.'},
+    request:{kind:'builder-declared',text:'Trycove organizer trial of the public CrowdCell campaign creation flow.'},
+    prerequisites:[],
+    tasks:[
+      {id:'connect',title:'Connect the prepared wallet',instructions:'Open CrowdCell and choose Connect Wallet, then Khie. Paste the pairing code from this room and return here to approve the connection.',
+        observe:['Whether you could find Khie','Whether switching between Trycove and CrowdCell was clear']},
+      {id:'create',title:'Create a test campaign',
+        instructions:`Use a test title up to ${limits.titleBytes} UTF-8 bytes and a description up to ${limits.descriptionBytes} bytes. Pick a category, skip Vellum identity, set a goal of 100 CKB and choose a deadline about two hours ahead. Use short plain-text values, since emoji and accented characters can count as multiple bytes. Submit in CrowdCell and return here to approve once.`,
+        observe:['Whether CrowdCell explained the deposit','Whether the form or approval screen made it clear what would happen']},
+      {id:'receipt',title:'Open the verified campaign',
+        instructions:'Wait for the Pudge receipt in Trycove. If CrowdCell needs time to index the campaign, retry the campaign link from your receipt. Share optional feedback about any point where you had to guess what to do.',
+        observe:['How long the receipt took to appear','Whether the campaign opened from the saved receipt']},
+    ],
+    safety:['Use Pudge testnet and label your campaign as a test. Published campaign metadata is public on chain.',
+      'Keep this private Trycove session. After recovery, use it to save the separate creator wallet key for later campaign management.'],
+  });
+}

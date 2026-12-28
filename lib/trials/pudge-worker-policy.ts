@@ -9,11 +9,12 @@ export function canSendPudge(pool:{hostedRevokedAt:Date|null;hostedExpiresAt:Dat
   return !pool.hostedRevokedAt && now<Math.min(expiresAt.getTime(),pool.hostedExpiresAt?.getTime()??Infinity);
 }
 
-export function assertPudgeSpend(pool:{budgetCkb:number;allocationCkb:number}, rows:Parameters<typeof pudgeAllocationTotals>[0]) {
+export function assertPudgeSpend(pool:{budgetCkb:number;allocationCkb:number}, rows:Parameters<typeof pudgeAllocationTotals>[0],
+  exposureCkb=pudgeAllocationTotals(rows).grossAllocatedCkb) {
   if (!Number.isSafeInteger(pool.budgetCkb) || pool.budgetCkb<61 || pool.budgetCkb>100000 ||
     !Number.isSafeInteger(pool.allocationCkb) || pool.allocationCkb<61 || pool.allocationCkb>pool.budgetCkb ||
     rows.some(row=>row.amountCkb!==pool.allocationCkb) ||
-    pudgeAllocationTotals(rows).grossAllocatedCkb>pool.budgetCkb) {
+    exposureCkb>pool.budgetCkb) {
     throw new Error('Pudge spending exceeds the pool policy.');
   }
 }

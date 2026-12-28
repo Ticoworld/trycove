@@ -65,7 +65,7 @@ export const DEFAULT_KHIE_RELAY_ADDRESS = "/dns4/relay.ckbccc.com/tcp/443/wss";
 const KHIE_PAIRING_PROTOCOL = "/nervos-ckb/khie/pairing/0.0.1";
 const KHIE_JSON_RPC_PROTOCOL = "/nervos-ckb/khie/json-rpc/0.0.1";
 const DEFAULT_PAIRED_PEER_TIMEOUT_MS = 30 * 60 * 1000;
-const KHIE_RELAY_CONNECT_TIMEOUT_MS = 15_000;
+const KHIE_RELAY_CONNECT_TIMEOUT_MS = 27_000;
 
 export class KhieSignerSession {
   private readonly resources: KhieSignerSessionResources = {
@@ -450,6 +450,7 @@ async function createKhieSignerNode(
       // Reserve the relay circuit explicitly. The browser control uses the
       // standards-compatible WebSocket path while qualifying Khie remotely.
       addresses: { listen: ["/p2p-circuit"] },
+      connectionManager: { addressDialTimeout: 24_000, dialTimeout: KHIE_RELAY_CONNECT_TIMEOUT_MS },
       peerStore: { maxAddressAge: Infinity },
       transports: [webSockets(), circuitRelayTransport()],
       connectionEncrypters: [noise()],

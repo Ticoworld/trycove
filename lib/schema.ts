@@ -3,6 +3,14 @@ export const trialAccountOwners=pgTable('trial_account_owners',{
  sessionId:text('session_id').primaryKey().references(()=>guidedTrialSessions.id,{onDelete:'cascade'}),
  userId:uuid('user_id').notNull(),
 });
+export const quotaCellApprovals=pgTable('quota_cell_approvals',{
+ sessionId:text('session_id').notNull().references(()=>guidedTrialSessions.id,{onDelete:'cascade'}),
+ kind:text('kind',{enum:['connect','payment']}).notNull(),
+ state:text('state',{enum:['pending','approved','rejected']}).notNull().default('pending'),
+ unsignedTransaction:text('unsigned_transaction'),
+ hash:text('hash'),
+ confirmedAt:timestamp('confirmed_at',{withTimezone:true}),
+},t=>[primaryKey({columns:[t.sessionId,t.kind]})]);
 export const preparedResources=pgTable('prepared_resources',{id:text('id').primaryKey(),packId:text('pack_id').notNull(),packVersion:integer('pack_version').notNull(),label:text('label').notNull(),kind:text('kind').notNull(),launchUrl:text('launch_url').notNull(),enabled:boolean('enabled').notNull().default(true),providerReady:boolean('provider_ready').notNull().default(false),retired:boolean('retired').notNull().default(false),assignedSessionId:text('assigned_session_id'),expiresAt:timestamp('expires_at',{withTimezone:true}),admittedAt:timestamp('admitted_at',{withTimezone:true})});
 export const managedQuotaCellWallets=pgTable('managed_quota_cell_wallets',{
  resourceId:text('resource_id').primaryKey().references(()=>preparedResources.id),pocket:text('pocket').unique(),
@@ -11,6 +19,19 @@ export const managedQuotaCellWallets=pgTable('managed_quota_cell_wallets',{
  recoveredAt:timestamp('recovered_at',{withTimezone:true}),
 });
 export const temporaryWalletRequests=pgTable('temporary_wallet_requests',{id:uuid('id').primaryKey(),resourceId:text('resource_id').notNull().references(()=>preparedResources.id),sessionId:text('session_id').notNull().references(()=>guidedTrialSessions.id),requestKey:text('request_key').notNull().unique(),transactionDigest:text('transaction_digest').notNull(),state:text('state').notNull().default('signing'),signedTransaction:text('signed_transaction'),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),completedAt:timestamp('completed_at',{withTimezone:true})},t=>[uniqueIndex('temporary_wallet_requests_session_unique').on(t.sessionId)]);
+export const recoverableTrialWallets=pgTable('recoverable_trial_wallets',{
+  resourceId:text('resource_id').primaryKey().references(()=>preparedResources.id),
+  sessionId:text('session_id').notNull().unique().references(()=>guidedTrialSessions.id),
+  sealedKey:text('sealed_key').notNull(),
+  retiredAt:timestamp('retired_at',{withTimezone:true}),
+  signedSweep:text('signed_sweep'),
+  recoveredAt:timestamp('recovered_at',{withTimezone:true}),
+  transactionPolicy:text('transaction_policy',{enum:['transfer','crowdcell-create']}).notNull().default('transfer'),
+  campaignAccounting:jsonb('campaign_accounting').$type<{
+    campaignTx:string;committedShannons:string;creationFeeShannons:string;
+    retainedShannons:string;recoveredShannons:string;recoveryFeeShannons:string;
+  }>(),
+});
 export const trialResourceClaimLimits=pgTable('trial_resource_claim_limits',{bucketKey:text('bucket_key').primaryKey(),windowStartedAt:timestamp('window_started_at',{withTimezone:true}).notNull(),attempts:integer('attempts').notNull()},t=>[index('trial_resource_claim_limits_window_idx').on(t.windowStartedAt)]);
 export const playgroundHandoffs=pgTable('playground_handoffs',{digest:text('digest').primaryKey(),resourceId:text('resource_id').notNull(),sessionId:text('session_id').notNull(),applicationOrigin:text('application_origin').notNull(),applicationId:text('application_id').notNull().default('legacy'),expiresAt:timestamp('expires_at',{withTimezone:true}).notNull(),consumedAt:timestamp('consumed_at',{withTimezone:true})});
 export const projects=pgTable('projects',{id:text('id').primaryKey(),name:text('name').notNull(),description:text('description').notNull(),website:text('website'),repository:text('repository'),sourceUrl:text('source_url').notNull(),revision:text('revision').notNull(),observedAt:timestamp('observed_at',{withTimezone:true}).notNull(),registryState:text('registry_state',{enum:['draft','published']}),moderationHidden:boolean('moderation_hidden').notNull().default(false)});
@@ -125,7 +146,7 @@ export const pudgePools = pgTable('pudge_pools', {
 export const pudgeAllocations = pgTable('pudge_allocations', {
   sessionId: text('session_id').primaryKey().references(() => guidedTrialSessions.id),
   poolId: uuid('pool_id').notNull().references(() => pudgePools.id),
-  testerId: uuid('tester_id').notNull().references(() => appUsers.id),
+  testerId: uuid('tester_id').references(() => appUsers.id),
   address: text('address').notNull(),
   amountCkb: integer('amount_ckb').notNull(),
   reservedAt: timestamp('reserved_at', {withTimezone:true}).notNull().defaultNow(),

@@ -18,6 +18,10 @@ export default function config(phase: string): NextConfig {
         {key: 'Cross-Origin-Embedder-Policy', value: 'require-corp'},
       ];
       return [
+        {source: '/trials/rooms/:packId/sessions/:sessionId', headers: [
+          {key: 'Content-Security-Policy', value: "frame-ancestors 'none'"},
+          {key: 'X-Frame-Options', value: 'DENY'},
+        ]},
         {source: '/fiber/:path*', headers: [...fiberHeaders, {key: 'Cross-Origin-Resource-Policy', value: 'cross-origin'}]},
         {source: '/trials/rooms/:packId/sessions/:sessionId/fiber', headers: [...fiberHeaders, {key: 'Cross-Origin-Resource-Policy', value: 'same-origin'}]},
       ];

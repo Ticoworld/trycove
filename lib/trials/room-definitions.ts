@@ -60,6 +60,7 @@ const fields = z.object({
     allocationMinutes: z.number().int().min(1).max(10080),
     assignOnStart: z.boolean().optional(),
     walletOnly: z.boolean().optional(),
+    transactionPolicy: z.literal('crowdcell-create').optional(),
     applicationId: trialSlug.optional(),
     claimLabel: text.optional(),
     launchLabel: text.optional(),
@@ -78,7 +79,7 @@ const guideLimit = (definition: z.infer<typeof fields>, context: z.RefinementCtx
   if (!definition.preparedResource?.walletOnly) return;
   const url = URL.parse(definition.application.url);
   if (definition.preparedResource.applicationId || definition.readiness?.wallet !== 'mobile-wallet' ||
-      !definition.readiness.pudge || !definition.readiness.expectedTransfer ||
+      !definition.readiness.pudge || (!definition.readiness.expectedTransfer && !definition.preparedResource.transactionPolicy) ||
       url?.protocol !== 'https:' || url.search || url.hash)
     context.addIssue({code: 'custom', path: ['preparedResource', 'walletOnly'],
       message: 'Wallet-only access needs a public HTTPS app, a Khie wallet, and an expected Pudge transfer.'});

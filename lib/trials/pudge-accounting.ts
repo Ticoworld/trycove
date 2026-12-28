@@ -1,6 +1,18 @@
 import {SHANNONS} from './pudge-chain';
 
-type Allocation = {state:'reserved'|'paid'|'cancelled';amountCkb:number;returnTx?:string|null;returnedShannons?:string|null};
+type Allocation = {state:'reserved'|'paid'|'cancelled';amountCkb:number;returnTx?:string|null;returnedShannons?:string|null;testerId?:string|null};
+
+export function recoverablePoolExposure(allocations:readonly (Allocation&{reservedAt:Date})[],now=new Date()) {
+  const utcDay=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
+  let dailyCkb=0, outstandingCkb=0;
+  for(const row of allocations){
+    if(row.state==='cancelled')continue;
+    if(row.reservedAt.getTime()>=utcDay)dailyCkb+=row.amountCkb;
+    // The anonymous pilot can leave a campaign-owned deposit even after wallet change returns.
+    if(row.state==='reserved'||row.testerId===null||!row.returnTx||!row.returnedShannons)outstandingCkb+=row.amountCkb;
+  }
+  return {dailyCkb,outstandingCkb};
+}
 
 export function pudgeAllocationTotals(allocations:readonly Allocation[]) {
   let paidCkb=0, reservedCkb=0, returnedShannons=0n;

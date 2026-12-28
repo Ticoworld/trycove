@@ -11,7 +11,8 @@ const configSchema = z.object({poolId:z.uuid(), expiresAt:z.iso.datetime().trans
 
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl || !process.argv[2]) throw new Error('Set DATABASE_URL and supply the worker configuration path.');
+  if ((!databaseUrl && process.env.TRYCOVE_RECOVERY_LOCAL_FIXTURE!=='1') || !process.argv[2])
+    throw new Error('Set DATABASE_URL and supply the worker configuration path.');
   if (process.argv.length > 4 || (process.argv[3] && process.argv[3] !== '--listen')) {
     throw new Error('The only optional funding worker argument is --listen.');
   }
@@ -52,6 +53,7 @@ async function main() {
     report(await onStep());
     return;
   }
+  if(!databaseUrl)throw new Error('Listening requires PostgreSQL.');
   const writer = new URL(databaseUrl);
   const listener = new URL(process.env.TRYCOVE_PUDGE_LISTEN_URL ?? '');
   if (!process.env.TRYCOVE_PUDGE_LISTEN_URL || listener.hostname.includes('-pooler.') ||

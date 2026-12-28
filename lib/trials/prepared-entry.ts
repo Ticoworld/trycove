@@ -6,6 +6,8 @@ import {playgroundApplication} from './playground-apps';
 import {claimPreparedResource,getPreparedResource} from './prepared-resources';
 import {consumeTrialResourceClaim,trialClaimConnection} from './resource-claim-throttle';
 import {controlledFunding,fundedRoom,trialAccountAccess} from './funded-admission';
+import {reserveRecoverableWallet} from './recoverable-wallet';
+import {recoverableWalletProfile} from './recoverable-wallet-profile';
 
 type LoadedTrial = NonNullable<Awaited<ReturnType<typeof guidedTrialStore.loadSession>>>;
 const unavailable = 'No prepared test identity is available right now. Your trial session remains open.';
@@ -17,8 +19,11 @@ export async function prepareResourceForSession(loaded:LoadedTrial,token:string,
   if (!config || completedAt || (trigger==='start' && !config.assignOnStart)) return unavailable;
   if(controlledFunding()&&(config.walletOnly||usesManagedPocket(packId,config.applicationId))&&
     (!fundedRoom(packId)||!await trialAccountAccess(id,true)))return unavailable;
+  const recoverable=Boolean(recoverableWalletProfile(loaded.definition));
+  if(recoverable&&!fundedRoom(packId))return unavailable;
   const existing = await getPreparedResource(id,packId,token,database);
   if (existing?.assigned) return '';
+  if (existing?.pending) return '';
   if (!existing?.available || existing.expired) return unavailable;
 
   const ip = trialClaimConnection(incoming);
@@ -28,9 +33,11 @@ export async function prepareResourceForSession(loaded:LoadedTrial,token:string,
   const secret = (managed ? process.env.TRYCOVE_MANAGED_PREVIEW_THROTTLE_SECRET : undefined) ??
     application?.secret ?? process.env.TRYCOVE_CLAIM_THROTTLE_SECRET;
   if (!secret) return 'Test access is temporarily unavailable. Your trial session remains open.';
-  const limit = managed ? managedPocketClaimsPerConnection() : existing.provision ? application?.provisionClaimLimit : undefined;
+  const limit = managed ? managedPocketClaimsPerConnection() : recoverable ? 1 :
+    existing.provision ? application?.provisionClaimLimit : undefined;
   if (!await consumeTrialResourceClaim(ip,packId,secret,database,undefined,limit)) {
     return 'Too many test access requests came from this connection. Please retry later; your trial session remains open.';
   }
+  if(recoverable)return await reserveRecoverableWallet(id,token,database) ? '' : unavailable;
   return await claimPreparedResource(id,packId,token,database) ? '' : unavailable;
 }

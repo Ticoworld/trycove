@@ -10,10 +10,14 @@ import {saveTrialDraft,setTrialPackState} from '../lib/trials/trial-packs';
 import {createPudgePool,enrollHostedPudgePool,hostedPudgeSlot,managePudgePool,reservePudge} from '../lib/trials/pudge-funding';
 import type {db} from '../lib/db';
 import {recordFiberReturn} from '../lib/trials/fiber-allocation';
+import {recoverableWalletForSigning,reserveRecoverableWallet} from '../lib/trials/recoverable-wallet';
+import {getPreparedResource} from '../lib/trials/prepared-resources';
+import {crowdCellCampaignDraft} from '../lib/trials/crowdcell-campaign-room';
 
 const fixture=vi.hoisted(()=>({database:null as unknown,balance:vi.fn(),verify:vi.fn()}));
 vi.mock('../lib/db',()=>({get db(){return fixture.database;}}));
 vi.mock('../lib/trials/pudge-chain',()=>({
+  PUDGE_RPC_URL:'https://testnet.ckbapp.dev/',
   pudgeAddress:async (address:string)=>address, pudgeBalance:fixture.balance,
   verifyPudgeTransfer:fixture.verify,SHANNONS:100_000_000n,
 }));
@@ -33,6 +37,79 @@ beforeAll(async()=>{
 
 afterAll(async()=>{await pg?.close();},30000);
 
+it('isolates anonymous CrowdCell sessions and reuses a single reservation under retries',async()=>{
+  const poolId=randomUUID();
+  const draft=crowdCellCampaignDraft('available');
+  vi.stubEnv('TRYCOVE_MANAGED_WALLET_KEY','f'.repeat(64));
+  vi.stubEnv('TRYCOVE_FUNDED_KHIE_PACKS',`${draft.id}|${poolId}|https://crowdcell.vercel.app|session|crowdcell-create|1`);
+  try {
+    await database.insert(schema.projects).values({id:draft.productId,name:'CrowdCell',description:'Fixture',sourceUrl:'',
+      revision:'fixture',observedAt:new Date(),registryState:'published'});
+    await saveTrialDraft(draft,database,undefined,{requestContext:'organizer'});
+    await setTrialPackState(draft.id,1,'published',database);
+    await database.insert(schema.pudgePools).values({id:poolId,packId:draft.id,packVersion:1,address:'campaign-pool',
+      recoveryAddress:'owner',budgetCkb:988,allocationCkb:494,hostedExpiresAt:new Date(Date.now()+60000)});
+    const store=createGuidedTrialStore(database);
+    const first=await store.createSession(draft.id,true);
+    const second=await store.createSession(draft.id,true);
+    const chain={pudgeAddress:async (value:string)=>value,pudgeBalance:async()=>988n*100_000_000n};
+    expect(await store.loadSession(first.sessionId,second.accessToken)).toBeNull();
+    await expect(reserveRecoverableWallet(first.sessionId,second.accessToken,database,chain)).resolves.toBe(false);
+    await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).resolves.toBe(true);
+    await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).resolves.toBe(true);
+    await expect(reserveRecoverableWallet(second.sessionId,second.accessToken,database,chain)).resolves.toBe(false);
+    const allocations=await database.select().from(schema.pudgeAllocations).where(eq(schema.pudgeAllocations.poolId,poolId));
+    expect(allocations).toMatchObject([{sessionId:first.sessionId,testerId:null,state:'reserved',amountCkb:494}]);
+    const [identity]=await database.select().from(schema.recoverableTrialWallets)
+      .where(eq(schema.recoverableTrialWallets.sessionId,first.sessionId));
+    expect(identity.transactionPolicy).toBe('crowdcell-create');
+    await expect(recoverableWalletForSigning(identity.resourceId,database)).resolves.toBeNull();
+  } finally {vi.unstubAllEnvs();}
+},30000);
+
+it('reserves one ordinary identity per session and enables signing only after funding',async()=>{
+  const projectId='recoverable-wallet-fixture',packId='recoverable-wallet-trial',userId=randomUUID(),poolId=randomUUID();
+  const poolAddress='ckt1'+'a'.repeat(54);
+  vi.stubEnv('TRYCOVE_MANAGED_WALLET_KEY','f'.repeat(64));
+  vi.stubEnv('TRYCOVE_RECOVERABLE_WALLET_PROFILES',JSON.stringify({[packId]:{poolId,origin:'https://example.org'}}));
+  try {
+    await database.insert(schema.appUsers).values({id:userId});
+    await database.insert(schema.projects).values({id:projectId,name:'Funding fixture',description:'Fixture',sourceUrl:'',
+      revision:'fixture',observedAt:new Date(),registryState:'published'});
+    await saveTrialDraft({id:packId,productId:projectId,description:'Funding fixture',
+      application:{name:'External fixture',url:'https://example.org/app',network:'Pudge',version:'fixture'},
+      readiness:{wallet:'mobile-wallet',devices:['mobile'],availability:'available',pudge:true,
+        expectedTransfer:{address:poolAddress,shannons:'6100000000'}},
+      preparedResource:{description:'Recoverable test wallet',walletOnly:true,allocationMinutes:30},
+      request:{kind:'builder-declared',text:'Test the wallet'},tasks:[{id:'one',title:'Check',instructions:'Check',observe:['Observe']}],
+      safety:['Fixture only'],prerequisites:[]},database);
+    await setTrialPackState(packId,1,'published',database);
+    await database.insert(schema.pudgePools).values({id:poolId,packId,packVersion:1,address:poolAddress,
+      recoveryAddress:'recovery',budgetCkb:123,allocationCkb:123,hostedExpiresAt:new Date(Date.now()+60000)});
+    const created=await createGuidedTrialStore(database).createSession(packId,true,userId);
+    const chain={pudgeAddress:async (value:string)=>value,pudgeBalance:async()=>123n*100_000_000n};
+    expect(await reserveRecoverableWallet(created.sessionId,'wrong',database,chain)).toBe(false);
+    await expect(reservePudge({sessionId:created.sessionId,token:created.accessToken,userId,address:'external'},database,chain))
+      .rejects.toThrow('prepared trial wallet');
+    await expect(reserveRecoverableWallet(created.sessionId,created.accessToken,database,chain)).resolves.toBe(true);
+    await expect(reserveRecoverableWallet(created.sessionId,created.accessToken,database,chain)).resolves.toBe(true);
+    const [record]=await database.select().from(schema.recoverableTrialWallets)
+      .where(eq(schema.recoverableTrialWallets.sessionId,created.sessionId));
+    expect(record.sealedKey).not.toMatch(/^0x/);
+    expect(await getPreparedResource(created.sessionId,packId,created.accessToken,database)).toMatchObject({assigned:null,pending:true});
+    expect(await recoverableWalletForSigning(record.resourceId,database)).toBeNull();
+    await database.update(schema.pudgeAllocations).set({state:'paid',payoutTx:'fixture-payout'})
+      .where(eq(schema.pudgeAllocations.sessionId,created.sessionId));
+    expect(await getPreparedResource(created.sessionId,packId,created.accessToken,database)).toMatchObject({assigned:{id:record.resourceId}});
+    expect((await recoverableWalletForSigning(record.resourceId,database))?.privateKey).toMatch(/^0x[0-9a-f]{64}$/);
+    await database.update(schema.recoverableTrialWallets).set({retiredAt:new Date()})
+      .where(eq(schema.recoverableTrialWallets.resourceId,record.resourceId));
+    expect(await recoverableWalletForSigning(record.resourceId,database)).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+},30000);
+
 it('authorizes and caps allocations, reconciles proofs, and closes before recovery',async()=>{
   try {
     const [owner,tester,second,third]=Array.from({length:4},()=>randomUUID());
@@ -49,7 +126,7 @@ it('authorizes and caps allocations, reconciles proofs, and closes before recove
     const config={projectId,packId,version:1,address:'pool',recoveryAddress:'recovery',budgetCkb:122,allocationCkb:61};
     await expect(createPudgePool({...config,userId:tester})).rejects.toThrow('permission');
     await createPudgePool({...config,userId:owner});
-    const [pool]=await database.select().from(schema.pudgePools);
+    const [pool]=await database.select().from(schema.pudgePools).where(eq(schema.pudgePools.packId,packId));
     const store=createGuidedTrialStore(database);
     const a=await store.createSession(packId,true),b=await store.createSession(packId,true),c=await store.createSession(packId,true);
     fixture.balance.mockResolvedValue(122n*100_000_000n);
@@ -101,8 +178,9 @@ it('authorizes and caps allocations, reconciles proofs, and closes before recove
     await expect(managePudgePool({...manage,hash:'sweep',operation:'recover'})).rejects.toThrow('remain');
     fixture.balance.mockResolvedValue(0n);
     await managePudgePool({...manage,hash:'sweep',operation:'recover'});
-    expect((await database.select().from(schema.pudgePools))[0].recoveryTx).toBe('sweep');
-    expect((await database.select().from(schema.pudgeAllocations)).map(row=>row.state).sort()).toEqual(['cancelled','paid']);
+    expect((await database.select().from(schema.pudgePools).where(eq(schema.pudgePools.id,pool.id)))[0].recoveryTx).toBe('sweep');
+    expect((await database.select().from(schema.pudgeAllocations).where(eq(schema.pudgeAllocations.poolId,pool.id)))
+      .map(row=>row.state).sort()).toEqual(['cancelled','paid']);
     const slot={poolId:randomUUID(),projectId,address:'hosted',recoveryAddress:'recovery-hosted',maxBudgetCkb:122,maxAllocationCkb:61,
       expiresAt:new Date(Date.now()+3600000).toISOString()};
     vi.stubEnv('TRYCOVE_PUDGE_ENROLLMENT_SLOT',JSON.stringify(slot));

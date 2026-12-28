@@ -6,17 +6,18 @@ import {trialAccountOwners} from '../schema';
 
 export const controlledFunding=()=>process.env.TRYCOVE_CONTROLLED_FUNDING==='1';
 const configured=(name:string)=>(process.env[name]??'').split(',').map(value=>value.trim()).filter(Boolean);
+const khiePacks=()=>configured('TRYCOVE_FUNDED_KHIE_PACKS').map(entry=>entry.split('|',1)[0]);
 
 export function fundedRoom(packId:string) {
   return controlledFunding() && (
     packId===process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK ||
     packId===process.env.TRYCOVE_FIBER_TRIAL_PACK ||
-    configured('TRYCOVE_FUNDED_KHIE_PACKS').includes(packId)
+    khiePacks().includes(packId)
   );
 }
 
 export function preparedKhieRooms() {
-  return [...configured('TRYCOVE_FUNDED_KHIE_PACKS'),process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK].filter(Boolean);
+  return [...khiePacks(),process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK].filter(Boolean);
 }
 
 export function fundedEnrollmentCode(packId:string) {

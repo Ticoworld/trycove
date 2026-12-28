@@ -6,8 +6,10 @@ import {guidedTrialSessions, pudgeAllocations, pudgePools, trialPacks} from '../
 import {tokenMatches} from './guided-room-store';
 import {pudgeAddress, pudgeBalance, SHANNONS, verifyPudgeTransfer} from './pudge-chain';
 import {readPackVersion} from './trial-packs';
-import {pudgeAllocationTotals} from './pudge-accounting';
+import {pudgeAllocationTotals,recoverablePoolExposure} from './pudge-accounting';
 import {trialAdmissionsPaused} from './admissions';
+import {DefinitionSchema} from './room-definitions';
+import {recoverableWalletProfile,recoverableWalletsConfigured} from './recoverable-wallet-profile';
 import {z} from 'zod';
 
 const hostedSlotSchema = z.object({
@@ -63,15 +65,21 @@ export async function enrollHostedPudgePool(input:{userId:string;projectId:strin
 }
 
 export const payoutWindowMs = 86_400_000;
+export class PudgeCapacityUnavailable extends Error {}
 
-export async function reservePudge(input:{sessionId:string; token:string; userId:string; address:string; fiberPackId?:string},
-  database=db, chain={pudgeAddress,pudgeBalance}) {
+export async function reservePudge(input:{sessionId:string; token:string; userId:string|null; address:string; fiberPackId?:string},
+  database:Pick<typeof db,'transaction'>=db, chain={pudgeAddress,pudgeBalance}, policy:{recoverable?:true}={}) {
   const address = await chain.pudgeAddress(input.address);
   return database.transaction(async tx=>{
     const [session] = await tx.select().from(guidedTrialSessions).where(eq(guidedTrialSessions.id,input.sessionId)).for('update');
     if (!session || session.completedAt || !tokenMatches(input.token,session.accessTokenSha256,session.startedAt)) {
       throw new Error('Open an active session to request funding.');
     }
+    const definition=recoverableWalletsConfigured()
+      ? DefinitionSchema.safeParse(JSON.parse(session.definitionSnapshot)) : null;
+    const recoverable=definition?.success?recoverableWalletProfile(definition.data):null;
+    if(Boolean(recoverable)!==Boolean(policy.recoverable))throw new Error('Request funding through the prepared trial wallet.');
+    if(!input.userId&&recoverable?.admission!=='session')throw new Error('Funding requires an authorized tester.');
     const managedFiberPack = process.env.TRYCOVE_FIBER_TRIAL_PACK;
     if (session.packId === managedFiberPack && input.fiberPackId !== managedFiberPack) {
       throw new Error('Request funding from the assigned Fiber browser wallet.');
@@ -86,13 +94,17 @@ export async function reservePudge(input:{sessionId:string; token:string; userId
     const [pool] = await tx.select().from(pudgePools).where(and(eq(pudgePools.packId,session.packId),
       eq(pudgePools.packVersion,Number(session.definitionVersion)))).for('update');
     if (!pool || pool.closedAt || pool.hostedRevokedAt || (pool.hostedExpiresAt && pool.hostedExpiresAt.getTime()<=Date.now()) || pool.address===address || pool.recoveryAddress===address) throw new Error('Funding is unavailable for this address or trial.');
+    if(recoverable&&pool.id!==recoverable.poolId)throw new Error('Funding pool does not match this trial wallet profile.');
     const allocations = await tx.select().from(pudgeAllocations).where(eq(pudgeAllocations.poolId,pool.id));
     if (session.packId === managedFiberPack && allocations.some(row => row.state !== 'cancelled' && row.address === address)) {
       throw new Error('This Fiber wallet has already been allocated funds.');
     }
     const {grossAllocatedCkb:used,reservedCkb:reserved}=pudgeAllocationTotals(allocations);
-    if (used+pool.allocationCkb>pool.budgetCkb) throw new Error('The funding cap has been reached.');
-    if (await chain.pudgeBalance(pool.address)<BigInt(reserved+pool.allocationCkb+pool.changeReserveCkb)*SHANNONS) throw new Error('The pool has insufficient indexed CKB.');
+    const exposure=recoverable?recoverablePoolExposure(allocations):null;
+    if ((exposure?Math.max(exposure.dailyCkb,exposure.outstandingCkb):used)+pool.allocationCkb>pool.budgetCkb)
+      throw new PudgeCapacityUnavailable('The funding cap has been reached.');
+    if (await chain.pudgeBalance(pool.address)<BigInt(reserved+pool.allocationCkb+pool.changeReserveCkb)*SHANNONS)
+      throw new PudgeCapacityUnavailable('The pool has insufficient indexed CKB.');
     await tx.insert(pudgeAllocations).values({sessionId:session.id,poolId:pool.id,testerId:input.userId,address,
       amountCkb:pool.allocationCkb,state:'reserved'});
     if (process.env.TRYCOVE_PUDGE_EVENT_WAKEUPS === '1' && pool.hostedExpiresAt) {

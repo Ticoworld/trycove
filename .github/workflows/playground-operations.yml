@@ -36,12 +36,21 @@ jobs:
           if [[ -n "$DATABASE_URL" ]]; then
             timeout 90s pnpm exec tsx scripts/pudge-counterparty.ts
           fi
+      - name: Recover expired or finished trial wallets
+        env:
+          DATABASE_URL: ${{ secrets.TRYCOVE_WALLET_RECOVERY_DATABASE_URL }}
+          TRYCOVE_MANAGED_WALLET_KEY: ${{ secrets.TRYCOVE_MANAGED_WALLET_KEY }}
+        run: |
+          if [[ -n "$DATABASE_URL" && -n "$TRYCOVE_MANAGED_WALLET_KEY" ]]; then
+            timeout 90s pnpm exec tsx scripts/recover-trial-wallets.ts
+          fi
       - name: Process a dedicated payout pool
         env:
           DATABASE_URL: ${{ secrets.TRYCOVE_FUNDING_DATABASE_URL }}
           SIGNER_KEY: ${{ secrets.TRYCOVE_PUDGE_SIGNER }}
           POOL_ID: ${{ vars.TRYCOVE_PUDGE_POOL }}
           EXPIRES_AT: ${{ vars.TRYCOVE_PUDGE_EXPIRY }}
+          TRYCOVE_FUNDED_KHIE_PACKS: ${{ vars.TRYCOVE_PUDGE_WALLET_PROFILE }}
         run: |
           if [[ -z "$SIGNER_KEY" ]]; then exit 0; fi
           umask 077
@@ -57,6 +66,7 @@ jobs:
           SIGNER_KEY: ${{ secrets.TRYCOVE_PUDGE_SLOT2_SIGNER }}
           POOL_ID: ${{ vars.TRYCOVE_PUDGE_SLOT2_POOL }}
           EXPIRES_AT: ${{ vars.TRYCOVE_PUDGE_SLOT2_EXPIRY }}
+          TRYCOVE_FUNDED_KHIE_PACKS: ${{ vars.TRYCOVE_PUDGE_SLOT2_WALLET_PROFILE }}
         run: |
           if [[ -z "$SIGNER_KEY" ]]; then exit 0; fi
           test -n "$DATABASE_URL" && test -n "$POOL_ID" && test -n "$EXPIRES_AT"

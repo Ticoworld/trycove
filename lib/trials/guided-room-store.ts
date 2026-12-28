@@ -108,7 +108,7 @@ function parseDefinition(snapshot: string) {
   return result.success ? result.data as GuidedTrialDefinition : null;
 }
 
-type GuidedTrialDatabase = typeof db;
+type GuidedTrialDatabase = Pick<typeof db,'transaction'|'select'>;
 
 export function createGuidedTrialStore(database: GuidedTrialDatabase = db) {
   async function addReceipt(tx: Parameters<Parameters<GuidedTrialDatabase['transaction']>[0]>[0], session: GuidedTrialSession, definition: GuidedTrialDefinition, events: GuidedTrialEvent[], createdAt: Date) {

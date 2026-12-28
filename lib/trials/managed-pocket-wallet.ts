@@ -37,7 +37,7 @@ export function sealManagedWallet(resourceId:string,privateKey:string) {
   return [nonce,cipher.getAuthTag(),encrypted].map(value=>value.toString('base64url')).join('.');
 }
 
-function openManagedWallet(resourceId:string,sealed:string) {
+export function openManagedWallet(resourceId:string,sealed:string) {
   const [nonce,tag,encrypted] = sealed.split('.').map(value=>Buffer.from(value,'base64url'));
   const cipher = createDecipheriv('aes-256-gcm',vaultKey(),nonce);
   cipher.setAAD(Buffer.from(resourceId));

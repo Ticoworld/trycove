@@ -1,5 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {readFile} from 'node:fs/promises';
+import {Transaction} from '@ckb-ccc/core';
 import {PGlite} from '@electric-sql/pglite';
 import {drizzle} from 'drizzle-orm/pglite';
 import {drizzle as pgDrizzle} from 'drizzle-orm/node-postgres';
@@ -12,8 +13,16 @@ import {claimPreparedResource,getPreparedResource} from '../lib/trials/prepared-
 import {prepareResourceForSession} from '../lib/trials/prepared-entry';
 import {consumeTrialResourceClaim,TRIAL_RESOURCE_CLAIM_LIMIT,TRIAL_RESOURCE_CLAIM_WINDOW_MS} from '../lib/trials/resource-claim-throttle';
 import {issuePlaygroundHandoff,redeemPlaygroundHandoff} from '../lib/trials/playground-handoffs';
-import {sealManagedWallet} from '../lib/trials/managed-pocket-wallet';
+import {readManagedWallet,sealManagedWallet} from '../lib/trials/managed-pocket-wallet';
 import {reserveRoomPocket} from '../experiments/khie-repro/room-pocket-inventory';
+import {matchesQuotaCellCapability,quotaCellHandoffUrl} from '../lib/trials/public-quota-cell';
+import {readApprovalRoom as readQuotaCellApproval,decideApproval,postReceiverRequest} from '../app/api/quota-cell/wallet/handlers';
+
+const roomCookie=vi.hoisted(()=>({token:''}));
+vi.mock('next/headers',async importOriginal=>({
+ ...await importOriginal<typeof import('next/headers')>(),
+ cookies:async()=>({get:()=>({value:roomCookie.token})}),
+}));
 
 describe('prepared trial resources',()=>{
  it('authorizes sessions, assigns exclusively, resumes and expires without putting access in receipts',async()=>{
@@ -34,6 +43,8 @@ describe('prepared trial resources',()=>{
    await client.exec(await readFile('migrations/0027_shared_resource_launch_urls.sql','utf8'));
    await client.exec(await readFile('migrations/0035_managed_quota_cell_wallets.sql','utf8'));
    await client.exec(await readFile('migrations/0038_managed_quota_cell_admissions.sql','utf8'));
+   await client.exec(await readFile('migrations/0039_trial_account_owners.sql','utf8'));
+   await client.exec(await readFile('migrations/0040_quota_cell_approvals.sql','utf8'));
    await client.exec(await readFile('migrations/0018_identity.sql','utf8'));
    await client.exec(await readFile('migrations/0028_builder_registry.sql','utf8'));
   await client.exec(await readFile('migrations/0029_structured_trial_evidence.sql','utf8'));
@@ -199,6 +210,61 @@ describe('prepared trial resources',()=>{
    vi.stubEnv('TRYCOVE_QUOTA_CELL_CONCURRENT_ADMISSIONS','2');
    expect(await claimPreparedResource(waiter.sessionId,managed,waiter.accessToken,database)).toBeNull();
    vi.stubEnv('TRYCOVE_QUOTA_CELL_DAILY_ADMISSIONS','2');
+   vi.stubEnv('TRYCOVE_CONTROLLED_FUNDING','1');
+   vi.stubEnv('TRYCOVE_PUBLIC_QUOTA_CELL','1');
+   vi.stubEnv('TRYCOVE_QUOTA_CELL_RECEIVER_ORIGIN','https://example.com');
+   vi.stubEnv('TRYCOVE_QUOTA_CELL_DAILY_CAPITAL_CKB','797');
+   expect(await claimPreparedResource(waiter.sessionId,managed,waiter.accessToken,database)).toBeNull();
+   const assignment=managedClaims.find(Boolean)!;
+   const handoff=new URL(quotaCellHandoffUrl(assignment,'0x'+'1'.repeat(64))!);
+   const capability=new URLSearchParams(handoff.hash.slice(1)).get('trycoveWallet')!;
+   expect(handoff.search).not.toContain(capability);
+   expect(matchesQuotaCellCapability(assignment,handoff.origin,capability)).toBe(true);
+   expect(matchesQuotaCellCapability({...assignment,assignedSessionId:waiter.sessionId},handoff.origin,capability)).toBe(false);
+   expect(matchesQuotaCellCapability(assignment,'https://unrelated.example',capability)).toBe(false);
+   const singleton=globalThis as typeof globalThis & {tcDb?:typeof db};
+   const originalDatabase=singleton.tcDb;
+   singleton.tcDb=database;
+   try{
+    const api='https://trycove.example/api/quota-cell/wallet';
+    const query=new URLSearchParams({packId:managed,sessionId:managedWinner.sessionId});
+    const connection={sessionId:managedWinner.sessionId,kind:'connect'};
+    const receive=(origin:string,token:string,body:unknown=connection)=>postReceiverRequest(new Request(api,{method:'POST',
+     headers:{origin,authorization:'Bearer '+token},body:JSON.stringify(body)}));
+    const decide=(kind='connect',decision='approved',site='same-origin')=>decideApproval(new Request('http://internal.example/wallet/approvals',{method:'POST',
+     headers:{origin:'https://trycove.example','sec-fetch-site':site},
+     body:JSON.stringify({...connection,kind,packId:managed,decision})}));
+    expect((await receive('https://unrelated.example',capability)).status).toBe(403);
+    expect((await receive(handoff.origin,'x'.repeat(43))).status).toBe(403);
+    expect(await (await receive(handoff.origin,capability)).json()).toEqual({state:'pending'});
+    roomCookie.token=waiter.accessToken;
+    expect((await readQuotaCellApproval(new Request(api+'?'+query))).status).toBe(403);
+    expect((await decide()).status).toBe(403);
+    roomCookie.token=managedWinner.accessToken;
+    expect(await (await readQuotaCellApproval(new Request(api+'?'+query))).json())
+     .toEqual({approvals:[{kind:'connect',state:'pending'}]});
+    expect((await decide('connect','approved','cross-site')).status).toBe(403);
+    expect((await decide()).status).toBe(200);
+    expect((await decide()).status).toBe(409);
+    expect(await (await receive(handoff.origin,capability)).json())
+     .toMatchObject({state:'approved',address:expect.stringMatching(/^ckt/),publicKey:expect.stringMatching(/^0x/)});
+    const wallet=await readManagedWallet(assignment.id,database);
+    const output=(args:string)=>({capacity:6100000000n,lock:{args,hashType:'type' as const,codeHash:'0x'+'3'.repeat(64)}});
+    const outputs=[output('0x'),output(wallet.pocket!),output(wallet.recipient!),output('0x')];
+    const transaction=Transaction.from({outputs,outputsData:Array(4).fill('0x')}).toHex();
+    const payment={...connection,kind:'payment',transaction};
+    expect(await (await receive(handoff.origin,capability,payment)).json()).toEqual({state:'pending'});
+    expect((await readQuotaCellApproval(new Request(api+'?'+query))).status).toBe(200);
+    expect(await (await readQuotaCellApproval(new Request(api+'?'+query))).json()).toEqual({
+     approvals:expect.arrayContaining([{kind:'connect',state:'approved'},{kind:'payment',state:'pending'}]),
+    });
+    roomCookie.token=waiter.accessToken;
+    expect((await decide('payment','rejected')).status).toBe(403);
+    roomCookie.token=managedWinner.accessToken;
+    expect((await decide('payment','rejected')).status).toBe(200);
+    expect(await (await receive(handoff.origin,capability,payment)).json()).toEqual({state:'rejected'});
+   }finally{singleton.tcDb=originalDatabase;roomCookie.token='';}
+   vi.stubEnv('TRYCOVE_QUOTA_CELL_DAILY_CAPITAL_CKB','1594');
    expect(managedIds).toContain((await claimPreparedResource(waiter.sessionId,managed,waiter.accessToken,database))?.id);
    const exhausted=await store.createSession(managed,true);
    expect(await claimPreparedResource(exhausted.sessionId,managed,exhausted.accessToken,database)).toBeNull();

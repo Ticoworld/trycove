@@ -16,6 +16,9 @@ import {LeadLine} from '../../../components/lead-line';
 import {TrialReadiness} from './readiness';
 import {trialAdmissionsPaused} from '../../../../lib/trials/admissions';
 import {fundedEnrollmentCode,fundedParticipant,fundedRoom} from '../../../../lib/trials/funded-admission';
+import {publicQuotaCell} from '../../../../lib/trials/public-quota-cell';
+import {authenticatedUser} from '../../../../lib/authorization';
+import {recoverableWalletProfile} from '../../../../lib/trials/recoverable-wallet-profile';
 import styles from './room.module.css';
 
 export const dynamic='force-dynamic';
@@ -57,10 +60,14 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
     listPublishedTrials(),
   ]);
   const {product: app, application, tasks, readiness, request, prerequisites, safety} = definition;
-  const restricted=fundedRoom(definition.id);
-  const hasCode=restricted||definition.id===process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK;
-  const participant=restricted ? await fundedParticipant() : null;
-  const canEnroll=available&&(!restricted||Boolean(participant))&&(!hasCode||Boolean(fundedEnrollmentCode(definition.id)));
+  const funded=fundedRoom(definition.id);
+  const recoverable=funded?recoverableWalletProfile(definition):null;
+  const publicEntry=publicQuotaCell(definition.id)||recoverable?.admission==='session';
+  const restricted=!publicEntry&&funded;
+  const hasCode=!publicEntry&&!recoverable&&(restricted||definition.id===process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK);
+  const participant=restricted ? await (recoverable?authenticatedUser():fundedParticipant()) : null;
+  const canEnroll=available&&(!definition.preparedResource?.transactionPolicy||Boolean(recoverable))&&
+    (!restricted||Boolean(participant))&&(!hasCode||Boolean(fundedEnrollmentCode(definition.id)));
   const label = siblingLabel(definition, rooms);
   return <><TrailBar href="/trials">all trials</TrailBar><div className="bleed">
     <section className={styles.top}>
@@ -69,9 +76,11 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
         <h1>Try {app.name}</h1>
         <p>{definition.description}</p>
         {state !== 'published' && <p className={styles.closed} role="status">{state === 'paused' ? 'Paused for now.' : 'Closed to new testers.'}</p>}
-        {restricted&&!participant&&available ? <p>Funded access is by invitation. <a href="/account">Sign in</a> with your invited account.</p> :
+        {restricted&&!participant&&available ? recoverable
+          ? <p><a href="/account">Sign in</a> to use a prepared Pudge wallet.</p>
+          : <p>Funded access is by invitation. <a href="/account">Sign in</a> with your invited account.</p> :
           !canEnroll && <p className={styles.closed} role="status">This can’t be started right now.</p>}
-        <GuidedTrialStart previewProtected={hasCode} packId={definition.id} enrollmentOpen={state === 'published' && canEnroll && readiness?.availability !== 'unavailable'}/>
+        <GuidedTrialStart publicEntry={publicEntry} applicationName={application.name} previewProtected={hasCode} packId={definition.id} enrollmentOpen={state === 'published' && canEnroll && readiness?.availability !== 'unavailable'}/>
       </div>
       <div className={styles.line}><h2>{tasks.length} {tasks.length === 1 ? 'step' : 'steps'}</h2><LeadLine label="Steps in this trial" marks={tasks.map(task => ({id: task.id, label: task.title}))}/></div>
     </section>

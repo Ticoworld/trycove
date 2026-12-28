@@ -3,7 +3,7 @@ import {feedbackExportPath,feedbackRequest} from '../../../../../../lib/handoffs
 import {notFound} from 'next/navigation';
 import {db} from '../../../../../../lib/db';
 import {isPudgeTrial,type GuidedTrialStatus} from '../../../../../../lib/trials/room-definitions';
-import {feedbackListingConsents,handoffReports,trialParticipations} from '../../../../../../lib/schema';
+import {feedbackListingConsents,handoffReports,quotaCellApprovals,trialParticipations} from '../../../../../../lib/schema';
 import {eq} from 'drizzle-orm';
 import {TrialStudio} from './trial-studio';
 import Link from 'next/link';
@@ -19,9 +19,12 @@ import {TransactionCheck} from './transaction-check';
 import {checkSessionAvailability} from './availability-action';
 import {ActionForm} from '../../../../../account/action-form';
 import {pudgeFundingEnabled} from '../../../../../../lib/trials/pudge-funding';
+import {recoverableWalletProfile} from '../../../../../../lib/trials/recoverable-wallet-profile';
 import {KhieTemporaryWalletProviderSlot} from './khie-provider-slot';
 import {readManagedWallet,usesManagedPocket} from '../../../../../../lib/trials/managed-pocket-wallet';
 import {checkManagedPocketResult} from './managed-pocket-result';
+import {publicQuotaCell,quotaCellHandoffUrl} from '@/lib/trials/public-quota-cell';
+import {QuotaCellApproval} from './quota-cell-approval';
 import {scenarioPreviewAccess} from '@/lib/trials/scenario-preview-access';
 import styles from './studio.module.css';
 export const dynamic='force-dynamic';
@@ -38,7 +41,25 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
  const pocketUrl=wallet?.pocket&&resource?.assigned ? new URL(resource.assigned.launchUrl) : null;
  if(pocketUrl&&wallet?.pocket)pocketUrl.searchParams.set('pocket',wallet.pocket);
  const walletOnly=loaded.definition.preparedResource?.walletOnly===true;
+ const recoverable=Boolean(recoverableWalletProfile(loaded.definition));
  const latest=Object.fromEntries(loaded.definition.tasks.map(task=>{const event=loaded.events.filter(e=>e.taskId===task.id).at(-1);return [task.id,event?{status:event.status as GuidedTrialStatus,note:event.note,failureEvidence:event.failureEvidence}:null]}));
+ if(managed&&publicQuotaCell(packId)){
+  const launchUrl=resource?.assigned&&wallet?.pocket&&!loaded.session.completedAt?quotaCellHandoffUrl(resource.assigned,wallet.pocket):null;
+  const approvals=await db.select({kind:quotaCellApprovals.kind,state:quotaCellApprovals.state,
+   hash:quotaCellApprovals.hash,confirmedAt:quotaCellApprovals.confirmedAt})
+   .from(quotaCellApprovals).where(eq(quotaCellApprovals.sessionId,sessionId));
+  const payment=approvals.find(row=>row.kind==='payment'&&row.confirmedAt);
+  const initial={approvals:approvals.map(({kind,state})=>({kind,state})),
+   receipt:payment?.hash?{hash:payment.hash,confirmed:true}:undefined};
+  return <div className="bleed stack">
+   <h1>Try QuotaCell</h1>
+   <QuotaCellApproval packId={packId} sessionId={sessionId} launchUrl={launchUrl} initial={initial}>
+    <TrialStudio packId={packId} sessionId={sessionId} definition={loaded.definition} initialAnswers={latest}
+     finished={!!loaded.session.completedAt} receiptIntact={loaded.receiptIntact}
+     receipts={loaded.receipts.map(r=>({version:r.version,sha256:r.receiptSha256,createdAt:r.createdAt.toISOString(),receipt:r.receipt}))}/>
+   </QuotaCellApproval>
+  </div>;
+ }
  const [user, [participation], workbench] = await Promise.all([
   authenticatedUser(),
   db.select({sessionId: trialParticipations.sessionId}).from(trialParticipations).where(eq(trialParticipations.sessionId,sessionId)),
@@ -49,8 +70,40 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
   db.select({id:handoffReports.id,shareToken:handoffReports.shareToken,createdAt:handoffReports.createdAt,revokedAt:handoffReports.revokedAt, listed:feedbackListingConsents.reportId}).from(handoffReports).leftJoin(feedbackListingConsents,eq(feedbackListingConsents.reportId,handoffReports.id)).where(eq(handoffReports.sessionId,sessionId)),
  ]):[null,[]];
  const canProvision=resource ? 'provision' in resource && Boolean((resource as {provision?:boolean}).provision) : false;
- return <div className="bleed"><TrialStudio packId={packId} sessionId={sessionId} definition={loaded.definition} initialAnswers={latest} finished={!!loaded.session.completedAt} receiptIntact={loaded.receiptIntact} receipts={loaded.receipts.map(r=>({version:r.version,sha256:r.receiptSha256,createdAt:r.createdAt.toISOString(),receipt:r.receipt}))} resource={resource && <section id="prepared-resource" className={styles.access}><h2>Test access</h2>{(managed||loaded.definition.readiness?.wallet==='mobile-wallet')&&resource?.assigned&&!loaded.session.completedAt&&<KhieTemporaryWalletProviderSlot packId={packId} sessionId={sessionId} resourceId={resource.assigned.id} showRelay={walletOnly}/>}<p>{loaded.definition.preparedResource?.description}</p>{resource.assigned ? <><p>{resource.assigned.label} · {resource.assigned.expiresAt && <RemainingTime expiresAt={resource.assigned.expiresAt.toISOString()}/>}</p>{managed&&pocketUrl&&!loaded.session.completedAt?<a className="button" href={pocketUrl.href} target="_blank" rel="noreferrer">{loaded.definition.preparedResource?.launchLabel ?? 'Open prepared Pocket'}</a>:walletOnly&&!loaded.session.completedAt?<a className="button" href={loaded.definition.application.url} target="_blank" rel="noreferrer">{loaded.definition.preparedResource?.launchLabel ?? `Open ${loaded.definition.application.name}`}</a>:resource.assigned.kind==='identity'&&!loaded.session.completedAt?<PlaygroundLaunch packId={packId} sessionId={sessionId} launchUrl={resource.assigned.launchUrl} label={loaded.definition.preparedResource?.launchLabel ?? `Open ${loaded.definition.application.name}`}/>:resource.assigned.kind==='identity'?<p>Playground session completed.</p>:<a className="button" href={resource.assigned.launchUrl} target="_blank" rel="noreferrer">Open test access</a>}</> : loaded.session.completedAt ? <p>This session is complete.</p> : canProvision ? <PlaygroundLaunch packId={packId} sessionId={sessionId} launchUrl={new URL(loaded.definition.application.url).href} label={loaded.definition.preparedResource?.launchLabel ?? `Open ${loaded.definition.application.name}`} provision/> : <><p>{resource.expired?'Your access has expired. You can still report what happened.':resource.available?'Test access is ready.':'No test access is available right now. You can still report a blocker.'}</p><ClaimButton action={claimResource} packId={packId} sessionId={sessionId} disabled={!resource.available} label={loaded.definition.preparedResource?.claimLabel ?? "Get test access"}/></>}</section>}/>
- <div className={styles.after}>{walletOnly&&<TransactionCheck packId={packId} sessionId={sessionId} prepared/>}{managed&&resource?.assigned&&<ActionForm action={checkManagedPocketResult.bind(null,packId,sessionId)}><button type="submit" className="button secondary">Verify Pocket payment</button></ActionForm>}
+ const campaign=Boolean(loaded.definition.preparedResource?.transactionPolicy);
+ const walletResource=resource?.assigned;
+ const testAccess=resource&&<section id="prepared-resource" className={styles.access}>
+  <h2>Test access</h2>
+  {campaign&&!walletResource&&!resource.pending&&<KhieTemporaryWalletProviderSlot packId={packId} sessionId={sessionId} resourceId="" durableApprovals receiptOnly/>}
+  {(managed||loaded.definition.readiness?.wallet==='mobile-wallet')&&walletResource&&(!loaded.session.completedAt||campaign)&&
+    <KhieTemporaryWalletProviderSlot packId={packId} sessionId={sessionId} resourceId={walletResource.id} showRelay={walletOnly}
+      durableApprovals={campaign} receiptOnly={Boolean(loaded.session.completedAt)}/>}
+  <p>{loaded.definition.preparedResource?.description}</p>
+  {walletResource ? <>
+    <p>{walletResource.label} · {walletResource.expiresAt&&<RemainingTime expiresAt={walletResource.expiresAt.toISOString()}/>}</p>
+    {managed&&pocketUrl&&!loaded.session.completedAt ?
+      <a className="button" href={pocketUrl.href} target="_blank" rel="noreferrer">{loaded.definition.preparedResource?.launchLabel??'Open prepared Pocket'}</a> :
+      walletOnly&&!loaded.session.completedAt ?
+        <a className="button" href={loaded.definition.application.url} target="_blank" rel="noreferrer">{loaded.definition.preparedResource?.launchLabel??`Open ${loaded.definition.application.name}`}</a> :
+        walletResource.kind==='identity'&&!loaded.session.completedAt ?
+          <PlaygroundLaunch packId={packId} sessionId={sessionId} launchUrl={walletResource.launchUrl} label={loaded.definition.preparedResource?.launchLabel??`Open ${loaded.definition.application.name}`}/> :
+          walletResource.kind==='identity' ? <p>Playground session completed.</p> :
+            <a className="button" href={walletResource.launchUrl} target="_blank" rel="noreferrer">Open test access</a>}
+  </> : loaded.session.completedAt ? <p>This session is complete.</p> :
+    resource.pending ? <p role="status">Your Pudge wallet is being funded. Reload this session to check its status.</p> :
+      canProvision ? <PlaygroundLaunch packId={packId} sessionId={sessionId} launchUrl={new URL(loaded.definition.application.url).href}
+        label={loaded.definition.preparedResource?.launchLabel??`Open ${loaded.definition.application.name}`} provision/> : <>
+        <p>{resource.expired?'Your access has expired. You can still report what happened.':resource.available?'Test access is ready.':'No test access is available right now. You can still report a blocker.'}</p>
+        {!campaign&&<ClaimButton action={claimResource} packId={packId} sessionId={sessionId} disabled={!resource.available}
+          label={loaded.definition.preparedResource?.claimLabel??'Get test access'}/>}
+      </>}
+ </section>;
+ return <div className="bleed">{campaign&&testAccess}
+  <TrialStudio packId={packId} sessionId={sessionId} definition={loaded.definition} initialAnswers={latest}
+   finished={!!loaded.session.completedAt} receiptIntact={loaded.receiptIntact}
+   receipts={loaded.receipts.map(r=>({version:r.version,sha256:r.receiptSha256,createdAt:r.createdAt.toISOString(),receipt:r.receipt}))}
+   resource={campaign?undefined:testAccess}/>
+ <div className={styles.after}>{walletOnly&&!loaded.definition.preparedResource?.transactionPolicy&&<TransactionCheck packId={packId} sessionId={sessionId} prepared/>}{managed&&resource?.assigned&&<ActionForm action={checkManagedPocketResult.bind(null,packId,sessionId)}><button type="submit" className="button secondary">Verify Pocket payment</button></ActionForm>}
  {workbench&&<Link className="button secondary" href={`/trials/rooms/${encodeURIComponent(packId)}/sessions/${encodeURIComponent(sessionId)}/ckb`}>Open CKB workbench</Link>}
  {packId===process.env.TRYCOVE_FIBER_TRIAL_PACK&&<a className="button secondary" href={`/trials/rooms/${encodeURIComponent(packId)}/sessions/${encodeURIComponent(sessionId)}/fiber`}>Open Fiber playground</a>}
  {!!loaded.session.completedAt&&request&&<FeedbackHandoff productName={loaded.definition.product.name} packId={packId} sessionId={sessionId} items={loaded.definition.tasks.map(t=>({taskId:t.id,title:t.title,outcome:latest[t.id]?.status??'not_recorded',note:latest[t.id]?.note??'',expected:t.expected,failureEvidence:latest[t.id]?.failureEvidence??''}))} request={request.text} requestKind={request.kind} requestVerification={request.verification} sourceUrl={request.sourceUrl} startedAt={loaded.session.startedAt.toISOString()} completedAt={loaded.session.completedAt.toISOString()} environment={loaded.definition.application.network} versionLimitations={loaded.definition.application.version} prerequisites={loaded.definition.prerequisites??[]} existingReports={reportRows.map(r=>({id:r.id,createdAt:r.createdAt.toISOString(),revoked:!!r.revokedAt,url:`/share/${r.shareToken}`,exportUrl:feedbackExportPath(packId,sessionId,r.id)}))}/>}
@@ -70,7 +123,7 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
  <details className={styles.trouble}><summary>Having trouble?</summary><div className="stack">
    <ActionForm action={checkSessionAvailability.bind(null,packId,sessionId)}><button type="submit" className="button secondary">Check if the app is up</button></ActionForm>
    {!walletOnly&&isPudgeTrial(loaded.definition)&&<TransactionCheck packId={packId} sessionId={sessionId}/>}
-   {pudgeFundingEnabled()&&packId!==process.env.TRYCOVE_FIBER_TRIAL_PACK&&<PudgeRequest packId={packId} sessionId={sessionId} version={Number(loaded.session.definitionVersion)} userId={user?.id} preparation={loaded.definition.readiness?.pudgePreparation} finished={!!loaded.session.completedAt}/>}
+   {pudgeFundingEnabled()&&!recoverable&&packId!==process.env.TRYCOVE_FIBER_TRIAL_PACK&&<PudgeRequest packId={packId} sessionId={sessionId} version={Number(loaded.session.definitionVersion)} userId={user?.id} preparation={loaded.definition.readiness?.pudgePreparation} finished={!!loaded.session.completedAt}/>}
  </div></details>
  </div></div>;
 }

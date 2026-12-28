@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Address,ClientPublicTestnet,Signer,SignerCkbPublicKey,SignerJsonRpcProviderSession,SignerSignType,SignerType,Transaction,type BytesLike,type TransactionLike} from '@ckb-ccc/core';
 
 type WalletResource = {packId:string;sessionId:string;resourceId:string};
@@ -19,6 +19,7 @@ async function requestWalletApproval(endpoint:string,body:object,signal?:AbortSi
 }
 
 class ServerSigner extends Signer {
+  private identity:Promise<{address:string;publicKey:string}>|undefined;
   constructor(client:ClientPublicTestnet,private readonly resource:WalletResource) {
     super(client);
   }
@@ -50,7 +51,14 @@ class ServerSigner extends Signer {
     return Transaction.from(response.transaction as TransactionLike);
   }
 
-  private async walletIdentity():Promise<{address:string;publicKey:string}> {
+  private walletIdentity():Promise<{address:string;publicKey:string}> {
+    return this.identity??=this.fetchWalletIdentity().catch(error=>{
+      this.identity=undefined;
+      throw error;
+    });
+  }
+
+  private async fetchWalletIdentity():Promise<{address:string;publicKey:string}> {
     const query = new URLSearchParams(this.resource);
     const response = await fetch(this.endpoint+'/address?'+query,{cache:'no-store'});
     if (!response.ok) throw new Error('Temporary wallet unavailable.');
@@ -80,6 +88,9 @@ export function KhieTemporaryWalletProvider({packId,sessionId,resourceId,showRel
   const [deciding,setDeciding]=useState(false);
   const [relayAttempt,retryRelay]=useState(0);
   const [relayUnavailable,setRelayUnavailable]=useState(false);
+  const pairWithApplication=useRef<((code:string)=>Promise<boolean>)|null>(null);
+  const [applicationCode,setApplicationCode]=useState('');
+  const [pairing,setPairing]=useState(false);
   const requests=walletRequests(packId,sessionId);
 
   useEffect(()=>{
@@ -113,10 +124,18 @@ export function KhieTemporaryWalletProvider({packId,sessionId,resourceId,showRel
         confirmRequest:async (request,options) => {
           if(!durableApprovals)return window.confirm(request.method === 'sign_transaction'
             ? 'Approve this transaction with the temporary Trycove wallet?' : 'Approve this wallet request?');
-          if(request.method==='sign_message'||request.method==='connect'&&request.networkId!=='ckb-testnet')return false;
+          if(request.method==='sign_message')return false;
+          if(request.method==='connect'&&request.networkId!=='ckb-testnet'){
+            updateStatus('The application requested a different network. Select CKB testnet in its wallet connector and reconnect.');
+            return false;
+          }
           const kind=request.method==='connect'?'connect':'payment';
           const result=await requestWalletApproval(requests,request.method==='connect'?{action:kind}:
-            {action:kind,transaction:request.transaction.toHex()},options?.signal);
+            {action:kind,transaction:request.transaction.toHex()},options?.signal).catch(error=>{
+              updateStatus('Trycove could not save the wallet approval. Retry the request from the application.');
+              throw error;
+            });
+          if(result.state==='pending')updateStatus('Wallet approval ready for review.');
           while(active&&!options?.signal?.aborted&&result.state==='pending'){
             const response=await fetch(requests,{cache:'no-store',signal:options?.signal});
             if(response.ok){
@@ -139,6 +158,7 @@ export function KhieTemporaryWalletProvider({packId,sessionId,resourceId,showRel
         onUnpaired:() => updateStatus('Wallet disconnected.'),
         onError:error => updateStatus(error.message),
       });
+      pairWithApplication.current=code=>session.value.pair(code);
       dispose = async () => {
         try {await session.dispose();}
         finally {await provider.dispose();}
@@ -158,7 +178,7 @@ export function KhieTemporaryWalletProvider({packId,sessionId,resourceId,showRel
       if(active)setRelayUnavailable(true);
     });
 
-    return () => {active = false;void dispose().catch(() => undefined);};
+    return () => {active = false;pairWithApplication.current=null;void dispose().catch(() => undefined);};
   },[packId,sessionId,resourceId,configuredRelay,durableApprovals,receiptOnly,requests,relayAttempt]);
 
   const pending=wallet?.approvals.find(approval=>approval.state==='pending');
@@ -233,6 +253,25 @@ export function KhieTemporaryWalletProvider({packId,sessionId,resourceId,showRel
       }}>Copy pairing code</button>
       {copyStatus&&<p role="status">{copyStatus}</p>}
       <textarea readOnly value={endpoint} aria-label="Khie pairing code" onFocus={event=>event.currentTarget.select()}/>
+      {durableApprovals&&<div className="stack">
+        <label>Application pairing code
+          <textarea value={applicationCode} autoComplete="off" spellCheck={false} maxLength={8192}
+            onChange={event=>setApplicationCode(event.currentTarget.value)}/>
+        </label>
+        <button type="button" className="button secondary" disabled={pairing||!applicationCode.trim()}
+          onClick={async()=>{
+            const pair=pairWithApplication.current;
+            if(!pair)return;
+            setPairing(true);
+            const value=applicationCode.trim();
+            setApplicationCode('');
+            setCopyStatus('');
+            try {
+              if(!await pair(value))setCopyStatus('The application could not be paired. Copy its current Khie code and retry.');
+            }catch{setCopyStatus('The application could not be paired. Copy its current Khie code and retry.');}
+            finally{setPairing(false);}
+          }}>{pairing?'Pairing…':'Pair from Trycove'}</button>
+      </div>}
     </details>}
   </section>;
 }

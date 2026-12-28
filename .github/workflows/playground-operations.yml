@@ -40,6 +40,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.TRYCOVE_WALLET_RECOVERY_DATABASE_URL }}
           TRYCOVE_MANAGED_WALLET_KEY: ${{ secrets.TRYCOVE_MANAGED_WALLET_KEY }}
+          TRYCOVE_RECOVERY_POOL_ID: ${{ vars.TRYCOVE_PUDGE_SLOT2_POOL }}
         run: |
           if [[ -n "$DATABASE_URL" && -n "$TRYCOVE_MANAGED_WALLET_KEY" ]]; then
             timeout 90s pnpm exec tsx scripts/recover-trial-wallets.ts

@@ -55,6 +55,10 @@ it('isolates anonymous CrowdCell sessions and reuses a single reservation under 
     const chain={pudgeAddress:async (value:string)=>value,pudgeBalance:async()=>988n*100_000_000n};
     expect(await store.loadSession(first.sessionId,second.accessToken)).toBeNull();
     await expect(reserveRecoverableWallet(first.sessionId,second.accessToken,database,chain)).resolves.toBe(false);
+    await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).resolves.toBe(false);
+    await database.insert(schema.trialWalletRecoveryHealth).values({poolId,checkedAt:new Date(Date.now()-71*60_000)});
+    await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).resolves.toBe(false);
+    await database.update(schema.trialWalletRecoveryHealth).set({checkedAt:new Date()}).where(eq(schema.trialWalletRecoveryHealth.poolId,poolId));
     await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).resolves.toBe(true);
     await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).resolves.toBe(true);
     await expect(reserveRecoverableWallet(second.sessionId,second.accessToken,database,chain)).resolves.toBe(false);

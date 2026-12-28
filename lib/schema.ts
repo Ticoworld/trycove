@@ -32,6 +32,10 @@ export const recoverableTrialWallets=pgTable('recoverable_trial_wallets',{
     retainedShannons:string;recoveredShannons:string;recoveryFeeShannons:string;
   }>(),
 });
+export const trialWalletRecoveryHealth=pgTable('trial_wallet_recovery_health',{
+  poolId:uuid('pool_id').primaryKey().references(()=>pudgePools.id),
+  checkedAt:timestamp('checked_at',{withTimezone:true}).notNull(),
+});
 export const trialResourceClaimLimits=pgTable('trial_resource_claim_limits',{bucketKey:text('bucket_key').primaryKey(),windowStartedAt:timestamp('window_started_at',{withTimezone:true}).notNull(),attempts:integer('attempts').notNull()},t=>[index('trial_resource_claim_limits_window_idx').on(t.windowStartedAt)]);
 export const playgroundHandoffs=pgTable('playground_handoffs',{digest:text('digest').primaryKey(),resourceId:text('resource_id').notNull(),sessionId:text('session_id').notNull(),applicationOrigin:text('application_origin').notNull(),applicationId:text('application_id').notNull().default('legacy'),expiresAt:timestamp('expires_at',{withTimezone:true}).notNull(),consumedAt:timestamp('consumed_at',{withTimezone:true})});
 export const projects=pgTable('projects',{id:text('id').primaryKey(),name:text('name').notNull(),description:text('description').notNull(),website:text('website'),repository:text('repository'),sourceUrl:text('source_url').notNull(),revision:text('revision').notNull(),observedAt:timestamp('observed_at',{withTimezone:true}).notNull(),registryState:text('registry_state',{enum:['draft','published']}),moderationHidden:boolean('moderation_hidden').notNull().default(false)});

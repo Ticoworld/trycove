@@ -2,7 +2,7 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import {ClientPublicTestnet,SignerCkbPrivateKey} from '@ckb-ccc/core';
 import {and,eq,gt,isNull} from 'drizzle-orm';
 import {db} from '../db';
-import {guidedTrialSessions,preparedResources,pudgeAllocations,pudgePools,recoverableTrialWallets,trialAccountOwners} from '../schema';
+import {guidedTrialSessions,preparedResources,pudgeAllocations,pudgePools,recoverableTrialWallets,trialAccountOwners,trialWalletRecoveryHealth} from '../schema';
 import {tokenMatches} from './guided-room-store';
 import {openManagedWallet,sealManagedWallet} from './managed-pocket-wallet';
 import {PUDGE_RPC_URL,SHANNONS} from './pudge-chain';
@@ -10,6 +10,8 @@ import {reservePudge} from './pudge-funding';
 import {DefinitionSchema} from './room-definitions';
 import {recoverableWalletProfile} from './recoverable-wallet-profile';
 import {crowdCellCreationLimits} from './crowdcell-campaign-policy';
+
+const recoveryFreshnessMs=70*60_000;
 
 /** Reserve one generated identity and one existing pool allocation together. */
 export async function reserveRecoverableWallet(sessionId:string,token:string,
@@ -30,7 +32,12 @@ export async function reserveRecoverableWallet(sessionId:string,token:string,
     if(!pool || !pool.hostedExpiresAt || pool.packId!==session.packId || pool.packVersion!==Number(session.definitionVersion))return false;
     if(profile.policy==='transfer'&&(!expected||expected.address!==pool.address||BigInt(expected.shannons)!==61n*SHANNONS||
        BigInt(pool.allocationCkb)*SHANNONS<BigInt(expected.shannons)+61n*SHANNONS+1_000_000n))return false;
-    if(profile.policy==='crowdcell-create'&&pool.allocationCkb!==crowdCellCreationLimits.allocationCkb)return false;
+    if(profile.policy==='crowdcell-create'){
+      if(pool.allocationCkb!==crowdCellCreationLimits.allocationCkb)return false;
+      const [health]=await tx.select({checkedAt:trialWalletRecoveryHealth.checkedAt}).from(trialWalletRecoveryHealth)
+        .where(eq(trialWalletRecoveryHealth.poolId,pool.id));
+      if(!health||health.checkedAt.getTime()<Date.now()-recoveryFreshnessMs)return false;
+    }
     if(profile.admission==='session'){
       const active=await tx.select({id:preparedResources.id}).from(preparedResources)
         .innerJoin(recoverableTrialWallets,eq(recoverableTrialWallets.resourceId,preparedResources.id))

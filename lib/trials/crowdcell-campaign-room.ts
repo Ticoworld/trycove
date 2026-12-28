@@ -14,7 +14,7 @@ export function crowdCellCampaignDraft(availability:'available'|'unavailable'='u
     request:{kind:'builder-declared',text:'Trycove organizer trial of the public CrowdCell campaign creation flow.'},
     prerequisites:[],
     tasks:[
-      {id:'connect',title:'Connect the prepared wallet',instructions:'Open CrowdCell and choose Connect Wallet, then Khie. Paste the pairing code from this room and return here to approve the connection.',
+      {id:'connect',title:'Connect the prepared wallet',instructions:'Open CrowdCell and choose Connect Wallet, then Khie. Copy the application pairing code from CrowdCell. In Trycove, open “Pair a compatible CKB application,” paste the code under “Application pairing code,” and choose “Pair from Trycove.” Then approve the connection here.',
         observe:['Whether you could find Khie','Whether switching between Trycove and CrowdCell was clear']},
       {id:'create',title:'Create a test campaign',
         instructions:`Use a test title up to ${limits.titleBytes} UTF-8 bytes and a description up to ${limits.descriptionBytes} bytes. Pick a category, skip Vellum identity, set a goal of 100 CKB and choose a deadline about two hours ahead. Use short plain-text values, since emoji and accented characters can count as multiple bytes. Submit in CrowdCell and return here to approve once.`,

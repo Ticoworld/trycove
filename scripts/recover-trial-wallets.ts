@@ -1,7 +1,7 @@
 import {Address,ClientPublicTestnet,SignerCkbPrivateKey,Transaction} from '@ckb-ccc/core';
 import {and,eq,isNotNull,isNull,lte,or,sql} from 'drizzle-orm';
 import {db} from '../lib/db';
-import {guidedTrialSessions,preparedResources,pudgeAllocations,pudgePools,recoverableTrialWallets,temporaryWalletRequests} from '../lib/schema';
+import {guidedTrialSessions,preparedResources,pudgeAllocations,pudgePools,recoverableTrialWallets,temporaryWalletRequests,trialWalletRecoveryHealth} from '../lib/schema';
 import {openManagedWallet} from '../lib/trials/managed-pocket-wallet';
 import {checkPudge,inspectPudgeTransaction,PUDGE_RPC_URL,pudgeBalance,readVerifiedPudgeTransfer,SHANNONS} from '../lib/trials/pudge-chain';
 import {inspectCrowdCellCreation} from '../lib/trials/crowdcell-campaign-policy';
@@ -99,7 +99,7 @@ async function advanceRecovery(resourceId:string){
 }
 
 type RecoveryTransaction=Parameters<Parameters<typeof db.transaction>[0]>[0];
-type RecoveryRecord={wallet:Pick<typeof recoverableTrialWallets.$inferSelect,'resourceId'|'sessionId'|'sealedKey'|'signedSweep'>;allocation:typeof pudgeAllocations.$inferSelect;
+type RecoveryRecord={wallet:Pick<typeof recoverableTrialWallets.$inferSelect,'resourceId'|'sessionId'|'sealedKey'|'signedSweep'|'retiredAt'>;allocation:typeof pudgeAllocations.$inferSelect;
   pool:typeof pudgePools.$inferSelect};
 
 async function recoverCampaignChange(tx:RecoveryTransaction,{wallet,allocation,pool}:RecoveryRecord,payment:Transaction){
@@ -170,14 +170,32 @@ async function main(){
   if((!process.env.DATABASE_URL && process.env.TRYCOVE_RECOVERY_LOCAL_FIXTURE!=='1')||
     !/^[a-f0-9]{64}$/i.test(process.env.TRYCOVE_MANAGED_WALLET_KEY||''))
     throw Error('An authorized recovery database and wallet vault are required');
+  const poolScope=process.env.TRYCOVE_RECOVERY_POOL_ID;
+  if(poolScope&&!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(poolScope))
+    throw Error('Invalid scoped recovery pool');
   const candidates=await db.select({id:recoverableTrialWallets.resourceId}).from(recoverableTrialWallets)
     .innerJoin(guidedTrialSessions,eq(guidedTrialSessions.id,recoverableTrialWallets.sessionId))
     .innerJoin(preparedResources,eq(preparedResources.id,recoverableTrialWallets.resourceId))
     .innerJoin(pudgeAllocations,eq(pudgeAllocations.sessionId,recoverableTrialWallets.sessionId))
-    .where(recoveryDue(new Date())).limit(5);
+    .where(and(recoveryDue(new Date()),poolScope?eq(pudgeAllocations.poolId,poolScope):undefined)).limit(5);
+  let healthy=true;
   for(const row of candidates) {
-    try{console.log('Pudge wallet recovery',await advanceRecovery(row.id));}
-    catch{console.error('Pudge wallet recovery step failed. The journal is retained.');process.exitCode=1;}
+    try{
+      const result=await advanceRecovery(row.id);
+      if(result.includes('review'))healthy=false;
+      console.log('Pudge wallet recovery',result);
+    }catch{console.error('Pudge wallet recovery step failed. The journal is retained.');process.exitCode=1;healthy=false;}
+  }
+  if(poolScope){
+    if(healthy)await checkPudge().catch(()=>{healthy=false;});
+    if(!healthy){
+      await db.delete(trialWalletRecoveryHealth).where(eq(trialWalletRecoveryHealth.poolId,poolScope));
+      process.exitCode=1;
+      return;
+    }
+    const checkedAt=new Date();
+    await db.insert(trialWalletRecoveryHealth).values({poolId:poolScope,checkedAt})
+      .onConflictDoUpdate({target:trialWalletRecoveryHealth.poolId,set:{checkedAt}});
   }
 }
 

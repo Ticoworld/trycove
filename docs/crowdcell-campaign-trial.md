@@ -25,9 +25,13 @@ After reconciliation, the private room offers a download of the dedicated Pudge 
 
 Unmodified apps use the standard Khie connector. Developers who support the embedded first-party flow can use the [Trycove receiver integration](trycove-receiver.md).
 
+If connecting from CrowdCell stalls, copy CrowdCell's own Khie application code. In the Trycove session, paste it into **Application pairing code**, choose **Pair from Trycove**, and review the connection request. This uses Khie's existing pairing protocol from the other direction.
+
 ## Maintenance release checks
 
 The free GitHub Actions Playground operations workflow already runs on the default branch. The deployed workflow has observer and payout steps. The wallet recovery step is present in the working checkout, and the hosted environment still needs a scoped recovery database credential and private vault access. Keep the Windows task active until the hosted workflow reconciles and verifies a real recovery with the workstation offline.
+
+For the CrowdCell pool, run recovery with `TRYCOVE_RECOVERY_POOL_ID` set to its UUID. A healthy run verifies Pudge and records a pool-specific heartbeat. Anonymous admissions close if that heartbeat is missing, more than 70 minutes old, or cleared by a failed run. Existing sessions and receipts do not depend on the heartbeat.
 
 Keep the campaign room unavailable until a hosted funded run verifies the unmodified frontend, a reloaded receipt, the creator wallet handover and change sweep. Automatic capped replenishment from the owner wallet remains a separate maintenance prerequisite for continued availability.
 

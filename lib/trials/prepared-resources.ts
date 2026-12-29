@@ -1,3 +1,4 @@
+import {minutesUntil,nextUtcDay,type StartRefusal} from './start-refusal';
 import {and,eq,exists,inArray,isNotNull,isNull,sql} from 'drizzle-orm';
 import {db} from '../db';
 import {guidedTrialSessions,managedQuotaCellWallets,preparedResources,pudgeAllocations,recoverableTrialWallets,trialPacks,trialPackVersions} from '../schema';
@@ -21,6 +22,22 @@ const readyManagedPocket=(database:Pick<typeof db,'select'>)=>exists(database.se
  isNotNull(managedQuotaCellWallets.pocket),isNull(managedQuotaCellWallets.recoveredAt))));
 
 // The session and pack-version rows serialize claims, including retries and expiry.
+/** Why no managed Pocket can be handed out right now, if its daily or simultaneous limit is reached. */
+export async function managedPocketRefusal(packId:string,database:Pick<typeof db,'select'>,now=new Date()):Promise<StartRefusal|null> {
+ const day=new Date(now);day.setUTCHours(0,0,0,0);
+ const active=sql`${preparedResources.expiresAt} > ${now.toISOString()} and ${managedQuotaCellWallets.recoveredAt} is null`;
+ const [used]=await database.select({
+  daily:sql<number>`count(*) filter (where ${preparedResources.admittedAt} >= ${day.toISOString()})`.mapWith(Number),
+  active:sql<number>`count(*) filter (where ${active})`.mapWith(Number),
+  nextMs:sql<number>`coalesce(extract(epoch from min(${preparedResources.expiresAt}) filter (where ${active}))*1000,0)`.mapWith(Number),
+ }).from(managedQuotaCellWallets).innerJoin(preparedResources,eq(preparedResources.id,managedQuotaCellWallets.resourceId))
+  .where(eq(preparedResources.packId,packId));
+ const daily=Math.min(managedPocketLimit('TRYCOVE_QUOTA_CELL_DAILY_ADMISSIONS',10),publicQuotaCell(packId)?quotaCellDailyCapitalAdmissions():Infinity);
+ if(used.daily>=daily)return {reason:'day',places:daily||undefined,opensAt:nextUtcDay(now).toISOString()};
+ const places=managedPocketLimit('TRYCOVE_QUOTA_CELL_CONCURRENT_ADMISSIONS',2);
+ return used.active>=places?{reason:'full',places,waitMinutes:used.nextMs?minutesUntil(new Date(used.nextMs),now.getTime()):undefined}:null;
+}
+
 export async function claimPreparedResource(sessionId:string, packId:string, token:string, database:Pick<typeof db,'transaction'>=db, verify=confirmPlaygroundResource) {
  return database.transaction(async tx=>{
   const [session]=await tx.select().from(guidedTrialSessions).where(and(eq(guidedTrialSessions.id,sessionId),eq(guidedTrialSessions.packId,packId))).for('update');
@@ -41,17 +58,7 @@ export async function claimPreparedResource(sessionId:string, packId:string, tok
   if(existing)return existing.expiresAt && existing.expiresAt>now ? existing : null;
   if(trialAdmissionsPaused())return null;
   if(publicQuotaCell(packId)&&(!managed||new URL(parsed.data.application.url).origin!==quotaCellReceiverOrigin()))return null;
-  if(managed){
-   const day=new Date(now);day.setUTCHours(0,0,0,0);
-   const [{daily,active}]=await tx.select({
-    daily:sql<number>`count(*) filter (where ${preparedResources.admittedAt} >= ${day.toISOString()})`.mapWith(Number),
-    active:sql<number>`count(*) filter (where ${preparedResources.expiresAt} > ${now.toISOString()} and ${managedQuotaCellWallets.recoveredAt} is null)`.mapWith(Number),
-   }).from(managedQuotaCellWallets).innerJoin(preparedResources,eq(preparedResources.id,managedQuotaCellWallets.resourceId))
-    .where(eq(preparedResources.packId,packId));
-   if(daily>=managedPocketLimit('TRYCOVE_QUOTA_CELL_DAILY_ADMISSIONS',10)||
-      (publicQuotaCell(packId)&&daily>=quotaCellDailyCapitalAdmissions())||
-      active>=managedPocketLimit('TRYCOVE_QUOTA_CELL_CONCURRENT_ADMISSIONS',2))return null;
-  }
+  if(managed&&await managedPocketRefusal(packId,tx,now))return null;
   const [available]=await tx.select().from(preparedResources).where(and(eq(preparedResources.packId,packId),eq(preparedResources.packVersion,version),eq(preparedResources.enabled,true),eq(preparedResources.retired,false),isNull(preparedResources.assignedSessionId),applicationId ? eq(preparedResources.providerReady,true) : undefined,managed ? readyManagedPocket(tx) : undefined,walletOnlyInventory(parsed.data))).limit(1).for('update');
   if(!available){
    if(!applicationId||managed)return null;

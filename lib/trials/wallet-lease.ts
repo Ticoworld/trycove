@@ -1,6 +1,8 @@
 import {eq} from 'drizzle-orm';
 import {db} from '../db';
 import {preparedResources} from '../schema';
+import {recoverableWalletProfile} from './recoverable-wallet-profile';
+import type {GuidedTrialDefinition} from './room-definitions';
 
 /** How long an unused trial keeps its place after its tester was last seen. */
 export const UNUSED_PLACE_MS=15*60_000;
@@ -8,6 +10,16 @@ export const UNUSED_PLACE_MS=15*60_000;
 /** The longest one trial can hold a prepared wallet, whatever happens in it. */
 export function leaseEnd(session:{startedAt:Date;definitionSnapshot:string}) {
   return new Date(session.startedAt.getTime()+Number(JSON.parse(session.definitionSnapshot).preparedResource?.allocationMinutes??0)*60_000);
+}
+
+/** Whether a trial still holds its prepared wallet, so its tester can pick it up again. */
+export async function trialOpen({session,definition}:{session:{id:string;completedAt:Date|null};definition:GuidedTrialDefinition},
+  database:Pick<typeof db,'select'>=db) {
+  if(session.completedAt)return false;
+  const [resource]=await database.select().from(preparedResources).where(eq(preparedResources.assignedSessionId,session.id));
+  // Other prepared identities are retired as soon as they are handed out, so nobody else can get them.
+  const over=resource?.retired&&recoverableWalletProfile(definition);
+  return Boolean(!over&&resource?.expiresAt&&resource.expiresAt>new Date());
 }
 
 /**

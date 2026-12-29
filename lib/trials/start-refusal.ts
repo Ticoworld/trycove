@@ -14,8 +14,8 @@ const wait=(minutes?:number)=>minutes?`Try again in about ${minutes} minute${min
 export function refusalText({reason,places,waitMinutes,opensAt}:StartRefusal,clock=(iso:string)=>new Date(iso).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})) {
   switch(reason){
     case 'turn':return `A trial was just started on this internet connection. ${wait(waitMinutes)}`;
-    case 'full':return `${places?`All ${places} places are`:'Every place is'} taken right now. ${wait(waitMinutes)}`;
-    case 'day':return `Today’s ${places?`${places} trials`:'trials'} are all used. ${opensAt?`More open at ${clock(opensAt)}.`:'More open tomorrow.'}`;
+    case 'full':return `${places===1?'The only place is':places?`All ${places} places are`:'Every place is'} taken right now. ${wait(waitMinutes)}`;
+    case 'day':return `${places===1?'Today’s only trial is':`Today’s ${places?`${places} trials`:'trials'} are all`} used. ${opensAt?`More open at ${clock(opensAt)}.`:'More open tomorrow.'}`;
     case 'returning':return `Test CKB from earlier trials is still coming back. ${wait(waitMinutes)}`;
     case 'hurry':return 'That was a lot of tries. Wait a minute, then try again.';
     case 'paused':return 'New trials are paused while Trycove checks its test wallet. Please try again later.';

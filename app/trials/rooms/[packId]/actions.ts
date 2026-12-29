@@ -7,10 +7,9 @@ import {createGuidedTrialStore,guidedTrialStore} from '../../../../lib/trials/gu
 import {db} from '../../../../lib/db';
 import {GUIDED_TRIAL_ACCESS_COOKIE, GUIDED_TRIAL_ACCESS_MAX_AGE_SECONDS} from '../../../../lib/trials/room-auth';
 import {managedPocketClaimsPerConnection,usesManagedPocket} from '../../../../lib/trials/managed-pocket-wallet';
-import {claimPreparedResource} from '../../../../lib/trials/prepared-resources';
+import {claimPreparedResource,managedPocketRefusal} from '../../../../lib/trials/prepared-resources';
 import {minutesUntil,nextUtcDay,StartRefused,type StartRefusal} from '../../../../lib/trials/start-refusal';
-import {preparedResources} from '../../../../lib/schema';
-import {eq} from 'drizzle-orm';
+import {trialOpen} from '../../../../lib/trials/wallet-lease';
 import {consumeTrialResourceClaim,trialClaimConnection,trialStartAttemptAllowed,trialTurnReturnsAt} from '../../../../lib/trials/resource-claim-throttle';
 import {prepareResourceForSession} from '../../../../lib/trials/prepared-entry';
 import {trialAdmissionsPaused} from '../../../../lib/trials/admissions';
@@ -74,7 +73,7 @@ export async function startGuidedTrial(packId: string, selfReported: boolean, pr
         const resource=await claimPreparedResource(created.sessionId,packId,created.accessToken,tx);
         const wallet=resource&&await readManagedWallet(resource.id,tx);
         const launchUrl=resource&&wallet?.pocket?quotaCellHandoffUrl(resource,wallet.pocket):null;
-        if(!launchUrl)throw new StartRefused({reason:'full'});
+        if(!launchUrl)throw new StartRefused(await managedPocketRefusal(packId,tx)??{reason:'full'});
         return created;
       });
       return await openSession(packId,result);
@@ -108,9 +107,7 @@ async function earlierStart(secret:string,packId:string,startKey:string) {
   const credentials=startCredentials(secret,packId,startKey);
   const loaded=credentials&&await guidedTrialStore.loadSession(credentials.sessionId,credentials.accessToken);
   if(!loaded)return {credentials};
-  const [resource]=await db.select().from(preparedResources).where(eq(preparedResources.assignedSessionId,credentials.sessionId));
-  const open=!loaded.session.completedAt&&resource&&!resource.retired&&resource.expiresAt&&resource.expiresAt>new Date();
-  return {live:open?{...credentials,startedAt:loaded.session.startedAt}:undefined};
+  return {live:await trialOpen(loaded)?{...credentials,startedAt:loaded.session.startedAt}:undefined};
 }
 
 async function refusedStart(error:unknown,{address,secret}:Connection,packId:string,startKey:string) {

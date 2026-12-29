@@ -14,10 +14,18 @@ export function trialClaimConnection(incoming:Pick<Headers,'get'>) {
  return incoming.get(clientIpHeader)?.trim() || (process.env.NODE_ENV!=='production'?'local-development':'');
 }
 
+const bucket=(ip:string,packId:string,secret:string)=>createHmac('sha256',secret).update(`${packId}\n${ip}`).digest('hex');
+
+/** When this connection may start again, if its turn is used up. */
+export async function trialTurnReturnsAt(ip:string,packId:string,secret:string,database:Pick<typeof db,'select'>=db) {
+ const [row]=await database.select().from(trialResourceClaimLimits).where(eq(trialResourceClaimLimits.bucketKey,bucket(ip,packId,secret)));
+ return row&&new Date(row.windowStartedAt.getTime()+TRIAL_RESOURCE_CLAIM_WINDOW_MS);
+}
+
 export async function consumeTrialResourceClaim(ip:string,packId:string,secret:string,
  database:Pick<typeof db,'transaction'>=db,now=new Date(),provisionClaimLimit?:number,windowMs=TRIAL_RESOURCE_CLAIM_WINDOW_MS) {
  if(secret.length<32)throw new Error('Trial claim throttling is not configured.');
- const bucketKey=createHmac('sha256',secret).update(`${packId}\n${ip}`).digest('hex');
+ const bucketKey=bucket(ip,packId,secret);
  const cutoff=new Date(now.getTime()-windowMs);
  return database.transaction(async tx=>{
   const configured=Number(process.env.TRYCOVE_RESOURCE_CLAIM_LIMIT ?? TRIAL_RESOURCE_CLAIM_LIMIT);
@@ -28,12 +36,12 @@ export async function consumeTrialResourceClaim(ip:string,packId:string,secret:s
    limit=Math.min(requested,Math.max(1,Math.floor(Number(pool.size)/3)));
   }
   await tx.delete(trialResourceClaimLimits).where(lte(trialResourceClaimLimits.windowStartedAt,new Date(now.getTime()-24*60*60_000)));
-  const [bucket]=await tx.insert(trialResourceClaimLimits).values({bucketKey,windowStartedAt:now,attempts:1})
+  const [claim]=await tx.insert(trialResourceClaimLimits).values({bucketKey,windowStartedAt:now,attempts:1})
    .onConflictDoUpdate({target:trialResourceClaimLimits.bucketKey,set:{
     windowStartedAt:sql`CASE WHEN ${trialResourceClaimLimits.windowStartedAt} <= ${cutoff} THEN ${now} ELSE ${trialResourceClaimLimits.windowStartedAt} END`,
     attempts:sql`CASE WHEN ${trialResourceClaimLimits.windowStartedAt} <= ${cutoff} THEN 1 ELSE LEAST(${trialResourceClaimLimits.attempts}+1,${limit+1}) END`,
    }}).returning({attempts:trialResourceClaimLimits.attempts});
-  return bucket.attempts<=limit;
+  return claim.attempts<=limit;
  });
 }
 

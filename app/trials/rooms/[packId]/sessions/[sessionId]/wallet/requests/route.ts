@@ -13,6 +13,7 @@ import {openManagedWallet} from '@/lib/trials/managed-pocket-wallet';
 import {campaignErrorStatus,submitApprovedCampaign} from '@/lib/trials/campaign-signing';
 import {advanceHostedPayout} from '@/lib/trials/pool-maintenance';
 import {endWalletSession} from '@/lib/trials/end-wallet-session';
+import {keepPlace} from '@/lib/trials/wallet-lease';
 import {readWalletSession} from '@/lib/trials/wallet-session-store';
 import {advanceRecovery} from '@/lib/trials/wallet-recovery';
 
@@ -39,11 +40,15 @@ async function context(params:Context['params']){
     .innerJoin(pudgeAllocations,eq(pudgeAllocations.sessionId,preparedResources.assignedSessionId))
     .innerJoin(recoverableTrialWallets,eq(recoverableTrialWallets.resourceId,preparedResources.id))
     .where(eq(preparedResources.assignedSessionId,sessionId));
-  return record?{sessionId,record,completed:Boolean(loaded.trial.session.completedAt)}:null;
+  return record?{sessionId,record,trial:loaded.trial.session,completed:Boolean(loaded.trial.session.completedAt)}:null;
 }
 
 export async function GET(_:Request,{params}:Context){
   const access=await context(params);
+  if(access&&!access.completed){
+    const [asked]=await db.select({kind:quotaCellApprovals.kind}).from(quotaCellApprovals).where(eq(quotaCellApprovals.sessionId,access.sessionId)).limit(1);
+    await keepPlace(access.record.resource,access.trial,Boolean(asked));
+  }
   const session=access&&await readWalletSession(access.sessionId,access.completed);
   return session?response(session):unavailable();
 }
@@ -96,6 +101,7 @@ export async function POST(request:Request,{params}:Context){
       if(input.action==='connect'){
         const previous=approvals.find(row=>row.kind==='connect');
         if(previous&&previous.state!=='rejected')return response({state:previous.state});
+        await keepPlace(current,access.trial,true,tx);
         await tx.insert(quotaCellApprovals).values({sessionId,kind:'connect'})
           .onConflictDoUpdate({target:[quotaCellApprovals.sessionId,quotaCellApprovals.kind],set:{state:'pending'}});
         return response({state:'pending'});

@@ -15,7 +15,10 @@ import {saveTrialDraft,setTrialPackState} from '../lib/trials/trial-packs';
 import {endWalletSession} from '../lib/trials/end-wallet-session';
 import {recoverablePoolExposure} from '../lib/trials/pudge-accounting';
 import {advancePayout,type PayoutChain} from '../lib/trials/payout-journal';
-import {POST} from '../app/trials/rooms/[packId]/sessions/[sessionId]/wallet/requests/route';
+import {GET,POST} from '../app/trials/rooms/[packId]/sessions/[sessionId]/wallet/requests/route';
+import {GET as readStatus} from '../app/trials/rooms/[packId]/sessions/[sessionId]/status/route';
+import {refusalText} from '../lib/trials/start-refusal';
+import {keepPlace,UNUSED_PLACE_MS} from '../lib/trials/wallet-lease';
 import {startGuidedTrial} from '../app/trials/rooms/[packId]/actions';
 
 const fixture=vi.hoisted(()=>({database:null as unknown,balance:vi.fn(),visitor:null as AsyncLocalStorage<string>|null,cookies:new Map<string,string>()}));
@@ -38,7 +41,10 @@ if(url&&(!['127.0.0.1','localhost'].includes(new URL(url).hostname)||new URL(url
 let close:()=>Promise<void>,database:typeof db;
 
 const visitor=fixture.visitor=new AsyncLocalStorage<string>();
-const start=(ip:string)=>visitor.run(ip,()=>startGuidedTrial(draft.id,true));
+const tap=(ip:string,key='')=>visitor.run(ip,()=>startGuidedTrial(draft.id,true,'',key));
+/** The session, or null when the start was refused. */
+const start=async(ip:string,key='')=>{const result=await tap(ip,key);return result&&'sessionId' in result?result:null;};
+const refusal=async(ip:string,key='')=>{const result=await tap(ip,key);return result&&'refused' in result?result.refused:null;};
 const health=(checkedAt:Date)=>database.update(schema.trialWalletRecoveryHealth).set({checkedAt});
 const count=async()=>({sessions:(await database.select().from(schema.guidedTrialSessions)).length,
   allocations:(await database.select().from(schema.pudgeAllocations)).length});
@@ -126,7 +132,7 @@ it('admits one of many simultaneous starts from one connection',async()=>{
 
 it('fills the room exactly under simultaneous starts, and only those admitted use their turn',async()=>{
   const ips=Array.from({length:8},(_,index)=>`203.0.113.${30+index}`);
-  const results=await Promise.all(ips.map(start));
+  const results=await Promise.all(ips.map(ip=>start(ip)));
   expect(results.filter(Boolean)).toHaveLength(3);
   await database.update(schema.preparedResources).set({expiresAt:new Date(0)});
   expect(await start(ips[results.findIndex(result=>!result)])).not.toBeNull();
@@ -206,4 +212,99 @@ it('never ends a trial under an approved payment, even when both arrive together
     await Promise.all((turn%2?calls.reverse():calls).map(call=>call()));
     expect([{open:false,approval:'pending'},{open:true,approval:'approved'}]).toContainEqual(await state(both));
   }
+});
+
+const context=(sessionId:string)=>({params:Promise.resolve({packId:draft.id,sessionId})});
+/** The session page's own regular check. */
+const look=(sessionId:string)=>visitor.run(sessionId,()=>GET(new Request('https://trycove.example/'),context(sessionId)));
+const status=async(sessionId:string,as=sessionId)=>(await visitor.run(as,()=>readStatus(new Request('https://trycove.example/'),context(sessionId)))).json();
+const held=async(sessionId:string)=>(await database.select().from(schema.preparedResources).where(eq(schema.preparedResources.assignedSessionId,sessionId)))[0];
+const expiry=async(sessionId:string)=>(await held(sessionId)).expiresAt!.getTime();
+const expireIn=(sessionId:string,ms:number)=>database.update(schema.preparedResources).set({expiresAt:new Date(Date.now()+ms)})
+  .where(eq(schema.preparedResources.assignedSessionId,sessionId));
+const fund=(sessionId:string)=>database.update(schema.pudgeAllocations).set({state:'paid',payoutTx:'0x'+randomUUID().replaceAll('-','').repeat(2),outputIndex:0})
+  .where(eq(schema.pudgeAllocations.sessionId,sessionId));
+const near=(value:number,expected:number)=>expect(Math.abs(value-expected)).toBeLessThan(20_000);
+const key=()=>randomUUID().replaceAll('-','').padEnd(43,'k');
+
+it('keeps an unused place for 15 minutes after its tester was last seen',async()=>{
+  const sessionId=await sessionOf('203.0.113.60');
+  near(await expiry(sessionId),Date.now()+UNUSED_PLACE_MS);
+  await expireIn(sessionId,120_000);
+  await look(sessionId);
+  near(await expiry(sessionId),Date.now()+UNUSED_PLACE_MS);
+  await expireIn(sessionId,-1);
+  await look(sessionId);
+  expect(await expiry(sessionId)).toBeLessThan(Date.now());
+  expect(await status(sessionId)).toEqual({state:'ended'});
+});
+
+it('keeps the wallet for the whole trial once the app asks to connect',async()=>{
+  const sessionId=await sessionOf('203.0.113.61');
+  await fund(sessionId);
+  expect(await (await ask(sessionId,{action:'connect'})).json()).toEqual({state:'pending'});
+  const [trial]=await database.select().from(schema.guidedTrialSessions).where(eq(schema.guidedTrialSessions.id,sessionId));
+  const end=trial.startedAt.getTime()+draft.preparedResource!.allocationMinutes*60_000;
+  expect(await expiry(sessionId)).toBe(end);
+  await look(sessionId);
+  expect(await expiry(sessionId)).toBe(end);
+});
+
+it('never reopens a trial that ended while its page was checking',async()=>{
+  const sessionId=await sessionOf('203.0.113.62');
+  await expireIn(sessionId,60_000);
+  const resource=await held(sessionId);
+  const [trial]=await database.select().from(schema.guidedTrialSessions).where(eq(schema.guidedTrialSessions.id,sessionId));
+  expect(await endWalletSession(sessionId,database)).toBe('ended');
+  await keepPlace(resource,trial,true,database);
+  expect(await expiry(sessionId)).toBeLessThanOrEqual(Date.now());
+});
+
+it('returns the same trial when a browser asks again after losing the reply',async()=>{
+  const ip='203.0.113.63',mine=key(),before=await count();
+  const first=await start(ip,mine);
+  expect(await start(ip,mine)).toEqual(first);
+  expect((await start('203.0.113.64',mine))?.sessionId).toBe(first!.sessionId);
+  expect(await refusal(ip,key())).toMatchObject({reason:'turn'});
+  expect(await count()).toEqual({sessions:before.sessions+1,allocations:before.allocations+1});
+  await endWalletSession(first!.sessionId,database);
+  await age(TRIAL_RESOURCE_CLAIM_WINDOW_MS);
+  const next=await start(ip,mine);
+  expect(next).not.toBeNull();
+  expect(next!.sessionId).not.toBe(first!.sessionId);
+});
+
+it('gives simultaneous taps from one browser one trial',async()=>{
+  const mine=key(),before=await count();
+  const results=await Promise.all(Array.from({length:4},()=>start('203.0.113.65',mine)));
+  expect(new Set(results.map(result=>result?.sessionId)).size).toBe(1);
+  expect((await count()).sessions).toBe(before.sessions+1);
+},30_000);
+
+it('says why a start was refused and when to come back',async()=>{
+  const ids=[];
+  for(const ip of ['203.0.113.70','203.0.113.71','203.0.113.72'])ids.push(await sessionOf(ip));
+  await expireIn(ids[1],5*60_000-5000);
+  expect(await refusal('203.0.113.73')).toEqual({reason:'full',places:3,waitMinutes:5});
+  await age(3*60_000);
+  expect(await refusal('203.0.113.70')).toEqual({reason:'turn',waitMinutes:7});
+  await health(new Date(0));
+  expect(await refusal('203.0.113.73')).toEqual({reason:'paused'});
+  await health(new Date());
+  await database.update(schema.pudgePools).set({hostedExpiresAt:new Date(0)});
+  expect(await refusal('203.0.113.73')).toEqual({reason:'paused'});
+  await database.update(schema.pudgePools).set({hostedExpiresAt:new Date(Date.now()+3_600_000)});
+  await database.update(schema.preparedResources).set({expiresAt:new Date(0)});
+  await database.update(schema.pudgePools).set({budgetCkb:494});
+  try{expect(await refusal('203.0.113.73')).toMatchObject({reason:expect.stringMatching(/^(day|returning)$/)});}
+  finally{await database.update(schema.pudgePools).set({budgetCkb:12350});}
+  expect(refusalText({reason:'full',places:5,waitMinutes:12})).toBe('All 5 places are taken right now. Try again in about 12 minutes.');
+  expect(refusalText({reason:'turn',waitMinutes:1})).toBe('A trial was just started on this internet connection. Try again in about 1 minute.');
+  expect(refusalText({reason:'day',opensAt:'2026-12-30T00:00:00.000Z'},()=>'1:00 AM')).toBe('Today’s trials are all used. More open at 1:00 AM.');
+});
+
+it('tells only the browser that owns a trial whether it is still open',async()=>{
+  const sessionId=await sessionOf('203.0.113.74'),other=await sessionOf('203.0.113.75');
+  expect(await status(sessionId)).toEqual({state:'open'});
+  expect(await status(sessionId,other)).toEqual({error:'Trial unavailable.'});
 });

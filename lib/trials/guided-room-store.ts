@@ -134,14 +134,14 @@ export function createGuidedTrialStore(database: GuidedTrialDatabase = db) {
   }
 
   return {
-    async createSession(packId: string, selfReported: boolean, accountOwner?:string) {
+    async createSession(packId: string, selfReported: boolean, accountOwner?:string, credentials?:{sessionId:string;accessToken:string}) {
       return database.transaction(async tx => {
         const room = await readPublicTrialPack(packId, tx, true);
         const definition = room?.pack.state === 'published' ? room.definition : null;
         if (!definition || selfReported !== true) throw new Error('A valid guided trial and self-report acknowledgement are required.');
         if (definition.readiness?.availability === 'unavailable') throw new Error('The builder marked the application unavailable.');
-        const sessionId = randomBytes(18).toString('base64url');
-        const accessToken = randomBytes(32).toString('base64url');
+        const sessionId = credentials?.sessionId ?? randomBytes(18).toString('base64url');
+        const accessToken = credentials?.accessToken ?? randomBytes(32).toString('base64url');
         const now = new Date();
         const definitionSnapshot = JSON.stringify(definition);
         const definitionSha256 = sha256(definitionSnapshot);

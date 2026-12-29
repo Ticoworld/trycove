@@ -55,13 +55,13 @@ it('isolates anonymous CrowdCell sessions and reuses a single reservation under 
     const chain={pudgeAddress:async (value:string)=>value,pudgeBalance:async()=>988n*100_000_000n};
     expect(await store.loadSession(first.sessionId,second.accessToken)).toBeNull();
     await expect(reserveRecoverableWallet(first.sessionId,second.accessToken,database,chain)).resolves.toBe(false);
-    await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).resolves.toBe(false);
+    await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).rejects.toMatchObject({refusal:{reason:'paused'}});
     await database.insert(schema.trialWalletRecoveryHealth).values({poolId,checkedAt:new Date(Date.now()-71*60_000)});
-    await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).resolves.toBe(false);
+    await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).rejects.toMatchObject({refusal:{reason:'paused'}});
     await database.update(schema.trialWalletRecoveryHealth).set({checkedAt:new Date()}).where(eq(schema.trialWalletRecoveryHealth.poolId,poolId));
     await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).resolves.toBe(true);
     await expect(reserveRecoverableWallet(first.sessionId,first.accessToken,database,chain)).resolves.toBe(true);
-    await expect(reserveRecoverableWallet(second.sessionId,second.accessToken,database,chain)).resolves.toBe(false);
+    await expect(reserveRecoverableWallet(second.sessionId,second.accessToken,database,chain)).rejects.toMatchObject({refusal:{reason:'full'}});
     const allocations=await database.select().from(schema.pudgeAllocations).where(eq(schema.pudgeAllocations.poolId,poolId));
     expect(allocations).toMatchObject([{sessionId:first.sessionId,testerId:null,state:'reserved',amountCkb:494}]);
     const [identity]=await database.select().from(schema.recoverableTrialWallets)

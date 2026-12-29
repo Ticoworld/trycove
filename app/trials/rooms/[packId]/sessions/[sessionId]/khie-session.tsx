@@ -140,7 +140,7 @@ function PairForm({appName,guide,walletCode,pair,paired,waiting,problem}:{proble
     <ol className={styles.steps}>
     <li><h2>Open {appName}</h2>
       <a className={typed||paired?'button secondary':'button'} href={guide.launchUrl} target="_blank" rel="noreferrer">Open {appName}<ExternalLink size={17} aria-hidden="true"/></a>
-      <p>It opens in a new tab. Keep this one open.</p></li>
+      <p>It opens in a new tab. Keep this one open. If you leave before connecting, your place is kept for 15 minutes.</p></li>
     <li><h2>In {appName}, get your code</h2>
       <p>Tap {guide.connect.map((label,index)=><span key={label}>{index>0&&', then '}<b>{label}</b></span>)}.</p>
       <p className={styles.note}>{guide.blank}</p></li>

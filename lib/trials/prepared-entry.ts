@@ -8,6 +8,7 @@ import {consumeTrialResourceClaim,trialClaimConnection} from './resource-claim-t
 import {controlledFunding,fundedRoom,trialAccountAccess} from './funded-admission';
 import {reserveRecoverableWallet} from './recoverable-wallet';
 import {recoverableWalletProfile} from './recoverable-wallet-profile';
+import {refusalText,StartRefused} from './start-refusal';
 
 type LoadedTrial = NonNullable<Awaited<ReturnType<typeof guidedTrialStore.loadSession>>>;
 const unavailable = 'No prepared test identity is available right now. Your trial session remains open.';
@@ -38,6 +39,9 @@ export async function prepareResourceForSession(loaded:LoadedTrial,token:string,
   if (!await consumeTrialResourceClaim(ip,packId,secret,database,undefined,limit)) {
     return 'Too many test access requests came from this connection. Please retry later; your trial session remains open.';
   }
-  if(recoverable)return await reserveRecoverableWallet(id,token,database) ? '' : unavailable;
+  if(recoverable)return reserveRecoverableWallet(id,token,database).then(reserved=>reserved?'':unavailable,error=>{
+    if(error instanceof StartRefused)return refusalText(error.refusal);
+    throw error;
+  });
   return await claimPreparedResource(id,packId,token,database) ? '' : unavailable;
 }

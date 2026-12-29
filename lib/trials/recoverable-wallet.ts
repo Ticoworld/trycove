@@ -1,6 +1,6 @@
 import {randomBytes,randomUUID} from 'node:crypto';
 import {ClientPublicTestnet,SignerCkbPrivateKey} from '@ckb-ccc/core';
-import {and,eq,gt,isNull} from 'drizzle-orm';
+import {and,asc,eq,gt,isNull} from 'drizzle-orm';
 import {db} from '../db';
 import {guidedTrialSessions,preparedResources,pudgeAllocations,pudgePools,recoverableTrialWallets,trialAccountOwners,trialWalletRecoveryHealth} from '../schema';
 import {tokenMatches} from './guided-room-store';
@@ -9,6 +9,8 @@ import {PUDGE_RPC_URL,SHANNONS} from './pudge-chain';
 import {reservePudge} from './pudge-funding';
 import {DefinitionSchema} from './room-definitions';
 import {recoverableWalletProfile} from './recoverable-wallet-profile';
+import {minutesUntil,StartRefused} from './start-refusal';
+import {UNUSED_PLACE_MS} from './wallet-lease';
 import {crowdCellCreationLimits} from './crowdcell-campaign-policy';
 
 const recoveryFreshnessMs=70*60_000;
@@ -30,20 +32,22 @@ export async function reserveRecoverableWallet(sessionId:string,token:string,
     if (existing) return true;
     const [pool]=await tx.select().from(pudgePools).where(eq(pudgePools.id,profile.poolId)).for('update');
     if(!pool || !pool.hostedExpiresAt || pool.packId!==session.packId || pool.packVersion!==Number(session.definitionVersion))return false;
+    if(pool.closedAt||pool.hostedRevokedAt||pool.hostedExpiresAt.getTime()<=Date.now())throw new StartRefused({reason:'paused'});
     if(profile.policy==='transfer'&&(!expected||expected.address!==pool.address||BigInt(expected.shannons)!==61n*SHANNONS||
        BigInt(pool.allocationCkb)*SHANNONS<BigInt(expected.shannons)+61n*SHANNONS+1_000_000n))return false;
     if(profile.policy==='crowdcell-create'){
       if(pool.allocationCkb!==crowdCellCreationLimits.allocationCkb)return false;
       const [health]=await tx.select({checkedAt:trialWalletRecoveryHealth.checkedAt}).from(trialWalletRecoveryHealth)
         .where(eq(trialWalletRecoveryHealth.poolId,pool.id));
-      if(!health||health.checkedAt.getTime()<Date.now()-recoveryFreshnessMs)return false;
+      if(!health||health.checkedAt.getTime()<Date.now()-recoveryFreshnessMs)throw new StartRefused({reason:'paused'});
     }
     if(profile.admission==='session'){
-      const active=await tx.select({id:preparedResources.id}).from(preparedResources)
+      const active=await tx.select({expiresAt:preparedResources.expiresAt}).from(preparedResources)
         .innerJoin(recoverableTrialWallets,eq(recoverableTrialWallets.resourceId,preparedResources.id))
         .where(and(eq(preparedResources.packId,session.packId),gt(preparedResources.expiresAt,new Date()),
-          isNull(recoverableTrialWallets.retiredAt))).limit(profile.concurrent);
-      if(active.length>=profile.concurrent)return false;
+          isNull(recoverableTrialWallets.retiredAt))).orderBy(asc(preparedResources.expiresAt)).limit(profile.concurrent);
+      if(active.length>=profile.concurrent)
+        throw new StartRefused({reason:'full',places:profile.concurrent,waitMinutes:minutesUntil(active[0].expiresAt!)});
     }
 
     const resourceId=randomUUID();
@@ -53,7 +57,9 @@ export async function reserveRecoverableWallet(sessionId:string,token:string,
     await tx.insert(preparedResources).values({
       id:resourceId,packId:session.packId,packVersion:Number(session.definitionVersion),kind:'identity',
       label:'Prepared Pudge wallet',launchUrl:new URL(definition.application.url).href,assignedSessionId:sessionId,
-      expiresAt:new Date(Date.now()+definition.preparedResource.allocationMinutes*60_000),
+      // A campaign wallet's place is only kept while its tester is around. See keepPlace.
+      expiresAt:new Date(Date.now()+Math.min(definition.preparedResource.allocationMinutes*60_000,
+        profile.policy==='crowdcell-create'?UNUSED_PLACE_MS:Infinity)),
     });
     await tx.insert(recoverableTrialWallets).values({resourceId,sessionId,transactionPolicy:profile.policy,
       sealedKey:sealManagedWallet(resourceId,privateKey)});

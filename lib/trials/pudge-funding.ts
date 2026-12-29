@@ -65,7 +65,9 @@ export async function enrollHostedPudgePool(input:{userId:string;projectId:strin
 }
 
 export const payoutWindowMs = 86_400_000;
-export class PudgeCapacityUnavailable extends Error {}
+export class PudgeCapacityUnavailable extends Error {
+  constructor(message:string,readonly limit:'day'|'returning'='returning') {super(message);}
+}
 
 export async function reservePudge(input:{sessionId:string; token:string; userId:string|null; address:string; fiberPackId?:string},
   database:Pick<typeof db,'transaction'>=db, chain={pudgeAddress,pudgeBalance}, policy:{recoverable?:true}={}) {
@@ -102,7 +104,8 @@ export async function reservePudge(input:{sessionId:string; token:string; userId
     const {grossAllocatedCkb:used,reservedCkb:reserved}=pudgeAllocationTotals(allocations);
     const exposure=recoverable?recoverablePoolExposure(allocations):null;
     if ((exposure?Math.max(exposure.dailyCkb,exposure.outstandingCkb):used)+pool.allocationCkb>pool.budgetCkb)
-      throw new PudgeCapacityUnavailable('The funding cap has been reached.');
+      throw new PudgeCapacityUnavailable('The funding cap has been reached.',
+        exposure&&exposure.outstandingCkb+pool.allocationCkb<=pool.budgetCkb?'day':'returning');
     if (await chain.pudgeBalance(pool.address)<BigInt(reserved+pool.allocationCkb+pool.changeReserveCkb)*SHANNONS)
       throw new PudgeCapacityUnavailable('The pool has insufficient indexed CKB.');
     await tx.insert(pudgeAllocations).values({sessionId:session.id,poolId:pool.id,testerId:input.userId,address,

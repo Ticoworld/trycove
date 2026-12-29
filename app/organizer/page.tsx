@@ -11,7 +11,7 @@ export default async function OrganizerPage({searchParams}:{searchParams:Promise
   <h1>{authorized?'Organizer':'Organizer sign in'}</h1>
   <p>Review connections and trials, and publish approved reports. You can’t see testers’ private sessions from here.</p>
   {authorized?<>
-   <div className="bar"><Link className="button" href="/organizer/connections">Connections</Link><Link className="button" href="/organizer/trial-packs">Trials</Link><Link className="button secondary" href={returnTo}>Back to where I was</Link></div>
+   <div className="bar"><Link className="button" href="/organizer/connections">Connections</Link><Link className="button" href="/organizer/trial-packs">Trials</Link><Link className="button" href="/organizer/feedback">Feedback</Link><Link className="button secondary" href={returnTo}>Back to where I was</Link></div>
    <form action={signOutOrganizer}><input type="hidden" name="returnTo" value={returnTo}/><PendingButton label="Sign out" pendingLabel="Signing out…" secondary/></form>
   </>:authConfigured()?<Link className="button" href="/account">Sign in with your organizer account</Link>
   :enabled?<form action={signInOrganizer} className="stack"><input type="hidden" name="returnTo" value={returnTo}/><label htmlFor="organizer-key">Organizer key</label><input id="organizer-key" name="key" type="password" autoComplete="current-password" required/><PendingButton label="Sign in" pendingLabel="Checking…"/>{query.error==='invalid'&&<p role="alert">That key did not match. Check it and try again.</p>}</form>

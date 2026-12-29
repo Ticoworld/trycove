@@ -55,6 +55,8 @@
 .journey li[data-state=next]::before { border-color: var(--line-strong); }
 
 .more { width: 100%; }
+.ending { display: grid; gap: 12px; width: 100%; padding: 20px; border-left: 3px solid var(--hot); background: #0000002b; }
+.ending h2 { font-size: 21px; }
 .more > div { padding-top: 16px; }
 .answers { display: flex; flex-wrap: wrap; gap: 8px; }
 .answers button[aria-pressed=true] { background: var(--ink); color: var(--slate-deep); }

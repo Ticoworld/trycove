@@ -38,7 +38,7 @@ export default async function Home() {
     products: products.filter(product => product.area === area.slug).map(({id, name}) => ({id, name})),
   }));
   // One light per product, even when it has two trials open, and few enough to read.
-  const open: CoveTrial[] = trials;
+  const open: CoveTrial[] = trials.filter(trial => trial.open);
   const lights = open.filter((trial, index) => open.findIndex(other => other.productId === trial.productId) === index).slice(0, 4)
     .map(trial => ({id: trial.id, productId: trial.productId, name: trial.name, note: steps(trial.steps.length), description: trial.description}));
   const middle = toSheet(0, 0);
@@ -63,7 +63,7 @@ export default async function Home() {
     <section id="trial"><div>
       {trials.length ? <>
         <h2>Every trial goes the same way.</h2>
-        <p>{trials.length} {trials.length === 1 ? 'app is' : 'apps are'} open to try right now. No account needed.</p>
+        <p>{open.length ? `${open.length} ${open.length === 1 ? 'trial is' : 'trials are'} open right now. No account needed.` : 'Every trial needs an account right now.'}</p>
       </> : <>
         <h2>No trials are open today.</h2>
         <p>Come back soon, or list your own.</p>

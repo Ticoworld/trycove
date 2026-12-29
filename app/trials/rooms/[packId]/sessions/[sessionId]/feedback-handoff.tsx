@@ -5,6 +5,23 @@ import {requestOriginLabel} from '../../../../../../lib/trials/room-definitions'
 
  type Item={taskId:string;title:string;outcome:string;note:string;expected?:string;failureEvidence:string};
 const outcomeLabel=(value:string)=>value==='completed'?'It worked':value==='failed'?'Something failed':value==='stuck'?'Got stuck':value==='skipped'?"Couldn't try":'Not recorded';
+type SentReport={id:string;url:string;exportUrl:string};
+/** What the owner has already received, with the tester's way to take it back. */
+export function SentFeedback({productName,sessionId,reports}:{productName:string;sessionId:string;reports:SentReport[]}){
+ const [taken,setTaken]=useState<string[]>([]);const [copied,setCopied]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+ async function takeBack(id:string){setBusy(true);setError('');const result=await revokeFeedbackReport({sessionId,reportId:id}).catch(()=>({ok:false as const,error:'That didn’t work. Please try again.'}));setBusy(false);if(!result.ok){setError(result.error);return}setTaken(x=>[...x,id])}
+ return <section className="section handoff-panel" aria-labelledby="sent-feedback-title">
+  <h2 id="sent-feedback-title">Your feedback to {productName}</h2>
+  {reports.map(r=>taken.includes(r.id)?<p key={r.id} role="status">Taken back. {productName} can’t open it any more.</p>:<div key={r.id} className="stack">
+   <p>Sent. {productName}’s team and Trycove can read it. Your name isn’t included.</p>
+   <div className="bar"><a className="button secondary" href={r.url}>See what was sent</a>
+    <button type="button" className="button secondary" onClick={()=>void navigator.clipboard.writeText(new URL(r.url,window.location.origin).href).then(()=>setCopied(r.id),()=>{})}>{copied===r.id?'Copied':'Copy link'}</button>
+    <a className="button secondary" href={r.exportUrl}>Download as a file</a>
+    <button type="button" className="button secondary" disabled={busy} onClick={()=>void takeBack(r.id)}>{busy?'Taking it back…':'Take it back'}</button></div>
+  </div>)}
+  {error&&<p role="alert">{error}</p>}
+ </section>
+}
 export function FeedbackHandoff({productName,packId,sessionId,items,request,requestKind,requestVerification,sourceUrl,startedAt,completedAt,environment,versionLimitations,prerequisites,existingReports}:{productName:string;packId:string;sessionId:string;items:Item[];request:string;requestKind:string;requestVerification?:string;sourceUrl?:string;startedAt:string;completedAt:string;environment:string;versionLimitations:string;prerequisites:string[];existingReports:Array<{id:string;createdAt:string;revoked:boolean;url:string;exportUrl:string}>}){
  const [selected,setSelected]=useState<string[]>([]);const [preview,setPreview]=useState(false);const [published,setPublished]=useState<string|null>(null);const [exportUrl,setExportUrl]=useState<string|null>(null);const [revoked,setRevoked]=useState<string[]>([]);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
  const written=items.filter(x=>x.note.trim()||x.failureEvidence.trim());

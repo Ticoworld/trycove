@@ -26,7 +26,7 @@ try {
     }
     const page = await publicBrowser.newPage();
     await page.goto(origin+'/trials/rooms/quotacell-pudge-feedback');
-    await page.getByText(/Funded access is by invitation/).waitFor();
+    await page.getByText(/This trial is by invitation/).waitFor();
     assert.equal(await page.getByRole('button',{name:'Start',exact:true}).count(),0);
     assert.equal((await publicBrowser.request.get(origin+'/api/scenario-preview')).status(),404);
     await page.goto(origin+'/trials/rooms/crowns-free-practice');

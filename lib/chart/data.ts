@@ -1,10 +1,11 @@
 import {cache} from 'react';
 import {getProblemMapOverview} from '../problem-map-data';
+import {trialEntry} from '../trials/trial-entry';
 import {listPublishedTrials} from '../trials/trial-packs';
 import {COVE_AREAS, type AreaCounts} from './cove';
 
 export type CoveProduct = {id: string; name: string; area?: string};
-export type CoveTrial = {id: string; productId: string; name: string; description: string; steps: {title: string; text: string}[]; needs: string[]; network: string};
+export type CoveTrial = {id: string; productId: string; name: string; description: string; steps: {title: string; text: string}[]; needs: string[]; network: string; open: boolean};
 export type CoveData = {counts: AreaCounts; products: CoveProduct[]; trials: CoveTrial[]};
 
 /** The homepage has room for one sentence of each step. The trial itself shows the full instructions. */
@@ -19,7 +20,7 @@ export const getCoveData = cache(async (): Promise<CoveData> => {
     for (const slug of memberships?.keys() ?? []) if (slug in counts) counts[slug] += 1;
     return {id: project.id, name: project.name, area: COVE_AREAS.find(area => memberships?.has(area.slug))?.slug};
   });
-  const trials = rooms.map(room => ({
+  const trials = rooms.map(room => ({open: trialEntry(room) === 'open',
     id: room.id, productId: room.product.id, name: room.product.name, description: room.description ?? '',
     steps: room.tasks.map(task => ({title: task.title, text: firstSentence(task.instructions)})), needs: [...room.prerequisites ?? []], network: room.application.network,
   }));

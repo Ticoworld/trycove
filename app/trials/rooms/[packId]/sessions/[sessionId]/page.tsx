@@ -13,7 +13,7 @@ import Link from 'next/link';
 import {authenticatedUser} from '../../../../../../lib/authorization';
 import {changeListingConsent,linkTrialParticipation,claimResource} from './actions';
 import {getPreparedResource} from '../../../../../../lib/trials/prepared-resources';
-import {FeedbackHandoff} from './feedback-handoff';
+import {FeedbackHandoff,SentFeedback} from './feedback-handoff';
 import {PlaygroundLaunch} from './playground-launch';
 import {RemainingTime} from './remaining-time';
 import {ClaimButton} from './claim-button';
@@ -46,6 +46,9 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
  const walletOnly=loaded.definition.preparedResource?.walletOnly===true;
  const recoverable=Boolean(recoverableWalletProfile(loaded.definition));
  const latest=Object.fromEntries(loaded.definition.tasks.map(task=>{const event=loaded.events.filter(e=>e.taskId===task.id).at(-1);return [task.id,event?{status:event.status as GuidedTrialStatus,note:event.note,failureEvidence:event.failureEvidence}:null]}));
+ const reportRows=await db.select({id:handoffReports.id,shareToken:handoffReports.shareToken,createdAt:handoffReports.createdAt,revokedAt:handoffReports.revokedAt, listed:feedbackListingConsents.reportId}).from(handoffReports).leftJoin(feedbackListingConsents,eq(feedbackListingConsents.reportId,handoffReports.id)).where(eq(handoffReports.sessionId,sessionId));
+ const sent=reportRows.filter(report=>!report.revokedAt).map(report=>({id:report.id,url:`/share/${report.shareToken}`,exportUrl:feedbackExportPath(packId,sessionId,report.id)}));
+ const sentPanel=!!sent.length&&<SentFeedback productName={loaded.definition.product.name} sessionId={sessionId} reports={sent}/>;
  if(managed&&publicQuotaCell(packId)){
   const launchUrl=resource?.assigned&&wallet?.pocket&&!loaded.session.completedAt?quotaCellHandoffUrl(resource.assigned,wallet.pocket):null;
   const approvals=await db.select({kind:quotaCellApprovals.kind,state:quotaCellApprovals.state,
@@ -61,6 +64,7 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
      finished={!!loaded.session.completedAt} receiptIntact={loaded.receiptIntact}
      receipts={loaded.receipts.map(r=>({version:r.version,sha256:r.receiptSha256,createdAt:r.createdAt.toISOString(),receipt:r.receipt}))}/>
    </QuotaCellApproval>
+   {sentPanel&&<div className={styles.after}>{sentPanel}</div>}
   </div>;
  }
  const [user, [participation], workbench] = await Promise.all([
@@ -68,10 +72,7 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
   db.select({sessionId: trialParticipations.sessionId}).from(trialParticipations).where(eq(trialParticipations.sessionId,sessionId)),
   packId===process.env.TRYCOVE_CKB_WORKBENCH_PACK ? scenarioPreviewAccess() : null,
  ]);
- const [request,reportRows]=loaded.session.completedAt?await Promise.all([
-  feedbackRequest(loaded.definition),
-  db.select({id:handoffReports.id,shareToken:handoffReports.shareToken,createdAt:handoffReports.createdAt,revokedAt:handoffReports.revokedAt, listed:feedbackListingConsents.reportId}).from(handoffReports).leftJoin(feedbackListingConsents,eq(feedbackListingConsents.reportId,handoffReports.id)).where(eq(handoffReports.sessionId,sessionId)),
- ]):[null,[]];
+ const request=loaded.session.completedAt&&!sent.length?await feedbackRequest(loaded.definition):null;
  const canProvision=resource ? 'provision' in resource && Boolean((resource as {provision?:boolean}).provision) : false;
  const campaign=loaded.definition.preparedResource?.transactionPolicy==='crowdcell-create';
  const walletSession=campaign?await readWalletSession(sessionId,Boolean(loaded.session.completedAt),false):null;
@@ -107,9 +108,11 @@ export default async function GuidedTrialSessionPage({params}:{params:Promise<{p
    finished={Boolean(loaded.session.completedAt)} help={appCheck}/> :
   <TrialStudio packId={packId} sessionId={sessionId} definition={loaded.definition} initialAnswers={latest}
    finished={!!loaded.session.completedAt} receiptIntact={loaded.receiptIntact} receipts={receipts} resource={testAccess}/>}
+ {walletSession&&!loaded.session.completedAt&&sentPanel&&<div className={styles.after}>{sentPanel}</div>}
  {(!walletSession||!!loaded.session.completedAt)&&<div className={styles.after}>{walletOnly&&!loaded.definition.preparedResource?.transactionPolicy&&<TransactionCheck packId={packId} sessionId={sessionId} prepared/>}{managed&&resource?.assigned&&<ActionForm action={checkManagedPocketResult.bind(null,packId,sessionId)}><button type="submit" className="button secondary">Verify Pocket payment</button></ActionForm>}
  {workbench&&<Link className="button secondary" href={`/trials/rooms/${encodeURIComponent(packId)}/sessions/${encodeURIComponent(sessionId)}/ckb`}>Open CKB workbench</Link>}
  {packId===process.env.TRYCOVE_FIBER_TRIAL_PACK&&<a className="button secondary" href={`/trials/rooms/${encodeURIComponent(packId)}/sessions/${encodeURIComponent(sessionId)}/fiber`}>Open Fiber playground</a>}
+ {sentPanel}
  {!!loaded.session.completedAt&&request&&<FeedbackHandoff productName={loaded.definition.product.name} packId={packId} sessionId={sessionId} items={loaded.definition.tasks.map(t=>({taskId:t.id,title:t.title,outcome:latest[t.id]?.status??'not_recorded',note:latest[t.id]?.note??'',expected:t.expected,failureEvidence:latest[t.id]?.failureEvidence??''}))} request={request.text} requestKind={request.kind} requestVerification={request.verification} sourceUrl={request.sourceUrl} startedAt={loaded.session.startedAt.toISOString()} completedAt={loaded.session.completedAt.toISOString()} environment={loaded.definition.application.network} versionLimitations={loaded.definition.application.version} prerequisites={loaded.definition.prerequisites??[]} existingReports={reportRows.map(r=>({id:r.id,createdAt:r.createdAt.toISOString(),revoked:!!r.revokedAt,url:`/share/${r.shareToken}`,exportUrl:feedbackExportPath(packId,sessionId,r.id)}))}/>}
  {!!loaded.session.completedAt&&<section className="stack">
    <h2>Keep a copy</h2>

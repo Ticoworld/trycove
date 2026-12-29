@@ -15,8 +15,8 @@ import {publicPageMetadata} from '../../../metadata';
 import {LeadLine} from '../../../components/lead-line';
 import {TrialReadiness} from './readiness';
 import {trialAdmissionsPaused} from '../../../../lib/trials/admissions';
+import {trialEntry} from '../../../../lib/trials/trial-entry';
 import {fundedEnrollmentCode,fundedParticipant,fundedRoom} from '../../../../lib/trials/funded-admission';
-import {publicQuotaCell} from '../../../../lib/trials/public-quota-cell';
 import {authenticatedUser} from '../../../../lib/authorization';
 import {recoverableWalletProfile} from '../../../../lib/trials/recoverable-wallet-profile';
 import styles from './room.module.css';
@@ -62,11 +62,12 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
   const {product: app, application, tasks, readiness, request, prerequisites, safety} = definition;
   const funded=fundedRoom(definition.id);
   const recoverable=funded?recoverableWalletProfile(definition):null;
-  const publicEntry=publicQuotaCell(definition.id)||recoverable?.admission==='session';
-  const restricted=!publicEntry&&funded;
+  const entry=trialEntry(definition);
+  const publicEntry=funded&&entry==='open';
+  const restricted=entry==='sign-in'||entry==='invited';
   const hasCode=!publicEntry&&!recoverable&&(restricted||definition.id===process.env.TRYCOVE_MANAGED_QUOTA_CELL_PACK);
   const participant=restricted ? await (recoverable?authenticatedUser():fundedParticipant()) : null;
-  const canEnroll=available&&(!definition.preparedResource?.transactionPolicy||Boolean(recoverable))&&
+  const canEnroll=available&&entry!=='closed'&&
     (!restricted||Boolean(participant))&&(!hasCode||Boolean(fundedEnrollmentCode(definition.id)));
   const label = siblingLabel(definition, rooms);
   return <><TrailBar href="/trials">all trials</TrailBar><div className="bleed">
@@ -76,9 +77,9 @@ export default async function GuidedTrialPage({params}:{params:Promise<{packId:s
         <h1>Try {app.name}</h1>
         <p>{definition.description}</p>
         {state !== 'published' && <p className={styles.closed} role="status">{state === 'paused' ? 'Paused for now.' : 'Closed to new testers.'}</p>}
-        {restricted&&!participant&&available ? recoverable
-          ? <p><a href="/account">Sign in</a> to use a prepared Pudge wallet.</p>
-          : <p>Funded access is by invitation. <a href="/account">Sign in</a> with your invited account.</p> :
+        {restricted&&!participant&&available ? <>
+          <p className={styles.closed}>{entry==='sign-in'?'This trial lends you a funded wallet, so it needs an account.':'This trial is by invitation. Use the account you were invited with.'}</p>
+          <a className="button" href="/account">Sign in</a></> :
           !canEnroll && <p className={styles.closed} role="status">This can’t be started right now.</p>}
         <GuidedTrialStart publicEntry={publicEntry} applicationName={application.name} previewProtected={hasCode} packId={definition.id} enrollmentOpen={state === 'published' && canEnroll && readiness?.availability !== 'unavailable'}/>
       </div>

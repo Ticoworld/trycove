@@ -158,7 +158,17 @@ export function useKhieSession({packId,sessionId,initial}:{packId:string;session
     }catch(error){setProblem(error instanceof Refused?error.message:'Your answer wasn’t saved. Please try again.');}
     finally{setDeciding(false);wake.current();}
   };
+  const end=async()=>{
+    setProblem('');
+    try{
+      await post({action:'end'});
+      publish({...latest.current,open:false});
+    }catch(error){
+      setProblem(error instanceof Refused?error.message:'The trial didn’t end. Please try again.');
+      wake.current();
+    }
+  };
   const connected=paired&&session.approvals.some(item=>item.kind==='connect'&&item.state==='approved');
-  return {endpoint,session,paired,walletCode,problem,offline,resumed,deciding,pair,decide,stage:walletStage(session,connected),
+  return {endpoint,session,paired,walletCode,problem,offline,resumed,deciding,pair,decide,end,stage:walletStage(session,connected),
     pending:session.open?session.approvals.find(item=>item.state==='pending'):undefined};
 }

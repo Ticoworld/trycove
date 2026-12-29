@@ -1,8 +1,8 @@
 import {createHash, randomBytes} from 'node:crypto';
-import {asc, desc, eq} from 'drizzle-orm';
+import {and, asc, desc, eq, isNull} from 'drizzle-orm';
 import {db} from './db';
-import {candidateCapabilities, evidence, followUps, handoffReports, opportunities, projects} from './schema';
-import {guidedTrialStore} from './trials/guided-room-store';
+import {candidateCapabilities, evidence, followUps, guidedTrialSessions, handoffReports, opportunities, projects} from './schema';
+import {createGuidedTrialStore, guidedTrialStore} from './trials/guided-room-store';
 import {PRODUCT_WORKSPACE_REQUEST_VERIFICATION} from './trials/room-definitions';
 
 export const FOLLOW_UP_KINDS = ['report-prepared','shared-with-builder','builder-replied','fix-reported','fix-verified','retested','closed','no-response','introduction-prepared','introduction-made','trial-attempted','blocked','not-a-fit','integration-reported','integration-verified','follow-up-completed'] as const;
@@ -32,7 +32,7 @@ export async function exportFeedbackReport(
     return unavailable();
   }
   const loaded = await trialStore.loadSession(sessionId, sessionToken);
-  if (!loaded?.session.completedAt || loaded.session.packId !== packId) return unavailable();
+  if (!loaded || loaded.session.packId !== packId) return unavailable();
 
   const body = JSON.stringify({
     schemaVersion: 'trycove-approved-handoff-export/1.0',
@@ -58,13 +58,9 @@ export async function feedbackRequest(definition: import('./trials/room-definiti
     revision: source?.revision ?? null, verification: source?.verification};
 }
 
-export async function createFeedbackReport(input:{sessionId:string;sessionToken:string;approvedTaskIds:string[]},database:typeof db=db,trialStore=guidedTrialStore) {
-  const loaded=await trialStore.loadSession(input.sessionId,input.sessionToken);
-  if(!loaded||!loaded.session.completedAt||!loaded.latestReceipt||!loaded.receiptIntact)return null;
-  const opportunityId=loaded.session.problemMapOpportunityId;
+type LoadedTrial=NonNullable<Awaited<ReturnType<typeof guidedTrialStore.loadSession>>>;
+function feedbackContent(loaded:LoadedTrial,request:Awaited<ReturnType<typeof feedbackRequest>>,approved:Set<string>) {
   const project = loaded.definition.product;
-  const request = await feedbackRequest(loaded.definition,database);
-  const approved=new Set(input.approvedTaskIds);
   const outcomes=loaded.definition.tasks.map(task=>{
     const events=loaded.events.filter(e=>e.taskId===task.id);const latest=events.at(-1);
     const outcomeCode=latest?.status??'not_recorded';const outcome=outcomeCode==='completed'?'It worked':outcomeCode==='failed'?'Something failed':outcomeCode==='stuck'?'Got stuck':outcomeCode==='skipped'?"Couldn't try":'Not recorded';
@@ -75,13 +71,43 @@ export async function createFeedbackReport(input:{sessionId:string;sessionToken:
       ...(approved.has(task.id) && latest?.failureEvidence ? {failureEvidence:latest.failureEvidence} : {}),
     };
   });
-  const content={type:'feedback',title:`${project.name} testing feedback`,project:{name:project.name,application:loaded.definition.application.name,url:validHttpsUrl(loaded.definition.application.url)},request:{...request,sourceUrl:validHttpsUrl(request.sourceUrl),verification:request.verification??(request.kind==='builder-declared'?PRODUCT_WORKSPACE_REQUEST_VERIFICATION:undefined)},taskSet:{id:loaded.definition.id,version:loaded.definition.version,sha256:loaded.session.definitionSha256},tasks:outcomes,prerequisites:loaded.definition.prerequisites??[],blockers:outcomes.filter(x=>x.outcomeCode==='failed'||x.outcomeCode==='stuck'||x.outcomeCode==='skipped').map(x=>({task:x.task,outcome:x.outcome, ...(x.note?{note:x.note}:{})})),startedAt:loaded.session.startedAt.toISOString(),completedAt:loaded.session.completedAt.toISOString(),publishedAt:new Date().toISOString(),environment:loaded.definition.application.network,versionLimitations:loaded.definition.application.version,followUpStatus:'Report prepared; sharing with the builder and any reply are not recorded.',limitations:['Self-reported observations; tester identity and human participation are not independently verified.','Outcomes describe this session and are not verified product defects, compatibility findings or adoption claims.']};
+  return {type:'feedback',title:`${project.name} testing feedback`,project:{name:project.name,application:loaded.definition.application.name,url:validHttpsUrl(loaded.definition.application.url)},request:{...request,sourceUrl:validHttpsUrl(request.sourceUrl),verification:request.verification??(request.kind==='builder-declared'?PRODUCT_WORKSPACE_REQUEST_VERIFICATION:undefined)},taskSet:{id:loaded.definition.id,version:loaded.definition.version,sha256:loaded.session.definitionSha256},tasks:outcomes,prerequisites:loaded.definition.prerequisites??[],blockers:outcomes.filter(x=>x.outcomeCode==='failed'||x.outcomeCode==='stuck'||x.outcomeCode==='skipped').map(x=>({task:x.task,outcome:x.outcome, ...(x.note?{note:x.note}:{})})),startedAt:loaded.session.startedAt.toISOString(),completedAt:loaded.session.completedAt?.toISOString()??null,publishedAt:new Date().toISOString(),environment:loaded.definition.application.network,versionLimitations:loaded.definition.application.version,followUpStatus:'Report prepared; sharing with the builder and any reply are not recorded.',limitations:['Self-reported observations; tester identity and human participation are not independently verified.','Outcomes describe this session and are not verified product defects, compatibility findings or adoption claims.']};
+}
+async function addFeedbackReport(database:Pick<typeof db,'insert'>,loaded:LoadedTrial,request:Awaited<ReturnType<typeof feedbackRequest>>,approved:Set<string>) {
+  const opportunityId=loaded.session.problemMapOpportunityId;
   const token=randomBytes(32).toString('base64url'),id=randomBytes(18).toString('base64url'),createdAt=new Date();
-  await database.transaction(async tx=>{
-    await tx.insert(handoffReports).values({id,kind:'feedback',tokenSha256:hash(token),shareToken:token,projectId:project.id,opportunityId,sessionId:loaded.session.id,content:JSON.stringify(content),approvedNoteTaskIds:JSON.stringify([...approved]),createdAt,revokedAt:null});
-    await tx.insert(followUps).values({opportunityId,kind:'report-prepared',note:'Builder feedback report prepared and published with tester-approved notes.',handoffReportId:id,publicNote:false,createdAt});
-  });
+  await database.insert(handoffReports).values({id,kind:'feedback',tokenSha256:hash(token),shareToken:token,projectId:loaded.definition.product.id,opportunityId,sessionId:loaded.session.id,content:JSON.stringify(feedbackContent(loaded,request,approved)),approvedNoteTaskIds:JSON.stringify([...approved]),createdAt,revokedAt:null});
+  await database.insert(followUps).values({opportunityId,kind:'report-prepared',note:'Builder feedback report prepared and published with tester-approved notes.',handoffReportId:id,publicNote:false,createdAt});
   return {id,token,createdAt};
+}
+
+export async function createFeedbackReport(input:{sessionId:string;sessionToken:string;approvedTaskIds:string[]},database:typeof db=db,trialStore=guidedTrialStore) {
+  const loaded=await trialStore.loadSession(input.sessionId,input.sessionToken);
+  if(!loaded||!loaded.session.completedAt||!loaded.latestReceipt||!loaded.receiptIntact)return null;
+  const request=await feedbackRequest(loaded.definition,database);
+  return database.transaction(tx=>addFeedbackReport(tx,loaded,request,new Set(input.approvedTaskIds)));
+}
+
+/**
+ * Delivers the answers a tester just sent to the product's owner, whether or not the trial was finished.
+ * A session keeps one live report, so sending again updates it. Only notes named here or sent before are included.
+ */
+export async function sendFeedback(input:{sessionId:string;sessionToken:string;sentTaskIds:string[]},database:typeof db=db) {
+  return database.transaction(async tx=>{
+    const inside=tx as unknown as typeof db;
+    await tx.select({id:guidedTrialSessions.id}).from(guidedTrialSessions).where(eq(guidedTrialSessions.id,input.sessionId)).for('update');
+    const loaded=await createGuidedTrialStore(inside).loadSession(input.sessionId,input.sessionToken);
+    if(!loaded||!loaded.latestReceipt||!loaded.receiptIntact)return null;
+    const request=await feedbackRequest(loaded.definition,inside);
+    const [live]=await tx.select().from(handoffReports).where(and(eq(handoffReports.sessionId,input.sessionId),
+      eq(handoffReports.kind,'feedback'),isNull(handoffReports.revokedAt))).orderBy(desc(handoffReports.createdAt)).limit(1);
+    const sent=new Set([...live?JSON.parse(live.approvedNoteTaskIds) as string[]:[],...input.sentTaskIds]);
+    if(!live)return addFeedbackReport(tx,loaded,request,sent);
+    const createdAt=new Date();
+    await tx.update(handoffReports).set({content:JSON.stringify(feedbackContent(loaded,request,sent)),
+      approvedNoteTaskIds:JSON.stringify([...sent]),createdAt}).where(eq(handoffReports.id,live.id));
+    return {id:live.id,token:live.shareToken,createdAt};
+  });
 }
 
 export async function createConnectionBrief(input:{opportunityId:string;capabilityId:string;approvedFields:string[]},database:typeof db=db) {

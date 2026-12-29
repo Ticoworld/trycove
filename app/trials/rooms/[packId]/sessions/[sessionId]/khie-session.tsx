@@ -16,7 +16,7 @@ const track:{label:string;stages:WalletStage[]}[]=[{label:'Connect',stages:['fun
 export function KhieSession({packId,sessionId,appName,network,guide,initial,taskIds,finished,help}:{
   packId:string;sessionId:string;appName:string;network:string;guide:KhieGuide;initial:WalletSession;taskIds:string[];finished:boolean;help:ReactNode;
 }) {
-  const {endpoint,session,paired,walletCode,problem,offline,resumed,deciding,pair,decide,stage,pending}=useKhieSession({packId,sessionId,initial});
+  const {endpoint,session,paired,walletCode,problem,offline,resumed,deciding,pair,decide,end,stage,pending}=useKhieSession({packId,sessionId,initial});
   const [reconnect,setReconnect]=useState(false);
   const card=useRef<HTMLElement>(null);
   const requestKey=pending?`${pending.kind}:${pending.hash}`:'';
@@ -84,11 +84,12 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
         {session.receipt?.status==='unavailable'&&<p role="status">Pudge is slow to answer. Your transaction is saved and Trycove keeps checking.</p>}
       </section>}
 
-      {stage==='done'&&session.receipt&&<Done {...{session,endpoint,appName}}/>}
+      {stage==='done'&&session.receipt&&<Done {...{session,endpoint,appName,finished}}/>}
 
       {stage==='closed'&&<section className={styles.step}>
         <h1>This session has ended</h1>
         <p>No campaign was created. The test CKB returns to Trycove by itself.</p>
+        <p>You can start again 10 minutes after your last start.</p>
         <a className="button" href={room}>Start a new session</a>
       </section>}
 
@@ -97,7 +98,7 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
       {offline&&<p role="status">Trycove lost its connection and is trying again. Nothing you approved is lost.</p>}
 
       {!finished&&<details className={styles.more}>
-        <summary>{stage==='done'?'Tell us how it went':'Something not working?'}</summary>
+        <summary>{stage==='done'?`Tell ${appName} how it went`:'Something not working?'}</summary>
         <div className="stack">
           {stage==='create'&&!connecting&&!pending&&<>
             <p>Nothing to approve? Go back to {appName} and count to 15 there, then look here again.</p>
@@ -105,9 +106,11 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
             <button type="button" className="button secondary" onClick={()=>setReconnect(true)}>Connect again</button>
           </>}
           {stage!=='done'&&help}
-          <QuickFeedback packId={packId} sessionId={sessionId} taskId={taskIds[Math.min(Math.max(at,0),taskIds.length-1)]} finish={stage==='done'}/>
+          <QuickFeedback key={stage==='done'?'done':'going'} appName={appName} packId={packId} sessionId={sessionId} taskId={taskIds[Math.min(Math.max(at,0),taskIds.length-1)]} finish={stage==='done'}/>
         </div>
       </details>}
+
+      {!finished&&['funding','connect','create'].includes(stage)&&<EndTrial end={end}/>}
     </div>
   </div>;
 }
@@ -152,6 +155,20 @@ function PairForm({appName,guide,walletCode,pair,paired,waiting}:{appName:string
   </>;
 }
 
+function EndTrial({end}:{end:()=>Promise<void>}) {
+  const [asking,setAsking]=useState(false);
+  const [busy,setBusy]=useState(false);
+  if(!asking)return <button type="button" className="button secondary" onClick={()=>setAsking(true)}>End this trial</button>;
+  return <section className={styles.ending} aria-labelledby="end-title">
+    <h2 id="end-title">End this trial?</h2>
+    <p>Someone else gets your place, and the test CKB goes back. You can’t reopen it.</p>
+    <div className={styles.choices}>
+      <button type="button" className="button" data-busy={busy||undefined} disabled={busy} onClick={async()=>{setBusy(true);await end();setBusy(false);}}>{busy?'Ending…':'End it'}</button>
+      <button type="button" className="button secondary" disabled={busy} onClick={()=>setAsking(false)}>Keep going</button>
+    </div>
+  </section>;
+}
+
 function CopyButton({text,label}:{text:string;label:string}) {
   const [copied,setCopied]=useState(false);
   useEffect(()=>{
@@ -162,7 +179,7 @@ function CopyButton({text,label}:{text:string;label:string}) {
   return <button type="button" className="button secondary" aria-live="polite" onClick={()=>void navigator.clipboard.writeText(text).then(()=>setCopied(true),()=>{})}>{copied?'Copied':label}</button>;
 }
 
-function Done({session,endpoint,appName}:{session:WalletSession;endpoint:string;appName:string}) {
+function Done({session,endpoint,appName,finished}:{session:WalletSession;endpoint:string;appName:string;finished:boolean}) {
   const [error,setError]=useState('');
   const [key,setKey]=useState<'idle'|'busy'|'saved'>('idle');
   const {receipt,campaign,accounting}=session;
@@ -205,7 +222,7 @@ function Done({session,endpoint,appName}:{session:WalletSession;endpoint:string;
       {key==='saved'&&<p role="status">Download started. Look in your downloads for <b>pudge-campaign-creator.key</b>.</p>}
       {error&&<p role="alert">{error}</p>}
     </>:<p role="status" className={styles.live} data-busy>Returning the leftover test CKB first. Your key is ready after that.</p>}</li>
-    <li><h2>Tell us how it went</h2><p>Open it just below.</p></li>
+    {!finished&&<li><h2>Tell {appName} how it went</h2><p>Open it just below.</p></li>}
     </ol>
   </section>;
 }

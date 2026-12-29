@@ -1,5 +1,7 @@
 /** What sets two trials of the same app apart, in a couple of words. Only needed once an app has more than one. */
 const SHORT_NAMES: Record<string, string> = {
+  'crowdcell-campaign-creation': 'Create a campaign',
+  'crowdcell-pledge-test': 'Back a campaign',
   'quotacell-pocket-walkthrough': 'Shared budget',
   'quotacell-pudge-feedback': 'Public demo',
 };

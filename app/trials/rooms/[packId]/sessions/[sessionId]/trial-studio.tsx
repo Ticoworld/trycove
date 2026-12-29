@@ -5,7 +5,7 @@ import {AnimatePresence,motion,useReducedMotion} from 'motion/react';
 import {CheckCircle2, ExternalLink, MessageSquare, OctagonX, PauseCircle, SkipForward} from 'lucide-react';
 import {LeadLine} from '../../../../../components/lead-line';
 import type {GuidedTrialDefinition,GuidedTrialStatus} from '../../../../../../lib/trials/room-definitions';
-import {finishGuidedTrial,saveGuidedTrialStep} from './actions';
+import {saveGuidedTrialStep,sendTrialFeedback} from './actions';
 import styles from './studio.module.css';
 
 type Answer={status:GuidedTrialStatus;note:string;failureEvidence:string};
@@ -65,10 +65,10 @@ export function TrialStudio({resource,packId,sessionId,definition,initialAnswers
      {a?.note&&<p>{a.note}</p>}{a?.failureEvidence&&<p>Error seen: {a.failureEvidence}</p>}{item.expected&&<p>Should have happened: {item.expected}</p>}
     </li>})}</ol>
     {!finished&&<>
-     <p>Finishing locks your answers. Nothing goes public unless you share it.</p>
-     <form action={async data=>{setFinishing(true);setErrors(s=>({...s,finish:''}));try{await finishGuidedTrial(data);window.location.reload()}catch{setFinishing(false);setErrors(s=>({...s,finish:'Could not finish the trial. Please try again.'}))}}}>
-      <input type="hidden" name="packId" value={packId}/><input type="hidden" name="sessionId" value={sessionId}/>
-      <div className="bar"><button className="button" disabled={!allSaved||finishing}>{finishing?'Finishing…':'Finish trial'}</button><button type="button" className="button secondary" onClick={()=>move(definition.tasks.length-1)}>Change an answer</button></div>
+     <p>{definition.product.name}’s team and Trycove will read these answers. Your name isn’t included.</p>
+     <form action={async data=>{setFinishing(true);setErrors(s=>({...s,finish:''}));try{await sendTrialFeedback(data);window.location.reload()}catch{setFinishing(false);setErrors(s=>({...s,finish:'That didn’t send. Please try again.'}))}}}>
+      <input type="hidden" name="packId" value={packId}/><input type="hidden" name="sessionId" value={sessionId}/><input type="hidden" name="finish" value="1"/>
+      <div className="bar"><button className="button" disabled={!allSaved||finishing}>{finishing?'Sending…':`Send to ${definition.product.name}`}</button><button type="button" className="button secondary" onClick={()=>move(definition.tasks.length-1)}>Change an answer</button></div>
      </form>
      {errors.finish&&<p role="alert">{errors.finish}</p>}{!allSaved&&<p role="alert">Some answers aren’t saved yet.</p>}
     </>}

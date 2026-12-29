@@ -12,6 +12,7 @@ import {recoverableWalletProfile} from '@/lib/trials/recoverable-wallet-profile'
 import {openManagedWallet} from '@/lib/trials/managed-pocket-wallet';
 import {campaignErrorStatus,submitApprovedCampaign} from '@/lib/trials/campaign-signing';
 import {advanceHostedPayout} from '@/lib/trials/pool-maintenance';
+import {endWalletSession} from '@/lib/trials/end-wallet-session';
 import {readWalletSession} from '@/lib/trials/wallet-session-store';
 import {advanceRecovery} from '@/lib/trials/wallet-recovery';
 
@@ -23,6 +24,7 @@ const operation=z.discriminatedUnion('action',[
   z.object({action:z.literal('decide'),kind:z.enum(['connect','payment']),hash:txHash.nullable(),approve:z.boolean()}),
   z.object({action:z.literal('export-creator')}),
   z.object({action:z.literal('advance')}),
+  z.object({action:z.literal('end')}),
   z.object({action:z.literal('resume-payment'),hash:txHash}),
 ]);
 const response=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:{'Cache-Control':'no-store'}});
@@ -63,6 +65,11 @@ export async function POST(request:Request,{params}:Context){
     const {sessionId,record:{resource,allocation}}=access;
     if(input.action==='advance')return response({state:await advance(sessionId,resource.id,allocation.poolId,allocation.state)
       .catch(()=>'retry')});
+    if(input.action==='end'){
+      const state=await endWalletSession(sessionId);
+      return state==='approved'?response({error:'You already approved a payment, so this trial has to finish.'},409):
+        state==='ended'?response({state}):unavailable();
+    }
     if(allocation.state!=='paid')return unavailable();
     if(input.action==='export-creator'){
       const [wallet]=await db.select().from(recoverableTrialWallets).where(and(

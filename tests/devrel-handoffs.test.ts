@@ -6,7 +6,7 @@ import {drizzle} from 'drizzle-orm/pglite';
 import * as schema from '../lib/schema';
 import {db} from '../lib/db';
 import {createGuidedTrialStore} from '../lib/trials/guided-room-store';
-import {createConnectionBrief,createFeedbackReport,exportFeedbackReport,readPublicHandoff,revokeHandoff} from '../lib/handoffs';
+import {createConnectionBrief,createFeedbackReport,exportFeedbackReport,readPublicHandoff,revokeHandoff,sendFeedback} from '../lib/handoffs';
 import {verifyOrganizerKey} from '../lib/organizer-auth';
 import {saveDraft,changeState} from '../app/organizer/trial-packs/actions';
 import {readPackVersion, saveTrialDraft, setTrialPackState} from '../lib/trials/trial-packs';
@@ -64,6 +64,42 @@ describe('TC-03 handoff records',()=>{
    expect(await revokeHandoff(published!.id,started.sessionId,'wrong-token',testDb,store)).toBe(false);expect(await readPublicHandoff(published!.token,testDb)).not.toBeNull();
    expect(await revokeHandoff(published!.id,started.sessionId,started.accessToken,testDb,store)).toBe(true);expect(await readPublicHandoff(published!.token,testDb)).toBeNull();
    expect((await exportFeedbackReport(exportInput,testDb,store)).status).toBe(404);
+  }finally{await instance.close()}
+ },30000);
+
+ it('delivers a stuck tester’s answer without finishing, and keeps one report per session',async()=>{
+  const instance=new PGlite();
+  try{
+   await migrate(instance);await fixture(instance);
+   const testDb=drizzle(instance,{schema}) as unknown as typeof db;const store=createGuidedTrialStore(testDb);
+   const started=await store.createSession('owl-pilot-ux',true);
+   const session={sessionId:started.sessionId,accessToken:started.accessToken};
+   const send=(sentTaskIds:string[],sessionToken=started.accessToken)=>sendFeedback({sessionId:started.sessionId,sessionToken,sentTaskIds},testDb);
+   await store.recordStep({...session,taskId:'account-addresses',status:'completed',note:'Never sent'});
+   await store.recordStep({...session,taskId:'app-permissions',status:'stuck',note:'Stuck here'});
+   expect(await send(['app-permissions'],'wrong-token')).toBeNull();
+   expect(await testDb.select().from(schema.handoffReports)).toEqual([]);
+
+   const first=await send(['app-permissions']);
+   const read=async()=>JSON.stringify((await readPublicHandoff(first!.token,testDb))?.content);
+   expect(await read()).toContain('Stuck here');
+   expect(await read()).not.toContain('Never sent');
+   expect((await store.loadSession(session.sessionId,session.accessToken))?.session.completedAt).toBeNull();
+   expect((await exportFeedbackReport({packId:'owl-pilot-ux',sessionId:session.sessionId,reportId:first!.id,sessionToken:session.accessToken},testDb,store)).status).toBe(200);
+
+   await store.recordStep({...session,taskId:'app-permissions',status:'completed',note:'Worked on the second try'});
+   await store.finishSession(session);
+   const [second,third]=await Promise.all([send(['app-permissions']),send(['app-permissions'])]);
+   expect([second?.id,third?.id]).toEqual([first!.id,first!.id]);
+   expect(await testDb.select().from(schema.handoffReports)).toHaveLength(1);
+   expect(await read()).toContain('Worked on the second try');
+   expect(await read()).not.toContain('Never sent');
+
+   expect(await revokeHandoff(first!.id,session.sessionId,session.accessToken,testDb,store)).toBe(true);
+   expect(await readPublicHandoff(first!.token,testDb)).toBeNull();
+   const again=await send(['account-addresses']);
+   expect(again?.id).not.toBe(first!.id);
+   expect(JSON.stringify((await readPublicHandoff(again!.token,testDb))?.content)).not.toContain('Worked on the second try');
   }finally{await instance.close()}
  },30000);
 

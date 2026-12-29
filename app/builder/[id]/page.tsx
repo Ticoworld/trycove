@@ -6,6 +6,7 @@ import {and,asc,desc,eq,inArray,isNull} from 'drizzle-orm';
 import {authenticatedUser,checkProjectPermission} from '../../../lib/authorization';
 import {db} from '../../../lib/db';
 import {declarations} from '../../../lib/declarations';
+import {reportTasks} from '../../../lib/feedback-report';
 import {followUps,handoffReports,historicalFeedback,ownershipClaims,preparedResources,projects} from '../../../lib/schema';
 import {ActionForm} from '../../account/action-form';
 import {claimAction} from '../../account/feedback';
@@ -25,24 +26,6 @@ import {CopyLinkButton} from '../../trials/copy-link-button';
 
 export const dynamic='force-dynamic';
 
-type SummaryTask={task:string;outcome:string;note?:string;expected?:string;failureEvidence?:string};
-function reportTasks(content:string):{tasks:SummaryTask[]; trial?:string} {
-  try {
-    const parsed=JSON.parse(content) as {tasks?:unknown;taskSet?:{id?:unknown;version?:unknown}};
-    if(!Array.isArray(parsed.tasks))return {tasks:[]};
-    const tasks=parsed.tasks.flatMap(value=>{
-      if(!value||typeof value!=='object')return [];
-      const item=value as Record<string,unknown>;
-      if(typeof item.task!=='string'||typeof item.outcome!=='string')return [];
-      return [{task:item.task,outcome:item.outcome,
-        note:typeof item.note==='string'?item.note:undefined,
-        expected:typeof item.expected==='string'?item.expected:undefined,
-        failureEvidence:typeof item.failureEvidence==='string'?item.failureEvidence:undefined}];
-    });
-    const {id,version}=parsed.taskSet??{};
-    return {tasks,trial:typeof id==='string'?id:undefined};
-  } catch {return {tasks:[]}}
-}
 function declarationLabel(kind:string) {
   return kind==='testing-need'?'Testing request':kind==='product-need'?'Product need':'Capability';
 }
@@ -143,7 +126,7 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
 
     <section className="work-area" id="builder-feedback" aria-labelledby="builder-feedback-heading">
       <div className="work-head"><div><h2 id="builder-feedback-heading">Feedback</h2>
-        <p>You see what testers choose to share.</p></div>
+        <p>What testers sent you.</p></div>
         <Link className="quiet" href="/results">All reports</Link>
       </div>
       {!reports.length&&!historical.length&&<div className="idle"><p>Nothing yet. Send someone your trial link.</p></div>}
@@ -152,7 +135,7 @@ export default async function BuilderWorkspace({params}:{params:Promise<{id:stri
         const trialName=productRooms.find(room=>room.pack.id===trial)?.definition.description;
         const reportResponses=responses.filter(response=>response.reportId===report.id);
         return <article className="report" key={report.id}>
-          <header><div><span className="feedback-source-tag">Shared by a tester</span><h3>{report.createdAt.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</h3>{trialName&&<p>{trialName}</p>}</div>
+          <header><div><span className="feedback-source-tag">Sent by a tester</span><h3>{report.createdAt.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</h3>{trialName&&<p>{trialName}</p>}</div>
             <Link className="quiet" href={'/share/'+report.token}>Read it all</Link>
           </header>
           {tasks.length?<ol>{tasks.map((task,index)=><li key={index} data-ok={task.outcome==='It worked'||undefined}>

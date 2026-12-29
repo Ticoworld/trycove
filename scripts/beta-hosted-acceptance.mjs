@@ -105,7 +105,7 @@ try{
   }
   for(const visitor of [anon,other]){
    const page=await load(visitor,room);
-   await page.getByText(/Funded access is by invitation/).waitFor();
+   await page.getByText(/This trial is by invitation/).waitFor();
    assert.equal(await startButton(page).count(),0);
   }
   assert(passBCode);
@@ -152,7 +152,7 @@ try{
    if(await review.isVisible()){await review.click();break;}
    await structured.getByRole('button',{name:'Next step',exact:true}).click();
   }
-  await structured.getByRole('button',{name:'Finish trial',exact:true}).click();
+  await structured.getByRole('button',{name:/^Send to /}).click();
   await structured.getByRole('heading',{name:'You went all the way down.'}).waitFor();
   await structured.reload();
   await structured.getByRole('heading',{name:'You went all the way down.'}).waitFor();
@@ -280,7 +280,7 @@ try{
   assert(hash);safeLog('quota-payment',{hash,approvals});
   await page.getByRole('button',{name:'It worked',exact:true}).click();
   await page.getByRole('button',{name:'Check my answers',exact:true}).click();
-  await page.getByRole('button',{name:'Finish trial',exact:true}).click();
+  await page.getByRole('button',{name:/^Send to /}).click();
   await page.getByRole('heading',{name:'You went all the way down.'}).waitFor();
   safeLog('quota-finished');await external.close();
  });

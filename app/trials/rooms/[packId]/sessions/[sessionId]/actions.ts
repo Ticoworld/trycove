@@ -80,6 +80,26 @@ export async function finishGuidedTrial(formData: FormData) {
   return {ok: true};
 }
 
+/** One press: save the answer, close the trial if it is over, and deliver it to the product's owner. */
+export async function sendTrialFeedback(formData: FormData) {
+  const loaded = await authorizedTrial(formData);
+  const token = (await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
+  if (!token) notFound();
+  const taskId = field(formData, 'taskId');
+  const finish = field(formData, 'finish') === '1';
+  // A retry after the trial was already closed only has the delivery left to do.
+  if (!loaded.session.completedAt || !finish) {
+    if (taskId) await saveGuidedTrialStep(formData);
+    if (finish) await finishGuidedTrial(formData);
+  }
+  const {sendFeedback} = await import('../../../../../../lib/handoffs');
+  const sent = await sendFeedback({sessionId: loaded.session.id, sessionToken: token,
+    sentTaskIds: taskId ? [taskId] : loaded.definition.tasks.map(task => task.id)});
+  if (!sent) throw new Error('The feedback could not be delivered.');
+  revalidatePath(`/trials/rooms/${loaded.session.packId}/sessions/${loaded.session.id}`);
+  return {ok: true};
+}
+
 export async function linkTrialParticipation(form: FormData) {
   const {requireUser} = await import('../../../../../../lib/authorization');
   const {db} = await import('../../../../../../lib/db');

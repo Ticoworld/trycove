@@ -45,7 +45,7 @@ GitHub Actions was not used for this schedule because its cron runs arrived thre
 
 ## Capacity
 
-The pool admits up to 5 sessions at once and 25 a UTC day (12,350 CKB), with one start per connection every 10 minutes. A refused start does not use that turn; a connection may try 20 times a minute. The same 12,350 CKB also caps what is outstanding. A completed campaign leaves about 406 CKB in its deposit and creator wallet for good, so roughly 30 completed campaigns fill that cap whatever the day. An abandoned session returns almost everything.
+The pool admits up to 5 sessions at once and 25 a UTC day (12,350 CKB), with one start per connection every 10 minutes. A tester can end an unused trial early, which frees its place at once and lets recovery sweep the test CKB; this is refused once a payment is approved, and it does not reset the 10-minute turn or a funded session's share of the daily count. A refused start does not use that turn; a connection may try 20 times a minute. The same 12,350 CKB also caps what is outstanding. A completed campaign leaves about 406 CKB in its deposit and creator wallet for good, so roughly 30 completed campaigns fill that cap whatever the day. An abandoned session returns almost everything.
 
 Payouts confirm side by side. Each is prepared under the pool lock from cells that no other signed payout spends, preferring the smallest cell that covers 494 CKB plus change. Up to four smaller cells are folded into the change, because the pool must stay under 100 live cells. Keep ready cells of about 556 CKB. Migration `0044` allows parallel signed payouts for anonymous sessions only, so account-bound pools still send one at a time.
 
@@ -96,3 +96,10 @@ One anonymous session then ran on production (`trycove.netlify.app`) in a fresh 
 A second production session ran after the capacity change and font fix, without a reload. CrowdCell submitted the campaign itself, it reached six confirmations about 80 seconds after approval, and 87.999 CKB returned automatically. A second start from the same connection was refused.
 
 - After the capacity change: [campaign](https://crowdcell.vercel.app/campaigns/0x577af15d3636634a358d524e4287c3d9578b38d2f9bb17f56d424e3567530d63_0), [campaign transaction](https://pudge.explorer.nervos.org/transaction/0x577af15d3636634a358d524e4287c3d9578b38d2f9bb17f56d424e3567530d63) and [return](https://pudge.explorer.nervos.org/transaction/0x32e349fe356290b5f648be2e021d1e9323c803e674d5f24a67d6ab164fb89a5c)
+
+## Feedback
+
+Pressing "Send to CrowdCell" saves the answer and delivers it to the product's owner in one step, finished or not. A
+session keeps one live report, so sending again updates it. Only notes the tester pressed Send on are included. The owner
+reads it in their product workspace or through its unlisted link, and organizers see all of them at `/organizer/feedback`.
+The tester can take it back. The public reports page still needs its own separate consent.

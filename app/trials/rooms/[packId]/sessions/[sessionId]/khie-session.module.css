@@ -9,8 +9,12 @@
 .approval { display: flex; align-items: center; justify-content: space-between; gap: 16px 40px; padding: 18px var(--gutter); background: var(--ink); color: var(--slate-deep); box-shadow: 0 10px 30px #0000004d; }
 .approval h2 { font-size: 27px; }
 .approval p { margin-top: 4px; overflow-wrap: anywhere; }
+.approval p[role=alert] { color: #a02808; }
 .approval :global(.button.secondary) { background: #1b2f3c1f; color: var(--slate-deep); }
 .choices { display: flex; flex-wrap: wrap; gap: 10px; flex: none; }
+
+.offline { padding: 10px var(--gutter); background: var(--slate-deep); color: var(--ink); font-size: 15px; }
+.notice { width: 100%; padding: 12px 16px; border-left: 3px solid var(--hot); background: #0000002b; color: var(--ink) !important; }
 
 .body { display: grid; gap: 22px; max-width: 720px; margin-inline: auto; padding: 26px var(--gutter) 60px; }
 .track { display: flex; gap: 8px; list-style: none; }

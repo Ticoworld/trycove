@@ -62,7 +62,7 @@ export function QuotaCellApproval({packId,sessionId,launchUrl,initial,children}:
  }
 
  return <div className={styles.integrated}>
-  <section className={styles.walletPanel} aria-label="Trycove wallet" aria-live="polite">
+  <section className={styles.walletPanel} data-pinned aria-label="Trycove wallet" aria-live="polite">
   {room?.receipt?.confirmed ? <>
    <h2>Payment confirmed</h2><p>QuotaCell paid 61 CKB on Pudge testnet.</p>
    <a href={`https://pudge.explorer.nervos.org/transaction/${room.receipt.hash}`} target="_blank" rel="noreferrer">View payment receipt</a>
@@ -72,7 +72,7 @@ export function QuotaCellApproval({packId,sessionId,launchUrl,initial,children}:
    <h2>{pending.kind==='connect'?'Connect the trial wallet?':'Approve the 61 CKB testnet payment?'}</h2>
    <p>{pending.kind==='connect'?'QuotaCell will use the wallet prepared for this trial.':'QuotaCell will pay the Pocket’s approved recipient on Pudge testnet.'}</p>
    <div>
-    <button className="button" disabled={busy} onClick={()=>void decide(pending.kind,'approved')}>Approve</button>{' '}
+    <button className="button" disabled={busy} onClick={()=>void decide(pending.kind,'approved')} data-busy={busy||undefined}>{busy?'Saving…':'Approve'}</button>{' '}
     <button className="button secondary" disabled={busy} onClick={()=>void decide(pending.kind,'rejected')}>Reject</button>
    </div>
   </> : rejected ? <p>You rejected the request. Send it again from QuotaCell below if you change your mind.</p> : launchUrl ? connected ? <>

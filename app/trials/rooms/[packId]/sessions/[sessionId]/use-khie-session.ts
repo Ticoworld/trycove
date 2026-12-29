@@ -158,14 +158,16 @@ export function useKhieSession({packId,sessionId,initial}:{packId:string;session
     }catch(error){setProblem(error instanceof Refused?error.message:'Your answer wasn’t saved. Please try again.');}
     finally{setDeciding(false);wake.current();}
   };
+  /** Resolves with what went wrong, or nothing once the trial has ended. */
   const end=async()=>{
-    setProblem('');
     try{
       await post({action:'end'});
+      setProblem('');
       publish({...latest.current,open:false});
+      return '';
     }catch(error){
-      setProblem(error instanceof Refused?error.message:'The trial didn’t end. Please try again.');
       wake.current();
+      return error instanceof Refused?error.message:'The trial didn’t end. Please try again.';
     }
   };
   const connected=paired&&session.approvals.some(item=>item.kind==='connect'&&item.state==='approved');

@@ -3,8 +3,9 @@
 .bar { display: flex; align-items: center; gap: 12px; padding: 16px var(--gutter); background: #0000001f; }
 .bar span { margin-right: auto; color: var(--soft); }
 .layout { display: grid; grid-template-columns: 250px minmax(0, 700px); gap: clamp(40px, 8vw, 130px); justify-content: center; padding: 0 var(--gutter) 90px; }
-.progress { align-self: start; position: sticky; top: 0; padding-top: 64px; }
-.progress li:first-child::after { top: -64px !important; }
+/* Named through .layout so these win over the line’s own styles, whichever file the build loads first. */
+.layout .progress { align-self: start; position: sticky; top: 0; padding-top: 64px; }
+.layout .progress li:first-child::after { top: -64px !important; }
 
 .step, .review { display: grid; gap: 22px; align-content: start; padding-top: 58px; }
 .task { display: grid; gap: 18px; justify-items: start; padding-bottom: 36px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
@@ -54,11 +55,11 @@
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; gap: 0; }
   /* Laid flat along the top, marks only: the step's own heading carries the words. */
-  .progress { position: static; display: flex; gap: 6px; padding: 26px 0 0; }
-  .progress li { flex: 1; min-height: 5px; height: 5px; padding: 0; overflow: hidden; border-radius: 3px; background: #ffffff40; }
-  .progress li > *, .progress li::before, .progress li::after { display: none !important; }
-  .progress li[data-state=passed] { background: #fff; }
-  .progress li[data-state=here] { background: var(--hot); }
+  .layout .progress { position: static; display: flex; gap: 6px; padding: 26px 0 0; }
+  .layout .progress li { flex: 1; min-height: 5px; height: 5px; padding: 0; overflow: hidden; border-radius: 3px; background: #ffffff40; }
+  .layout .progress li > *, .layout .progress li::before, .layout .progress li::after { display: none !important; }
+  .layout .progress li[data-state=passed] { background: #fff; }
+  .layout .progress li[data-state=here] { background: var(--hot); }
   .step, .review { padding-top: 34px; }
 }
 @media (max-width: 620px) {

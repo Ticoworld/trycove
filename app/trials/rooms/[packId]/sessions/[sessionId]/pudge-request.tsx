@@ -12,7 +12,8 @@ export async function PudgeRequest({packId,sessionId,version,userId,finished,pre
   preparation?:NonNullable<NonNullable<GuidedTrialDefinition['readiness']>['pudgePreparation']>;
   showUnavailable?:boolean;
 }) {
-  const [pool]=await db.select().from(pudgePools).where(and(eq(pudgePools.packId,packId),eq(pudgePools.packVersion,version)));
+  // Pools belong to numbered versions. A trial labelled “1.0.0” has none, and asking the database for one is an error.
+  const [pool]=!Number.isSafeInteger(version)?[]:await db.select().from(pudgePools).where(and(eq(pudgePools.packId,packId),eq(pudgePools.packVersion,version)));
   if (!pool) return showUnavailable ? <p role="status">Prepared funding is unavailable for this Trial Room.</p> : null;
   const [allocation]=userId?await db.select().from(pudgeAllocations).where(and(eq(pudgeAllocations.sessionId,sessionId),eq(pudgeAllocations.testerId,userId))):[];
   return <section className="card stack">

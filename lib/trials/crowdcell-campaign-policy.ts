@@ -21,6 +21,12 @@ export const pudgeSecpDep='0xf8de3bb47d055cdf460d93a2a6e1b05f7432f9777c8c474abf4
 
 export function crowdCellCampaignId(hash:Hex) {return `${hash}_0`;}
 
+/** Blocks, at roughly eight to ten seconds each. */
+export function checkCrowdCellDeadline(deadline:bigint,tip:bigint) {
+  if(deadline<tip+400n||deadline>tip+86_400n)
+    throw new CampaignPolicyError('Set the deadline to about two hours from now, then submit again.');
+}
+
 export function inspectCrowdCellCreation(transaction:Transaction,creator:Script,tip?:bigint) {
   const campaign=transaction.outputs[0];
   if(transaction.version!==0n||transaction.inputs.length<1||transaction.inputs.length>8||
@@ -28,24 +34,27 @@ export function inspectCrowdCellCreation(transaction:Transaction,creator:Script,
      transaction.outputs.length!==transaction.outputsData.length||transaction.headerDeps.length)
     throw new CampaignPolicyError('Campaign creation must use ordinary wallet inputs and one campaign output.');
   const data=Buffer.from(bytesFrom(transaction.outputsData[0]));
-  if(data.length<71||data.length>190||'0x'+data.subarray(0,32).toString('hex')!==creator.hash()||
-    data.readBigUInt64LE(32)<100n*SHANNONS||data.readBigUInt64LE(32)>100_000n*SHANNONS||
-    data.subarray(48,65).some(Boolean))throw new CampaignPolicyError('Campaign owner, goal or initial state is invalid.');
+  if(data.length<71||'0x'+data.subarray(0,32).toString('hex')!==creator.hash()||
+    data.subarray(48,65).some(Boolean))throw new CampaignPolicyError('Campaign owner or initial state is invalid.');
+  const goal=data.readBigUInt64LE(32);
+  if(goal<100n*SHANNONS||goal>100_000n*SHANNONS)
+    throw new CampaignPolicyError('Set the goal between 100 and 100,000 CKB, then submit again.');
   const deadline=data.readBigUInt64LE(40);
-  if(tip!==undefined&&(deadline<tip+400n||deadline>tip+86_400n))
-    throw new CampaignPolicyError('Choose a deadline between one hour and eight days from now.');
+  if(tip!==undefined)checkCrowdCellDeadline(deadline,tip);
   const titleLength=data.readUInt16LE(65);
   const descriptionOffset=67+titleLength;
   if(titleLength<1||titleLength>crowdCellCreationLimits.titleBytes||descriptionOffset+3>data.length)
-    throw new CampaignPolicyError('Campaign title is outside the UTF-8 storage limit.');
+    throw new CampaignPolicyError('Use a shorter title, then submit again.');
   const descriptionLength=data.readUInt16LE(descriptionOffset);
   const categoryOffset=descriptionOffset+2+descriptionLength;
-  if(descriptionLength>crowdCellCreationLimits.descriptionBytes||categoryOffset+1!==data.length||
-    data[categoryOffset]<1||data[categoryOffset]>8)throw new CampaignPolicyError('Campaign description or category is invalid.');
+  if(descriptionLength>crowdCellCreationLimits.descriptionBytes)
+    throw new CampaignPolicyError('Use a shorter description, then submit again.');
+  if(categoryOffset+1!==data.length||data[categoryOffset]<1||data[categoryOffset]>8)
+    throw new CampaignPolicyError('Pick a category and skip Vellum identity, then submit again.');
   const decode=new TextDecoder('utf-8',{fatal:true});
   const title=decode.decode(data.subarray(67,descriptionOffset));
   decode.decode(data.subarray(descriptionOffset+2,categoryOffset));
-  if(!title.trim())throw new CampaignPolicyError('Campaign title is required.');
+  if(!title.trim())throw new CampaignPolicyError('Add a title, then submit again.');
   const typeId=new HasherCkb();
   typeId.update(transaction.inputs[0].toBytes());
   typeId.update(numLeToBytes(0,8));
@@ -63,7 +72,7 @@ export function inspectCrowdCellCreation(transaction:Transaction,creator:Script,
     !transaction.cellDeps.some(dep=>dep.depType==='code'&&dep.outPoint.txHash===crowdCellContracts.campaign.txHash&&dep.outPoint.index===0n)||
     !transaction.cellDeps.some(dep=>dep.depType==='depGroup'&&dep.outPoint.txHash===pudgeSecpDep&&dep.outPoint.index===0n))
     throw new CampaignPolicyError('Campaign or Pudge wallet dependencies did not match the approved profile.');
-  return {capacity,deadline,title,goal:data.readBigUInt64LE(32)};
+  return {capacity,deadline,title,goal};
 }
 
 export async function verifyCrowdCellCreation(client:ClientPublicTestnet,transaction:Transaction,creator:Script) {

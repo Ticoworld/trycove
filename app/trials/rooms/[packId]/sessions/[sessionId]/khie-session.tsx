@@ -74,11 +74,11 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
         <li key={item.label} data-state={index<at||stage==='done'?'done':index===at?'now':'next'} aria-current={index===at&&stage!=='done'?'step':undefined}>{item.label}</li>)}</ol>}
 
       {refused&&<p role="status" className={styles.notice}>You rejected the last request. Send it again from {appName} if you change your mind.</p>}
-      {problem&&!pending&&!connecting&&<p role="alert" className={styles.notice}>{problem}</p>}
+      {problem&&!pending&&!connecting&&<p key={problem} ref={revealed} role="alert" className={styles.notice}>{problem}</p>}
 
       {connecting&&<section className={styles.step}>
         <h1>Connect your trial wallet</h1>
-        <PairForm {...{appName,guide,walletCode,paired}} problem={pending?'':problem} pair={async code=>{const done=await pair(code);if(done)setReconnect(false);return done;}} waiting={stage==='funding'}/>
+        <PairForm {...{appName,guide,walletCode,paired}} asked={Boolean(pending)} problem={pending?'':problem} pair={async code=>{const done=await pair(code);if(done)setReconnect(false);return done;}} waiting={stage==='funding'}/>
       </section>}
 
       {stage==='create'&&!connecting&&<section className={styles.step}>
@@ -87,7 +87,7 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
           <li><h2>Go to your {appName} tab</h2></li>
           <li><h2>Fill in the form there</h2>
             <dl className={styles.fields}>{guide.fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-            <p>Keep the description short. Longer text costs more CKB than your trial wallet has.</p>
+            <p>Longer text costs more CKB than your trial wallet has. Emoji and accented letters take more room too.</p>
             <CopyButton text={guide.sample} label="Copy a ready description"/></li>
           <li><h2>Submit it, then count to 15</h2><p>Stay in {appName} while you count. Your phone can pause it if you leave too soon.</p></li>
           <li><h2>Come back here and approve</h2><p>The request appears at the top of this screen.</p></li>
@@ -130,7 +130,7 @@ export function KhieSession({packId,sessionId,appName,network,guide,initial,task
   </div>;
 }
 
-function PairForm({appName,guide,walletCode,pair,paired,waiting,problem}:{problem:string;appName:string;guide:KhieGuide;walletCode:string;
+function PairForm({appName,guide,walletCode,pair,paired,asked,waiting,problem}:{problem:string;asked:boolean;appName:string;guide:KhieGuide;walletCode:string;
   pair:(code:string)=>Promise<boolean>;paired:boolean;waiting:boolean}) {
   const [code,setCode]=useState('');
   const [busy,setBusy]=useState(false);
@@ -158,7 +158,7 @@ function PairForm({appName,guide,walletCode,pair,paired,waiting,problem}:{proble
       <button type="submit" className={typed?'button':'button secondary'} data-busy={busy||undefined} disabled={!typed||busy||waiting}>{busy?'Connecting…':'Use this code'}</button>
     </form>
     {problem&&!busy?<p ref={result} role="alert" className={styles.notice}>{problem}</p>:
-    <p ref={result} role="status" className={styles.live} data-busy={waiting||busy||paired||undefined}>{waiting?'Adding free test CKB to your trial wallet. About two minutes.':
+    <p ref={result} role="status" className={styles.live} data-busy={!asked&&(waiting||busy||paired)||undefined}>{asked?`${appName} is asking now. Answer at the top of this screen.`:waiting?'Adding free test CKB to your trial wallet. About two minutes.':
       busy?'Reaching the app through Khie…':paired?`Paired. Waiting for ${appName} to ask for the connection.`:'Your trial wallet is ready.'}</p>}</li>
     <li><h2>Approve the connection</h2><p>The request appears at the top of this screen.</p></li>
     </ol>

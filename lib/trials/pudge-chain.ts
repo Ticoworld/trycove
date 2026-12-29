@@ -55,6 +55,9 @@ export async function pudgeBalance(address:string) {
   return objects.reduce((total, cell) => total + (cell.output.type===null && cell.output_data==='0x' ? cell.output.capacity : 0n), 0n);
 }
 
+/** The newest block number. */
+export const pudgeTip=async()=>quantity.parse(await rpc('get_tip_block_number',[]));
+
 export async function inspectPudgeTransaction(hash:string, expected?:{address:string;shannons:string}) {
   const [,value,height] = await Promise.all([checkPudge(),rpc('get_transaction',[txHash.parse(hash)]),rpc('get_tip_block_number',[])]);
   if (value === null) return {status:'unknown',confirmations:0};

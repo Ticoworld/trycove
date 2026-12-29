@@ -1,5 +1,6 @@
 'use server';
 
+import {formField} from '../../../../../../lib/trials/form-field';
 import {cookies,headers} from 'next/headers';
 import {notFound} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
@@ -44,21 +45,16 @@ export async function claimResource(_state:string,form:FormData):Promise<string>
   return result;
 }
 
-function field(formData: FormData, name: string) {
-  const value = formData.get(name);
-  return typeof value === 'string' ? value : '';
-}
-
 export async function saveGuidedTrialStep(formData: FormData) {
-  const packId = field(formData, 'packId');
-  const sessionId = field(formData, 'sessionId');
+  const packId = formField(formData, 'packId');
+  const sessionId = formField(formData, 'sessionId');
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(sessionId)) notFound();
   const token = (await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
   if (!token) notFound();
-  const parsedStatus = GuidedTrialStatusSchema.safeParse(field(formData, 'status'));
-  const taskId = field(formData, 'taskId');
-  const note = field(formData, 'note');
-  const failureEvidence = field(formData, 'failureEvidence');
+  const parsedStatus = GuidedTrialStatusSchema.safeParse(formField(formData, 'status'));
+  const taskId = formField(formData, 'taskId');
+  const note = formField(formData, 'note');
+  const failureEvidence = formField(formData, 'failureEvidence');
   if (!parsedStatus.success || note.length > 1200 || failureEvidence.length > 1200) throw new Error('Choose an outcome and keep each observation under 1,200 characters.');
   const result = await guidedTrialStore.recordStep({sessionId, packId, accessToken: token, taskId, status: parsedStatus.data, note, failureEvidence});
   if (!result.ok) {
@@ -69,8 +65,8 @@ export async function saveGuidedTrialStep(formData: FormData) {
 }
 
 export async function finishGuidedTrial(formData: FormData) {
-  const packId = field(formData, 'packId');
-  const sessionId = field(formData, 'sessionId');
+  const packId = formField(formData, 'packId');
+  const sessionId = formField(formData, 'sessionId');
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(sessionId)) notFound();
   const token = (await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
   if (!token) notFound();
@@ -85,8 +81,8 @@ export async function sendTrialFeedback(formData: FormData) {
   const loaded = await authorizedTrial(formData);
   const token = (await cookies()).get(GUIDED_TRIAL_ACCESS_COOKIE)?.value;
   if (!token) notFound();
-  const taskId = field(formData, 'taskId');
-  const finish = field(formData, 'finish') === '1';
+  const taskId = formField(formData, 'taskId');
+  const finish = formField(formData, 'finish') === '1';
   // A retry after the trial was already closed only has the delivery left to do.
   if (!loaded.session.completedAt || !finish) {
     if (taskId) await saveGuidedTrialStep(formData);
@@ -116,9 +112,9 @@ export async function linkTrialParticipation(form: FormData) {
 }
 
 async function authorizedTrial(form: FormData) {
-  const sessionId = field(form, 'sessionId');
+  const sessionId = formField(form, 'sessionId');
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(sessionId)) notFound();
-  const access=await readPrivateTrial(field(form,'packId'),sessionId);
+  const access=await readPrivateTrial(formField(form,'packId'),sessionId);
   if(!access)notFound();
   return access.trial;
 }
@@ -128,7 +124,7 @@ export async function changeListingConsent(form: FormData) {
   const {db} = await import('../../../../../../lib/db');
   const {feedbackListingConsents, handoffReports} = await import('../../../../../../lib/schema');
   const loaded = await authorizedTrial(form);
-  const reportId = field(form, 'reportId');
+  const reportId = formField(form, 'reportId');
   const [report] = await db.select({id: handoffReports.id}).from(handoffReports).where(and(
     eq(handoffReports.id, reportId), eq(handoffReports.sessionId, loaded.session.id),
     eq(handoffReports.kind, 'feedback'), isNull(handoffReports.revokedAt),

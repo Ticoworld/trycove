@@ -1,3 +1,4 @@
+import {Address} from '@ckb-ccc/core';
 import {and,eq} from 'drizzle-orm';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {randomUUID} from 'node:crypto';
@@ -19,16 +20,17 @@ import {GET,POST} from '../app/trials/rooms/[packId]/sessions/[sessionId]/wallet
 import {GET as readStatus} from '../app/trials/rooms/[packId]/sessions/[sessionId]/status/route';
 import {refusalText} from '../lib/trials/start-refusal';
 import {keepPlace,UNUSED_PLACE_MS} from '../lib/trials/wallet-lease';
+import {creation,creator,deadline} from './crowdcell-creation';
 import {startGuidedTrial} from '../app/trials/rooms/[packId]/actions';
 
-const fixture=vi.hoisted(()=>({database:null as unknown,balance:vi.fn(),visitor:null as AsyncLocalStorage<string>|null,cookies:new Map<string,string>()}));
+const fixture=vi.hoisted(()=>({database:null as unknown,balance:vi.fn(),tip:vi.fn(),visitor:null as AsyncLocalStorage<string>|null,cookies:new Map<string,string>()}));
 // Some modules keep the database they were loaded with, so hand them one that always asks the fixture.
 vi.mock('../lib/db',()=>({db:new Proxy({},{get:(_,key)=>{
   const value=Reflect.get(fixture.database as object,key);
   return typeof value==='function'?value.bind(fixture.database):value;
 }})}));
 vi.mock('../lib/authorization',()=>({authenticatedUser:async()=>null}));
-vi.mock('../lib/trials/pudge-chain',async original=>({...await original<object>(),pudgeAddress:async(value:string)=>value,pudgeBalance:fixture.balance}));
+vi.mock('../lib/trials/pudge-chain',async original=>({...await original<object>(),pudgeAddress:async(value:string)=>value,pudgeBalance:fixture.balance,pudgeTip:fixture.tip}));
 vi.mock('next/headers',()=>({cookies:async()=>({set:(_:string,token:string,options:{path:string})=>{fixture.cookies.set(options.path.split('/').at(-1)!,token);},
   get:()=>({value:fixture.cookies.get(fixture.visitor!.getStore()!)})}),
   headers:async()=>({get:(name:string)=>name==='x-nf-client-connection-ip'?fixture.visitor!.getStore():null})}));
@@ -307,4 +309,26 @@ it('tells only the browser that owns a trial whether it is still open',async()=>
   const sessionId=await sessionOf('203.0.113.74'),other=await sessionOf('203.0.113.75');
   expect(await status(sessionId)).toEqual({state:'open'});
   expect(await status(sessionId,other)).toEqual({error:'Trial unavailable.'});
+});
+
+it('explains a campaign it cannot pay for before asking for approval, not after',async()=>{
+  const getTip=fixture.tip;
+  const sessionId=await sessionOf('198.51.100.90');
+  await fund(sessionId);
+  await database.update(schema.pudgeAllocations).set({address:new Address(creator,'ckt').toString()}).where(eq(schema.pudgeAllocations.sessionId,sessionId));
+  await database.insert(schema.quotaCellApprovals).values({sessionId,kind:'connect',state:'approved'});
+  const send=async(transaction=creation())=>{const answer=await ask(sessionId,{action:'payment',transaction:transaction.toHex()});return {status:answer.status,...await answer.json()};};
+  getTip.mockResolvedValue(deadline-100n);
+  expect(await send()).toMatchObject({status:400,error:expect.stringContaining('about two hours from now')});
+  expect(await send(creation('众'.repeat(17)))).toMatchObject({status:400,error:expect.stringContaining('shorter title')});
+  expect((await state(sessionId)).approval).toBeUndefined();
+  getTip.mockResolvedValue(deadline-500n);
+  expect(await send()).toMatchObject({status:200,state:'pending'});
+  // The same request again is the one already waiting, however long the tester takes.
+  getTip.mockResolvedValue(deadline-100n);
+  expect(await send()).toMatchObject({status:200,state:'pending'});
+  // A slow Pudge node never costs the tester a good campaign.
+  await database.delete(schema.quotaCellApprovals).where(and(eq(schema.quotaCellApprovals.sessionId,sessionId),eq(schema.quotaCellApprovals.kind,'payment')));
+  getTip.mockRejectedValue(new Error('timeout'));
+  expect(await send()).toMatchObject({status:200,state:'pending'});
 });

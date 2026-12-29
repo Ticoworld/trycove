@@ -4,10 +4,10 @@ import {NextResponse} from 'next/server';
 import {z} from 'zod';
 import {db} from '@/lib/db';
 import {preparedResources,pudgeAllocations,quotaCellApprovals,recoverableTrialWallets} from '@/lib/schema';
-import {inspectCrowdCellCreation} from '@/lib/trials/crowdcell-campaign-policy';
+import {checkCrowdCellDeadline,inspectCrowdCellCreation} from '@/lib/trials/crowdcell-campaign-policy';
 import {fundedRoom} from '@/lib/trials/funded-admission';
 import {readPrivateTrial} from '@/lib/trials/private-trial-access';
-import {PUDGE_RPC_URL,txHash} from '@/lib/trials/pudge-chain';
+import {PUDGE_RPC_URL,pudgeTip,txHash} from '@/lib/trials/pudge-chain';
 import {recoverableWalletProfile} from '@/lib/trials/recoverable-wallet-profile';
 import {openManagedWallet} from '@/lib/trials/managed-pocket-wallet';
 import {campaignErrorStatus,submitApprovedCampaign} from '@/lib/trials/campaign-signing';
@@ -94,6 +94,8 @@ export async function POST(request:Request,{params}:Context){
       return response(await submitApprovedCampaign({sessionId,resourceId:resource.id,
         transaction:Transaction.fromBytes(approved.unsignedTransaction)}));
     }
+    // Read before any row is locked. A slow node is no reason to refuse: signing checks the deadline again.
+    const tip=input.action==='payment'?await pudgeTip().catch(()=>null):null;
     return await db.transaction(async tx=>{
       const [current]=await tx.select().from(preparedResources).where(eq(preparedResources.id,resource.id)).for('update');
       if(current?.retired||!current?.expiresAt||current.expiresAt<=new Date())return unavailable();
@@ -110,13 +112,14 @@ export async function POST(request:Request,{params}:Context){
         if(!approvals.some(row=>row.kind==='connect'&&row.state==='approved'))return unavailable();
         const transaction=Transaction.fromBytes(input.transaction);
         const owner=await Address.fromString(allocation.address,client);
-        const {title,capacity}=inspectCrowdCellCreation(transaction,owner.script);
+        const {title,capacity,deadline}=inspectCrowdCellCreation(transaction,owner.script);
         const campaign={title,capacity:capacity.toString()};
         const previous=approvals.find(row=>row.kind==='payment');
         const canonical=transaction.toHex();
         if(previous?.unsignedTransaction===canonical&&previous.state!=='rejected')
           return response({state:previous.state,hash:previous.hash,campaign});
         if(previous&&previous.state!=='rejected')return response({error:'A different campaign request already exists.'},409);
+        if(tip!==null)checkCrowdCellDeadline(deadline,tip);
         const hash=transaction.hash();
         await tx.insert(quotaCellApprovals).values({sessionId,kind:'payment',hash,unsignedTransaction:canonical})
           .onConflictDoUpdate({target:[quotaCellApprovals.sessionId,quotaCellApprovals.kind],

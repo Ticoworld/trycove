@@ -1,6 +1,8 @@
 import {DraftSchema} from './room-definitions';
 import {crowdCellCreationLimits as limits} from './crowdcell-campaign-policy';
 
+/** CrowdCell stores text as UTF-8, where a Chinese character takes three bytes. */
+const textLimit=(bytes:number)=>`Up to ${bytes} letters, or ${Math.floor(bytes/3)} in Chinese`;
 const applicationUrl='https://crowdcell.vercel.app/campaigns/new';
 
 /** What a tester needs beside the live app. It follows the current policy, so older published copies of the room show it too. */
@@ -9,7 +11,7 @@ export const crowdCellGuide={
   connect:['Connect Wallet','Khie','Tap to copy pairing code'],
   blank:'Dark, empty page? Reload it. If that doesn’t help, switch between Wi-Fi and mobile data.',
   sample:'Live Trycove test of the CrowdCell campaign flow on Pudge testnet.',
-  fields:[['Title',`Up to ${limits.titleBytes} characters`],['Description',`Up to ${limits.descriptionBytes} characters, plain text`],
+  fields:[['Title',textLimit(limits.titleBytes)],['Description',textLimit(limits.descriptionBytes)],
     ['Category','Any'],['Vellum identity','Skip it'],['Goal','100 CKB'],['Deadline','About two hours from now']] as [string,string][],
 };
 
